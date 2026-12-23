@@ -3186,7 +3186,10 @@ test('`M240` `F` (`M239-08`): a run started outside the page is followed without
   // *a run that is running when the list is re-read is followed*. The poll is a timer, and the
   // test owns the clock: it advances five seconds itself, right after the run starts, rather than
   // racing a real interval against a run that may be over in one poll window. The load file is
-  // API-only — a browser run in this harness ends inside a second — and runs for several seconds.
+  // API-only — a browser run in this harness ends inside a second — and runs for several seconds,
+  // **but only against a target that answers** (`M271`): its length is its `pause` lines, and with
+  // nothing on the port every request is refused, no iteration reaches a `pause`, and the run is over
+  // in 0.3 s — inside one 250 ms read of the pane. So the fixture's own server is up for the test.
   const view = await fullProject();
   const target = view.files.find((f) => f.path.endsWith('load.tflw'))!.path;
   const start = async (): Promise<string> => {
@@ -3197,6 +3200,8 @@ test('`M240` `F` (`M239-08`): a run started outside the page is followed without
   const stateOf = async (id: string): Promise<string | null> => ((await (await api(`${baseUrl}/api/runs`)).json()) as { id: string; status: string }[]).find((r) => r.id === id)?.status ?? null; // one-shot: read through `settle` by `ended`, and as a precondition straight after this test's own POST
   const ended = (id: string): Promise<void> => settle(() => stateOf(id), untilMeasurable('the run has left the running state', (v) => v !== null && v !== 'running'), { attempts: 240, delayMs: 250, page }).then(() => undefined);
 
+  const fixtureServer = (await import(pathToFileURL(join(root, 'server.mjs')).href)) as { startFixtureServer: (port: number) => Promise<Server> };
+  const shop = await fixtureServer.startFixtureServer(fixturePort);
   await page.goto(`${pageUrl}${API_RUN}`);
   await page.clock.install();
   await page.reload();
@@ -3229,6 +3234,8 @@ test('`M240` `F` (`M239-08`): a run started outside the page is followed without
     // The fake clock would otherwise hold every later test's timers still.
     await page.clock.setSystemTime(Date.now());
     await page.reload();
+    shop.closeAllConnections();
+    await new Promise<void>((resolve) => shop.close(() => resolve()));
   }
 });
 
