@@ -558,6 +558,11 @@ jobs:
       # that line), which is why it lands with the migration and not before it.
       - name: No high-or-worse advisory anywhere in the workspace
         run: npm audit --audit-level=high
+      # `M271` (`D1457`): an override is a last resort, for a build tool with no fixed release. This
+      # fails one that is unexplained, reaches shipped code, or is no longer needed.
+      - name: Every npm override is explained, build-only and still needed
+        run: npm run verify:overrides
+      - run: npm run verify:overrides:self-test
       # `M268` (`D1447`, `D1450`): what ships is what the bundles inlined, and only the build knows
       # that — each bundle's metafile, the same one the notice file is generated from.
       - run: npm run build

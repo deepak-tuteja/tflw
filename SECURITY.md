@@ -69,6 +69,9 @@ install and the `.vsix` actually carry. The whole workspace, development depende
 also audited on every push, and fails on any high-or-worse advisory. Dependabot opens a weekly grouped pull request for npm and
 for GitHub Actions, and raises an alert for any advisory anywhere in the repository's tree. Once a
 week a scheduled job also asks the registry whether any locked package has been deprecated by its
-author, which neither the audit nor Dependabot reports. An advisory is fixed by moving to a version
-without it — not by an `overrides` entry and not by dismissing the alert. A dependency advisory
+author, which neither the audit nor Dependabot reports; when that job fails it opens an issue here.
+An advisory is fixed by moving to a version without it, and never by dismissing the alert. An
+`overrides` entry is allowed in one case: a build tool that has no fixed release yet. It never
+applies to code tflw ships, its reason is written in `scripts/overrides.json`, and CI fails once it
+is no longer needed. A dependency advisory
 that affects a shipped path is handled like any other report above.

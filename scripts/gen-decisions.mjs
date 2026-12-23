@@ -1130,6 +1130,11 @@ export const SCRUB_EXEMPT = [
     rules: ['email', 'home'],
     why: 'the scrub rules\' own specimens live here — the addresses and home paths the tests assert are caught. A sweep that read this file would report its negative controls as leaks, and the honest way to say so is a named exemption rather than an allow-list entry that would blind the rules everywhere.',
   },
+  {
+    file: 'package-lock.json',
+    rules: ['email'],
+    why: '`M271`: npm copies a package\'s deprecation notice into the lockfile, and `glob` 13\'s ends in its author\'s own published contact address. Every `npm install` writes it back, so it cannot be edited out. It leaves with `glob` 13, and this entry then fails as stale.',
+  },
 ];
 
 const BINARY = /\.(png|jpe?g|gif|ico|webp|bmp|woff2?|ttf|eot|otf|pdf|zip|gz|tgz|wasm|mp4|webm|mp3|wav|ogg)$/i;
