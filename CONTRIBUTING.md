@@ -66,6 +66,8 @@ npm run typecheck
 xvfb-run -a npm test
 npm run verify:observability
 npm audit --audit-level=high
+npm run verify:overrides
+npm run verify:overrides:self-test
 npm run verify:bundle-advisories
 npm run verify:bundle-advisories:self-test
 npm run verify:sbom
@@ -122,6 +124,10 @@ npm run verify:ledger                  # § never runs in CI, by decision
 - **`npm audit --audit-level=high`** — no high-or-worse advisory anywhere in the workspace, dev
   dependencies included (`M269`, `D1447`). The gate below holds what ships to moderate; this holds
   what a contributor installs. It reads the lockfile against the registry, so no install is needed.
+- **`npm run verify:overrides`** — every npm `overrides` entry has a reason in
+  `scripts/overrides.json`, touches only development dependencies, and is still needed (`M271`,
+  `D1457`). An advisory is fixed by moving to a version without it; an override is for a build tool
+  that has no such version yet. When this says one is no longer needed, delete it and its reason.
 - **`npm run verify:bundle-advisories`** — no third-party package compiled into what tflw ships has
   a known moderate-or-worse advisory (`M268`, `D1447`). The CLI and the extension declare no runtime
   `dependencies`: esbuild inlines them, so the shipped set is read off each bundle's metafile (the

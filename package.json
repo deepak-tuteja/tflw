@@ -49,6 +49,8 @@
     "verify:bundle-advisories:self-test": "node scripts/verify-bundle-advisories.mjs --self-test",
     "verify:deprecations": "node scripts/verify-deprecations.mjs",
     "verify:deprecations:self-test": "node scripts/verify-deprecations.mjs --self-test",
+    "verify:overrides": "node scripts/verify-overrides.mjs",
+    "verify:overrides:self-test": "node scripts/verify-overrides.mjs --self-test",
     "verify:sbom": "node scripts/bundle-sbom.mjs",
     "verify:sbom:self-test": "node scripts/bundle-sbom.mjs --self-test",
     "verify:sibling-pin": "node scripts/verify-sibling-pin.mjs",
@@ -80,5 +82,11 @@
     "js-yaml": "^4.3.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.0.1"
+    }
   }
 }

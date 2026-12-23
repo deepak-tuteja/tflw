@@ -144,10 +144,11 @@ async function selfTest() {
       const b = bulkBody([pkg('a', '1.0.0'), pkg('a', '1.0.0', 'vsix'), pkg('a', '2.0.0')]);
       return JSON.stringify(b) === JSON.stringify({ a: ['1.0.0', '2.0.0'] });
     }],
-    ['the real endpoint reports fast-uri 3.1.7 at moderate and 3.1.8 clean (network)', async () => {
-      const bad = await askRegistry({ 'fast-uri': ['3.1.7'] });
-      const good = await askRegistry({ 'fast-uri': ['3.1.8'] });
-      return (bad['fast-uri'] ?? []).some((a) => a.severity === 'moderate' && /GHSA-hrr3-gc8f-f4qj/.test(a.url)) && !good['fast-uri'];
+    // Held to this one advisory, not to 3.1.8 being clean: it was on the day this was written, and four
+    // later advisories against it made the control red with nothing wrong (`M271`).
+    ['the real endpoint reports the host-case advisory against fast-uri 3.1.7, at moderate, and not against 3.1.8 (network)', async () => {
+      const about = async (version) => ((await askRegistry({ 'fast-uri': [version] }))['fast-uri'] ?? []).filter((a) => /GHSA-hrr3-gc8f-f4qj/.test(a.url));
+      return (await about('3.1.7')).some((a) => a.severity === 'moderate') && (await about('3.1.8')).length === 0;
     }],
   ];
   let bad = 0;

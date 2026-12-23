@@ -10389,6 +10389,14 @@ therefore still holds the shipped copy to "every statement" with no second corpu
 | --- | --- |
 | D1454 | **Every lockfile the sibling holds is watched.** The CI audit step, the weekly deprecation scan and `dependabot.yml` each cover all five lockfiles (root, `apiV2`, `inventory-service`, `webV2`, `webV2/admin`), and a gate fails when a committed `package-lock.json` exists that any of the three does not name, so a sixth tree cannot be added unwatched. |
 
+### D1457
+
+<sub>cited from CONTRIBUTING.md · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1457 | **A real version before an override** (amended 2026-12-23, §4a). Two of the three planned overrides are gone. The third, `svgo`, has no clean version, so it keeps one temporary override (owner, 2026-12-23): `SECURITY.md` allows it for a build tool with no fixed release, and `verify:overrides` fails when it is no longer needed. |
+
 ### M0
 
 <sub>cited from CHANGELOG.md, SPEC.md, packages/lang/GRAMMAR.md · lifted from `PLAN.md`</sub>
@@ -15046,5 +15054,15 @@ step across lines of a narrow cell, Diagnostics was one table with no headings (
 page" rail listed nothing), and the Changelog's rail listed all 90 entries. M269b fixed the
 Playground's barely visible editor, which was a regression; nothing else here is: each page read the
 same way on VitePress (§1). This plan redraws them for reading.
+
+### M271
+
+<sub>cited from CHANGELOG.md, CONTRIBUTING.md · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+
+**PLAN_M271 — both repositories back to zero, and the watch that went quiet**
+
+Scoped 2026-12-23. **Nothing built.** Covers `tflw` and `tflw-tests`. Follows M268/M269, which took
+both repositories to zero advisories and zero deprecations on 2026-10-04. All decisions settled by the
+owner 2026-12-23 (§3).
 
 <!-- GENERATED:decisions:end -->

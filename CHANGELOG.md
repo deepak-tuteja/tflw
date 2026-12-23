@@ -17,6 +17,16 @@ Everything below is built and verified but not yet published — it ships as par
 is gated on the pen-test arc plus one final integrated acceptance pass (P#112). The
 performance arc closed 2026-08-02 and is included below.
 
+### Changed — dependencies back to no high advisory, and a watch that reports itself (M271)
+
+- **The VS Code extension needs VS Code 1.91 or later** (it was 1.85). Its language client moved to
+  version 12, the first without a known advisory in the code the extension carries.
+- `undici` and `fast-uri`, both compiled into the CLI, moved to versions without a known advisory.
+- The weekly dependency check now audits the tree as well as looking for deprecated packages, and
+  opens an issue when it fails.
+- An npm `overrides` entry is allowed for a build tool with no fixed release, and only while it is
+  needed; `npm run verify:overrides` holds that. `SECURITY.md` says so.
+
 ### Changed — the docs site's long pages are read by their rail (M270)
 
 - **Diagnostic codes**: one entry per code, under the stage that reports it (lexer, parser,

@@ -9,6 +9,7 @@ starts the `tflw lsp` your project installs, so most of what it can do arrives t
 Installed from a `.vsix` attached to a GitHub release until 1.0 day, when it is listed on the
 Visual Studio Marketplace and Open VSX.
 
+- **VS Code 1.91 or later.**
 - **The Test Explorer.** Every `.tflw` file in the workspace and its tests. Run a file, a test or
   the previous run's failures; each test's verdict shows where it is written, a failure at the
   step that failed, and the run's `report.html` is linked from its output. The ▶ lenses above a

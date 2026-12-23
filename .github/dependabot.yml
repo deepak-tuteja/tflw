@@ -10,6 +10,9 @@
 # narrows what every user may install. A range the new version already satisfies is left alone.
 # `@types/node` stays on the engines floor (`node >=22`): types for Node 26 would let the source
 # call APIs the oldest supported Node does not have.
+# Five open npm pull requests, not two (`M271`, `D1460`): on 2026-10-05 two majors nobody had taken
+# filled both slots, and no grouped pull request — the one that carries the security fixes — was opened
+# for eleven weeks. TypeScript majors are taken by hand, in both repositories together (`D1462`).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -25,7 +28,9 @@ updates:
     ignore:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
-    open-pull-requests-limit: 2
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
+    open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: /
     schedule:

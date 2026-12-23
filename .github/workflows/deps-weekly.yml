@@ -5,6 +5,9 @@ name: Dependencies, weekly
 # the registry about every locked name@version, on a Monday and by hand — never per pull request,
 # because a deprecation published upstream must not turn an unrelated change red. Exceptions live in
 # `scripts/deprecations-allowlist.json`, each with its reason.
+#
+# `M271` (`D1461`): it also audits the tree, because in a quiet month no push does, and a red run opens
+# an issue, because four red Mondays went unseen here before GitHub switched the schedule off.
 on:
   schedule:
     - cron: '0 6 * * 1'
@@ -12,10 +15,11 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   deprecations:
-    name: no deprecated package in the lockfile
+    name: no deprecated package or high advisory in the lockfile
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,3 +30,14 @@ jobs:
       # Node's own `fetch` and the lockfile; nothing to install.
       - run: npm run verify:deprecations
       - run: npm run verify:deprecations:self-test
+        if: ${{ !cancelled() }}
+      - run: npm audit --audit-level=high
+        if: ${{ !cancelled() }}
+      - run: node scripts/weekly-issue.mjs --self-test
+        if: ${{ !cancelled() }}
+      # Last, on green and on red, never on a cancelled run (`D1461`). The job keeps its own colour.
+      - name: Open, update or close the issue that says so
+        if: ${{ success() || failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/weekly-issue.mjs ${{ job.status }}
