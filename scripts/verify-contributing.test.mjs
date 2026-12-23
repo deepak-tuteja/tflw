@@ -113,7 +113,7 @@ const CLASSIFIED = [
   {
     wf: 'ci.yml',
     job: 'test',
-    cmd: 'sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-1 libgraphene-1.0-0 libevent-2.1-7t64 libavif16 libflite1 libgles2 libgstreamer-plugins-base1.0-0 libgstreamer-gl1.0-0 libgstreamer-plugins-bad1.0-0 libharfbuzz-icu0 libhyphen0 libmanette-0.2-0 libopus0 libsecret-1-0 libwayland-server0 libx264-164',
+    cmd: 'sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-1 libgraphene-1.0-0 libevent-2.1-7t64 libavif16 libflite1 libgles2 libgstreamer-plugins-base1.0-0 libgstreamer-gl1.0-0 libgstreamer-plugins-bad1.0-0 libharfbuzz-icu0 libhyphen0 libmanette-0.2-0 libopus0 libsecret-1-0 libwayland-server0 libsoup-3.0-0 gstreamer1.0-libav libx264-165',
     class: 'ci-only',
     why: 'the libraries WebKit needs and `ubuntu-latest` lacks, named package by package (`M252-03`) — not the closure `M143a` measured. Node 24 only, bounded at 10 minutes. A contributor who wants the WebKit test runs `npx playwright install-deps webkit` once, on their own machine',
   },
