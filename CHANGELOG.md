@@ -17,6 +17,15 @@ Everything below is built and verified but not yet published — it ships as par
 is gated on the pen-test arc plus one final integrated acceptance pass (P#112). The
 performance arc closed 2026-08-02 and is included below.
 
+### Changed — snapshot comparison measures colour closer to the eye (M273)
+
+- **`matches snapshot` can judge a faint colour change differently.** The comparison moved to
+  pixelmatch 8, which measures colour closer to how the eye does. It catches smaller changes in dark
+  and saturated colours, and passes slightly larger ones in near-white greys and faint red tints. The
+  rule is the same: no tuning knob, and zero differing pixels to pass. If a step that passed before
+  now fails, look at the diff in `report.html`, then accept the change with `--update-snapshots`.
+- The docs site moved to Starlight 0.43.
+
 ### Changed — dependencies back to no high advisory, and a watch that reports itself (M271)
 
 - **The VS Code extension needs VS Code 1.91 or later** (it was 1.85). Its language client moved to

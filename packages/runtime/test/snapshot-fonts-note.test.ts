@@ -24,6 +24,14 @@ function png(width: number, height: number, red: number): Buffer {
   return PNG.sync.write(img);
 }
 
+function flat(width: number, height: number, [r, g, b]: [number, number, number]): Buffer {
+  const img = new PNG({ width, height });
+  for (let i = 0; i < img.data.length; i += 4) {
+    img.data.set([r, g, b, 255], i);
+  }
+  return PNG.sync.write(img);
+}
+
 async function against(baseline: Buffer, actual: Buffer): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'tflw-fonts-note-'));
   try {
@@ -45,6 +53,12 @@ test('dimensions that differ under one key name the fonts and the baseline key',
 test('pixels that differ under one key say the same', async () => {
   const message = await against(png(8, 8, 0), png(8, 8, 255));
   assert.match(message, /does not match baseline.*px.*%.*--update-snapshots.*different fonts/);
+});
+
+test('a green button 30 levels darker is a difference (`M273`)', async () => {
+  // pixelmatch 7 passed this at the same 0.1 threshold: it caught this green from 38 levels, 8 from 23.
+  assert.match(await against(flat(8, 8, [22, 163, 74]), flat(8, 8, [22, 133, 74])), /does not match baseline/);
+  assert.match(await against(flat(8, 8, [22, 163, 74]), flat(8, 8, [22, 161, 74])), /: matches baseline/, 'a shift of 2 still passes');
 });
 
 test('a match says nothing about fonts — the note is for a failure only', async () => {
