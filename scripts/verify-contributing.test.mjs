@@ -52,7 +52,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import yaml from 'js-yaml';
+import { load as loadYaml } from 'js-yaml';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -571,7 +571,7 @@ test('every workflow parses as YAML, and runSteps reads the same run: steps the 
   for (const wf of workflows) {
     let doc;
     try {
-      doc = yaml.load(readFileSync(join(WORKFLOW_DIR, wf), 'utf8'));
+      doc = loadYaml(readFileSync(join(WORKFLOW_DIR, wf), 'utf8'));
     } catch (e) {
       assert.fail(`${wf} is not valid YAML — GitHub refuses the whole file on every push, which shows as a failed run with no jobs:\n${e.message}`);
     }

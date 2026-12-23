@@ -15105,4 +15105,13 @@ Scoped 2026-12-23. **Nothing built.** Covers `tflw` and `tflw-tests`. Follows M2
 both repositories to zero advisories and zero deprecations on 2026-10-04. All decisions settled by the
 owner 2026-12-23 (§3).
 
+### M273
+
+<sub>cited from CHANGELOG.md · lifted from `PLAN_M273_DEPENDABOT_MAJORS.md`</sub>
+
+**PLAN_M273 — the three majors Dependabot opened after M271**
+
+Scoped 2026-12-23, after tflw#289 merged and Dependabot opened tflw#290, tflw#291 and tflw#292. The owner approved one
+milestone and one PR the same day. tflw only. M272 stays reserved for M271's upstream releases.
+
 <!-- GENERATED:decisions:end -->
