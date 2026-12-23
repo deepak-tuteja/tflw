@@ -10397,6 +10397,46 @@ therefore still holds the shipped copy to "every statement" with no second corpu
 |---|---|
 | D1457 | **A real version before an override** (amended 2026-12-23, §4a). Two of the three planned overrides are gone. The third, `svgo`, has no clean version, so it keeps one temporary override (owner, 2026-12-23): `SECURITY.md` allows it for a build tool with no fixed release, and `verify:overrides` fails when it is no longer needed. |
 
+### D1460
+
+<sub>cited from tflw-tests/.github/dependabot.yml · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1460 | **Dependabot majors stop blocking fixes.** Raise the npm limits so open majors cannot fill them (tflw 2 → 5; the sibling's five entries 1 → 3), and close or take every open major in this milestone. |
+
+### D1461
+
+<sub>cited from tflw-tests/.github/workflows/deps-weekly.yml, tflw-tests/scripts/verify-contributing.mjs, tflw-tests/scripts/weekly-issue.mjs · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1461 | **A red weekly scan opens a GitHub issue** (owner, 2026-12-23): one issue, updated in place, closed on green, and the job also runs `npm audit`, so it covers advisories in quiet months. It needs `issues: write` on that one workflow. It does not stop GitHub's inactivity switch-off, but the issue exists before that happens. |
+
+### D1462
+
+<sub>cited from tflw-tests/.github/dependabot.yml · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1462 | **TypeScript 7 stays out** (owner, 2026-12-23), as `D1452` had it: its own milestone, both repositories together. tflw#286 and tflw-tests#144 are closed with a pointer, and TypeScript majors go on the Dependabot ignore list until then. |
+
+### D1464
+
+<sub>cited from tflw-tests/.github/dependabot.yml · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1464 | `@types/node` stays on the runtime's major. `inventory-service` runs Node 22, so tflw-tests#145 is closed and node-types majors are ignored in the sibling as they are in tflw. |
+
+### D1466
+
+<sub>cited from tflw-tests/.github/dependabot.yml · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1466 | The Docker bases move to supported versions and Dependabot gains a `docker` entry per Dockerfile directory. Node stays on 22. |
+
 ### M0
 
 <sub>cited from CHANGELOG.md, SPEC.md, packages/lang/GRAMMAR.md · lifted from `PLAN.md`</sub>
@@ -15057,7 +15097,7 @@ same way on VitePress (§1). This plan redraws them for reading.
 
 ### M271
 
-<sub>cited from CHANGELOG.md, CONTRIBUTING.md · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+<sub>cited from CHANGELOG.md, CONTRIBUTING.md, tflw-tests/.github/dependabot.yml +4 more · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
 
 **PLAN_M271 — both repositories back to zero, and the watch that went quiet**
 
