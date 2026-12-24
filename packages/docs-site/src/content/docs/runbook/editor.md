@@ -6,31 +6,15 @@ from being an `action`.
 
 ## Install
 
-<Published :when="false">
-
-Until 1.0 the extension is not on a marketplace: package it from a clone of the repository, then
-install the `.vsix` that writes ([the walkthrough's chapter 8](/runbook/start/editor) does this
-step by step):
+Download the `.vsix` from [the release](https://github.com/deepak-tuteja/tflw/releases) with the same version as your tflw, then:
 
 ```sh
-npm run package -w tflw-vscode -- -o "$PWD/tflw.vsix"
-code --install-extension tflw.vsix
+code --install-extension tflw-vscode-0.5.0.vsix
 ```
 
-or **Extensions: Install from VSIX…** in the command palette.
+or **Extensions: Install from VSIX…** in the command palette. It is not on a marketplace, so an
+upgrade is the same two steps with the new file.
 
-</Published>
-
-<Published>
-
-```sh
-code --install-extension deepak-tuteja.tflw-vscode
-```
-
-or search for **tflw** in the Extensions view. It is listed on the Visual Studio Marketplace and
-Open VSX.
-
-</Published>
 
 The extension starts your project's own `tflw lsp` — `node_modules/.bin/tflw` under the nearest
 `tflw.config` — so the version that underlines a file is the one CI runs. Install tflw in the

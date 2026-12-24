@@ -32,11 +32,15 @@ full DSL.
 
 ## Install & quickstart (< 5 minutes, no browser install)
 
+In any project with Node 22 or newer and an API you want to test:
+
 ```sh
-npm i -D tflw
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
 ```
 
-In any project with an API you want to test:
+That installs the file from the project's [GitHub release](https://github.com/deepak-tuteja/tflw/releases),
+and `npx tflw upgrade` moves to a newer one. tflw is not on npm: a package called `tflw` there is not
+this project. Then:
 
 ```sh
 npx tflw init   # scaffolds tflw.config + example.tflw + .env.example + .gitignore
@@ -261,7 +265,7 @@ tests that are failing.
   with:
     node-version: 22
 - run: npm ci
-- run: npx tflw run
+- run: npx --no-install tflw run
 - uses: actions/upload-artifact@v4
   if: always()
   with:

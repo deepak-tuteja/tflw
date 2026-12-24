@@ -75,7 +75,8 @@ test('the Changelog rail lists the newest entries, then the two folds', async ()
     const items = (await rail(page)).map(([, text]) => text);
     const record = readFileSync(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8');
     const newest = [...record.matchAll(/^### (.+)$/gm)].slice(0, OPEN).map((m) => m[1].replace(/`/g, ''));
-    assert.deepEqual(items, ['Overview', '[Unreleased]', ...newest, 'Earlier changes', ...items.slice(-1)]);
+    const release = /^## (.+)$/m.exec(record)[1];
+    assert.deepEqual(items, ['Overview', release, ...newest, 'Earlier changes', ...items.slice(-1)]);
     assert.match(items.at(-1), /^\[0\.1\.0\]/);
     assert.equal(await page.$$eval('details.tflw-fold', (ds) => ds.filter((d) => d.open).length), 0, 'the folds start closed');
   });

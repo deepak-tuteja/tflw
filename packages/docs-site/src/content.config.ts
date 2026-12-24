@@ -8,8 +8,8 @@
 // (`` `if` ``) is drawn as code by `PageTitle.astro` while `<title>` gets the plain words.
 //
 // **The schema knows the fields this site's pages use that Starlight's does not:** `pageClass`
-// (the two page-scoped style hooks, `D1443`), and the home page's `features` and
-// `taglinePublished` (`M253` `F`). Zod drops unknown keys, so an unlisted field would vanish
+// (the two page-scoped style hooks, `D1443`), and the home page's
+// `features`. Zod drops unknown keys, so an unlisted field would vanish
 // without an error.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -53,7 +53,6 @@ export const collections = {
         titleSource: z.string().optional(),
         pageClass: z.string().optional(),
         features: z.array(feature).optional(),
-        taglinePublished: z.string().optional(),
       }),
     }),
   }),

@@ -36,7 +36,7 @@ run` exits non-zero on any test failure. A GitHub Actions example:
   with:
     node-version: 22
 - run: npm ci
-- run: npx tflw run
+- run: npx --no-install tflw run
 - uses: actions/upload-artifact@v4
   if: always()
   with:

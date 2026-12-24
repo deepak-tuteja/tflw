@@ -1,8 +1,10 @@
 # `M252` `C` (`D1378`) — run a tflw suite in GitHub Actions.
 #
-# Lives here until 1.0 day, when its content moves to its own repository and is published there
-# (on the owner's word — `D1379`: nothing is published before it). Until then `ci.yml`'s
-# `action-dry-run` job runs it against `examples/storefront` from this tree's own packed CLI.
+# Used from this repository at a release's tag (`D1480`):
+#   uses: deepak-tuteja/tflw/.github/action@v0.5.0
+# It installs that release's file. tflw is not on npm, and a package called `tflw` there is not this
+# project, so nothing here resolves the name on a registry. `ci.yml`'s `action-dry-run` job runs it
+# against `examples/storefront` from this tree's own packed CLI.
 #
 # tflw and its two peers are installed INTO the project (`npm i --no-save`), not globally: tflw
 # resolves `playwright` from the project it runs, for its browser steps and for `install-browsers`,
@@ -16,11 +18,11 @@ branding:
 
 inputs:
   version:
-    description: The tflw version to install from npm.
-    default: latest
+    description: The tflw release to install, without the `v`.
+    default: '0.5.0'
   package:
     description: >-
-      An npm install spec that replaces `tflw@<version>` — a tarball, a path, a git URL. The
+      An npm install spec used instead of the release's file — a tarball or a path. The
       dry run uses it to install the CLI packed from the commit under test.
     default: ''
   args:
@@ -60,7 +62,7 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        TFLW_SPEC: ${{ inputs.package != '' && inputs.package || format('tflw@{0}', inputs.version) }}
+        TFLW_SPEC: ${{ inputs.package != '' && inputs.package || format('https://github.com/deepak-tuteja/tflw/releases/download/v{0}/tflw-{0}.tgz', inputs.version) }}
       run: npm i --no-save --no-audit --no-fund "$TFLW_SPEC" playwright axe-core
 
     - name: Download browsers

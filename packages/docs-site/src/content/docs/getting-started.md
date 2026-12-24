@@ -17,37 +17,17 @@ more, live as you type.
 
 ## Installing tflw
 
-<Published :when="false">
-
-tflw is pre-1.0 and **not published to npm yet**, so this is how you install it today. From a clone,
-`packages/cli/dist/cli.cjs` is the exact runnable artifact after `npm run build`:
+In a project with Node 22 or newer:
 
 ```sh
-node /path/to/testFlow/packages/cli/dist/cli.cjs run    # or `init`
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
 ```
 
-Or install it into another project on the same machine, still with no registry involved:
+That is the file from tflw's [GitHub release](https://github.com/deepak-tuteja/tflw/releases), and
+`package.json` records it, so a teammate or a CI runner gets the same one from `npm ci`. tflw is not
+on npm: a package called `tflw` there is not this project. Before `1.0.0` a release may change
+syntax, and [upgrading](/runbook/install#_4-upgrading) says how to take one.
 
-```sh
-cd your-project
-npm install --no-save file:/path/to/testFlow/packages/cli
-```
-
-At 1.0 that becomes one line. It does **not** work yet:
-
-```sh
-npm i -D tflw   # not published — see the two commands above
-```
-
-</Published>
-
-<Published>
-
-```sh
-npm install -D tflw
-```
-
-</Published>
 
 ## Quickstart
 

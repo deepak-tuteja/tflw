@@ -4,10 +4,10 @@ The extension's own changes. tflw's are in the repository's
 [`CHANGELOG.md`](https://github.com/deepak-tuteja/tflw/blob/main/CHANGELOG.md); the extension
 starts the `tflw lsp` your project installs, so most of what it can do arrives there.
 
-## 0.1.0 — unreleased
+## 0.5.0 — unreleased
 
-Installed from a `.vsix` attached to a GitHub release until 1.0 day, when it is listed on the
-Visual Studio Marketplace and Open VSX.
+The first release, installed from the `.vsix` on tflw's
+[GitHub release](https://github.com/deepak-tuteja/tflw/releases) of the same version.
 
 - **VS Code 1.91 or later.**
 - **The Test Explorer.** Every `.tflw` file in the workspace and its tests. Run a file, a test or

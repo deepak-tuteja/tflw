@@ -44,7 +44,7 @@ test('the extension ships a README — the Marketplace renders it as the entire 
   // first impression, and an extension introducing a DSL nobody has seen needs to show the DSL and
   // say what to install. Both were absent — there was no README at all.
   assert.match(readme, /```tflw/, 'the page must show the language it exists for');
-  assert.match(readme, /npm install -D tflw/, 'the page must say what to install for the extension to do anything');
+  assert.match(readme, /npm install -D https:\/\/github\.com\/deepak-tuteja\/tflw\/releases\/download\/\S+\.tgz/, 'the page must say what to install for the extension to do anything');
 
   // The claims are checkable against the manifest, so they are checked — this milestone closes a
   // cluster about surfaces overselling, and the first draft of this file claimed a workload snippet

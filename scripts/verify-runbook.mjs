@@ -9,13 +9,9 @@
 //     `src/lib/walkthrough.mjs`'s order, so the directory accumulates state the way a reader's
 //     does — a `cd` in one fence, or an `export`, holds for the next;
 //   - against the CLI packed from the tree under test (`npm pack -w tflw`, or `TFLW_TGZ` when the
-//     caller already packed one), which reaches the fences as `$TFLW_TGZ`, the variable chapter 1's
-//     pre-1.0 install path sets;
+//     caller already packed one). A fence that installs a release file by its address gets that
+//     tarball instead, because the release it names is made from this tree and may not exist yet;
 //   - with `bash -e -o pipefail`, so a fence passes only if every line in it does.
-//
-// The text is read **as the site renders it today**: of a page's `<Published>` twins, only the one
-// `PUBLISHED` (`src/lib/published.ts`) selects is run, so before 1.0 the gate runs the pre-1.0
-// path (`D1419`), and on publish day the other one, with no change here.
 //
 // A ` ```text runbook-output ` fence directly after a command is that command's **expected output**,
 // compared line for line after the normalisations in `NORMALISE` below. A line that is exactly `…`
@@ -110,19 +106,17 @@ export function outputMatches(expected, actual) {
   return at(0, 0);
 }
 
-/** The page as the site renders it: the `<Published>` twin `published` does not select is removed. */
-export function activeText(page, published) {
-  const inactive = published ? /<Published :when="false">[\s\S]*?<\/Published>/g : /<Published>[\s\S]*?<\/Published>/g;
-  // Replaced by as many newlines as it held, so every line number the gate reports is the file's.
-  return page.replace(inactive, (m) => m.replace(/[^\n]/g, ''));
+/** `source` with every address of a tflw release file replaced by `tgz`, the build under test (`M274`). */
+export function withBuild(source, tgz) {
+  return source.replace(/https:\/\/github\.com\/deepak-tuteja\/tflw\/releases\/download\/v[^/\s]+\/tflw-\d[^\s"']*\.tgz/g, () => `"${tgz}"`);
 }
 
 /**
  * A page's runnable steps and its problems. A step is `{ line, source, background, expected? }`;
  * `expected` is the `text runbook-output` fence when it is the very next fence on the page.
  */
-export function readChapter(page, published) {
-  const blocks = extractBlocks(activeText(page, published));
+export function readChapter(page) {
+  const blocks = extractBlocks(page);
   const steps = [];
   const manual = [];
   const problems = [];
@@ -149,13 +143,6 @@ export function readChapter(page, published) {
     });
   });
   return { steps, manual, problems };
-}
-
-export function readPublished() {
-  const src = readFileSync(join(SITE, 'src', 'lib', 'published.ts'), 'utf8');
-  const m = /^export const PUBLISHED = (true|false);$/m.exec(src);
-  if (!m) throw new Error('`src/lib/published.ts` no longer declares `PUBLISHED` as a literal — read it here the way the site does');
-  return m[1] === 'true';
 }
 
 /** The walkthrough's chapters as files, and any page under `runbook/start/` the order leaves out. */
@@ -197,15 +184,15 @@ function readerEnv(extra) {
  * A failure is `{ file, line, why, output }`; the first one stops the run, because every fence after
  * it would be running in a directory the page never described.
  */
-export async function runWalkthrough(chapters, { tgz, keep = false, show = false, published = readPublished(), log = () => {} } = {}) {
+export async function runWalkthrough(chapters, { tgz, keep = false, show = false, log = () => {} } = {}) {
   const problems = [];
   const manual = [];
   const plan = [];
   for (const { file, text } of chapters) {
-    const ch = readChapter(text, published);
+    const ch = readChapter(text);
     for (const p of ch.problems) problems.push({ file, ...p });
     for (const m of ch.manual) manual.push({ file, ...m });
-    for (const s of ch.steps) plan.push({ file, ...s });
+    for (const s of ch.steps) plan.push({ file, ...s, source: withBuild(s.source, tgz) });
   }
   // Under `--show` an author is reading outputs in order to write the fences, so a placeholder is
   // reported but does not stop the run; it still fails the result.
@@ -373,12 +360,11 @@ async function selfTest(tgz) {
     { name: 'a flag that no longer exists', pages: ['install.md', 'gone-flag.md'], expect: { ok: false, at: 'gone-flag.md', why: /exited 2/ } },
     { name: 'an output fence that drifted', pages: ['install.md', 'drifted.md'], expect: { ok: false, at: 'drifted.md', why: /not what the page shows/ } },
     { name: 'an untagged shell fence', pages: ['install.md', 'untagged.md'], expect: { ok: false, at: 'untagged.md', why: /untagged shell fence/, ran: 0 } },
-    { name: 'a pre-1.0 twin read under the flag', pages: ['install.md', 'twins.md'], expect: { ok: true, manual: 1 } },
     { name: 'a page address nothing answers', pages: ['install.md', 'dead-page.md'], expect: { ok: false, at: 'dead-page.md', why: /did not answer \/api\/project/ } },
   ];
   let bad = 0;
   for (const c of cases) {
-    const result = await runWalkthrough(c.pages.map(fixture), { tgz, published: false });
+    const result = await runWalkthrough(c.pages.map(fixture), { tgz });
     const f = result.failures[0];
     const holds =
       result.ok === c.expect.ok &&

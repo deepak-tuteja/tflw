@@ -10,28 +10,21 @@ node --version   # v22.x or later
 
 ## 2. The package, and the browser if you need one
 
-<Published :when="false">
-
-tflw is pre-1.0 and **not published to npm yet**. Until it is, build and pack it from a clone and
-install the tarball — [the walkthrough's first chapter](/runbook/start/install) has the commands:
-
 ```sh
-npm install -D /path/to/tflw-0.1.0.tgz   # the file `npm pack -w tflw` wrote in the clone
-npm install -D playwright                # only if a test opens a page
-npx tflw install-browsers                # downloads Chromium into that playwright
-```
-
-</Published>
-
-<Published>
-
-```sh
-npm install -D tflw
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
 npm install -D playwright     # only if a test opens a page
 npx tflw install-browsers     # downloads Chromium into that playwright
 ```
 
-</Published>
+The first line installs one exact release, from the project's
+[releases page](https://github.com/deepak-tuteja/tflw/releases), and `package.json` records it. tflw is not on npm: a package
+called `tflw` there is not this project, so in CI write `npx --no-install tflw`, which fails when
+tflw is missing instead of downloading that name. With pnpm that is `pnpm exec tflw`, and with yarn
+`yarn tflw`; both run only what the project has.
+
+Each release also carries `SHA256SUMS`, a list of what is inside (`sbom.cdx.json`), and a signed
+record of the build that made it. `gh attestation verify tflw-0.5.0.tgz --repo deepak-tuteja/tflw`
+checks a downloaded file against that record.
 
 `install-browsers --browser firefox` or `--browser webkit` downloads another engine. It never installs
 `playwright` for you: without the peer it refuses and says how to add it, so the browser always lands
@@ -44,7 +37,7 @@ npx tflw doctor
 ```
 
 ```text
-tflw 0.1.0 · Node v22.11.0
+tflw 0.5.0 · Node v22.11.0
 config    tflw.config · env local (of local, staging)
 services  api http://localhost:4001/v1
           api inventory http://localhost:4002
@@ -74,20 +67,17 @@ Two lines are worth reading even when doctor is green:
 
 ## 4. Upgrading
 
-<Published :when="false">
-
-Before 1.0, an upgrade is a fresh tarball: `git pull` in the clone, `npm pack -w tflw` again, and
-install the new file the way you installed the first. Then the same three commands as below.
-
-</Published>
-
-<Published>
-
 ```sh
-npm install -D tflw@latest
+npx tflw upgrade              # the newest fix release of the version you have
+npx tflw upgrade --latest     # the newest release, which before 1.0 may change syntax
 ```
 
-</Published>
+`tflw upgrade` asks GitHub which releases exist, installs the one it names with the package manager
+your project uses, and then runs `tflw check`, so a file the new version rejects is listed there and
+then. `--check` only says what is available. It is the one command that contacts GitHub, and it does
+so only when you run it. By hand, an upgrade is the install line above with the new version in it.
+
+If it lists anything:
 
 ```sh
 npx tflw migrate              # rewrites deprecated syntax in place and prints what changed

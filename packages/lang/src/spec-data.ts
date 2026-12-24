@@ -248,7 +248,7 @@ export const STEP_KEYWORDS: readonly StepKeywordEntry[] = [
  * table, decision 16.10) and a later LSP's signature help. */
 export interface CliFlagEntry {
   readonly flag: string;
-  readonly command: 'run' | 'check' | 'init' | 'install-browsers' | 'pick' | 'record' | 'watch' | 'migrate' | 'fmt' | 'export' | 'merge' | 'doctor' | 'ui' | 'spec' | 'global';
+  readonly command: 'run' | 'check' | 'init' | 'install-browsers' | 'pick' | 'record' | 'watch' | 'migrate' | 'fmt' | 'export' | 'merge' | 'doctor' | 'upgrade' | 'ui' | 'spec' | 'global';
   readonly effect: string;
 }
 
@@ -685,6 +685,8 @@ export const CLI_FLAGS: readonly CliFlagEntry[] = [
   { flag: '`--allow-public-target <origin>`', command: 'doctor', effect: 'the affirmation `run` takes, so the checks doctor makes are the ones that run makes (`TF065`); repeatable' },
   { flag: '`--forbid-insecure`', command: 'doctor', effect: 'fails doctor as it fails `run` when the env has `insecure true`' },
   { flag: '`--no-helpers`', command: 'doctor', effect: 'judges every `use` as `run --no-helpers` does (`TF083`)' },
+  { flag: '`--latest`', command: 'upgrade', effect: 'takes the newest release of all. Without it, only fix releases of the installed line are taken (`0.5.0` to `0.5.3`), because before `1.0.0` a new middle number may change syntax' },
+  { flag: '`--check`', command: 'upgrade', effect: 'says which release is available and changes nothing' },
   { flag: '`--port <n>`', command: 'ui', effect: 'the loopback port the page is served on (default 4141); `0` lets the OS pick and the chosen port is printed' },
   { flag: '`--no-open`', command: 'ui', effect: 'do not open the page in a browser after the server starts — the URL is printed either way, which is the form a tunnel (`ssh -L`) or a script wants' },
   { flag: '`--json`', command: 'spec', effect: "emits the construct manifest as JSON instead of the human listing — the form a conformance check reads. Spelled as a boolean rather than `--format json`: `spec` has one machine format and one human one, so there is no open set of renderings to name" },

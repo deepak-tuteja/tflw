@@ -8,8 +8,8 @@
 A testing-only DSL for API tests — reports first, syntax second. Four pillars are built and share
 one grammar: API testing, browser testing (real Playwright automation), load testing
 (ramp/hold/step/spike, thresholds, validated against k6 on real contended workloads) and security
-scanning (hygiene, authorization, input handling, and an active crawl). Pre-1.0, **not yet published
-to npm**.
+scanning (hygiene, authorization, input handling, and an active crawl). Before `1.0.0` a release may
+still change syntax.
 
 **Full docs: [the documentation site](https://deepak-tuteja.github.io/tflw/)** — a Guide, a
 generated Reference (matchers/generators/CLI flags), a formal [Grammar](packages/lang/GRAMMAR.md)
@@ -51,7 +51,7 @@ the rest is the implementation and the evidence behind the numbers above.
 | `packages/lang` | Lexer, parser, and checker — the `.tflw` grammar. Grammar reference: [`GRAMMAR.md`](packages/lang/GRAMMAR.md) |
 | `packages/runtime` | The interpreter: HTTP execution, sessions, hooks, retries, data tables, generators |
 | `packages/reporter` | Turns the runtime's event stream into `report.html`, `junit.xml`, and `results.json` (+ `events.ndjson` under `--format ndjson`) |
-| `packages/cli` | The `tflw` command itself — what `npm i -D tflw` installs. Own [README](packages/cli/README.md) (what ships in the npm package) |
+| `packages/cli` | The `tflw` command itself, and the file a release carries. Own [README](packages/cli/README.md), which ships in that file |
 | `packages/lsp-server` | The Language Server behind `tflw lsp` — diagnostics, hover, go-to-definition, completion, rename, signature help, semantic tokens |
 | `packages/vscode` | VS Code extension: an LSP client over `packages/lsp-server`, plus TextMate syntax highlighting and snippets |
 | `packages/docs-site` | [The documentation site](https://deepak-tuteja.github.io/tflw/) (Astro Starlight), deployed to GitHub Pages |
@@ -61,27 +61,21 @@ See [CHANGELOG.md](CHANGELOG.md) for released versions.
 
 ## Install & quickstart (< 5 minutes, no browser install)
 
-tflw is **not published to npm yet**, so today you install it from a clone — build once, then point
-any project at the built CLI:
+In any project with Node 22 or newer and an API you want to test:
 
 ```sh
-git clone <this repo> && cd testFlow && npm install && npm run build
-cd your-project && npm install --no-save file:/path/to/testFlow/packages/cli
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
 ```
-
-At 1.0 that becomes one line. It does **not** work yet:
-
-```sh
-npm i -D tflw   # not published — see the two commands above
-```
-
-Either way, in any project with an API you want to test:
 
 ```sh
 npx tflw init   # scaffolds tflw.config + example.tflw + .env.example + .gitignore
 npx tflw run    # runs it — green in seconds
 npx tflw ui     # and reads it back as a page, with a form per door
 ```
+
+That installs the file from the project's [GitHub release](https://github.com/deepak-tuteja/tflw/releases),
+and `npx tflw upgrade` moves to a newer one. tflw is not on npm: a package called `tflw` there is not
+this project, so in CI write `npx --no-install tflw`.
 
 `tflw init` scaffolds a health-check test against **tflw's own demo service** — a small HTTP server
 that tflw starts for the run and stops after it — so that second command really is green in an empty
@@ -131,7 +125,7 @@ features.
 
 ## Status
 
-Built so far (internal milestones, not yet published): config-as-tflw, sessions,
+Built so far: config-as-tflw, sessions,
 capture-chaining, hooks/retry/tags/data-tables, actions + the JS/TS escape hatch, generators, teaching-quality diagnostics, file-level
 concurrency (`--parallel`), CI ergonomics (`--failed`/`--bail`/`--format ndjson`), a self-contained
 `report.html` + `junit.xml` + `results.json`; the full browser half (Playwright — interaction steps,
@@ -181,10 +175,9 @@ was missing five, for the whole life of the ledger row that eventually produced 
 there is held to `.github/workflows/` by a test, so it cannot go stale the way this paragraph could.
 
 `npm run build` (root, or `-w tflw`) always produces the same self-contained, esbuild-bundled
-`packages/cli/dist/cli.cjs` that `npm publish` would ship — see P#43 (the bundle) and P#84
-(why `build` and the publish artifact are the same thing, not two). Those are citations of design
+`packages/cli/dist/cli.cjs` that a release carries — see P#43 (the bundle) and P#84
+(why `build` and the released artifact are the same thing, not two). Those are citations of design
 records this repository does not publish; both resolve in [DECISIONS.md](DECISIONS.md).
 
-Running from a clone without publishing to npm, or embedding `tflw` in another local project
-without a registry: see
-[Getting started](https://deepak-tuteja.github.io/tflw/getting-started#installing-tflw).
+To use a build of your own in another project, see
+[CONTRIBUTING.md](CONTRIBUTING.md#using-your-build-in-another-project).

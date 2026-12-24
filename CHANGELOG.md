@@ -1,21 +1,46 @@
 # Changelog
 
 All notable changes to this project are documented here. Format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Internal milestone labels track the
-arc order: `0.1` (API) → `0.2` (browser) → `0.3` (performance) → `0.4` (pen-test) → `1.0.0`. The
-`P#n`/`D<n>`/`M<n>` citations below name blocks in design records this repository does not publish;
-each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tflw/blob/main/DECISIONS.md),
-which lifts the block verbatim. None
-of `0.1`–`0.4` is ever actually published — **the first `npm publish` is `1.0.0`**, gated on all
-four arcs plus one final integrated acceptance pass against the real dogfood app (`PLAN.md`
-P#112). The shipped API grammar is frozen additive-only from `1.0.0` on: no existing syntax
-changes, only new syntax.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). tflw is released as files on
+[GitHub Releases](https://github.com/deepak-tuteja/tflw/releases). Until `1.0.0`, a release that
+moves the middle number (`0.5` to `0.6`) may change syntax, and says so here; one that moves the
+last number only fixes things. From `1.0.0` the grammar only grows: no existing syntax changes.
 
-## [Unreleased]
+The `P#n`/`D<n>`/`M<n>` citations below name blocks in design records this repository does not
+publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tflw/blob/main/DECISIONS.md),
+which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
+(pen-test) were internal milestone labels, and none of them was released.
 
-Everything below is built and verified but not yet published — it ships as part of `1.0.0`, which
-is gated on the pen-test arc plus one final integrated acceptance pass (P#112). The
-performance arc closed 2026-08-02 and is included below.
+## [0.5.0] — unreleased
+
+The first release. tflw is one language for API, browser, load and security tests, with a runner,
+reports, a local page (`tflw ui`), a language server and a VS Code extension.
+
+- **Install it** in any project with Node 22 or newer:
+  `npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz`.
+  [Getting started](https://deepak-tuteja.github.io/tflw/getting-started) goes from there.
+- **The VS Code extension** is the `.vsix` on the same release: *Extensions: Install from VSIX…*
+- **What may change:** syntax, until `1.0.0`. `tflw check` warns about what a release retires and
+  `tflw migrate` rewrites it.
+- **Not on npm.** A package called `tflw` there is not this project.
+
+Everything built since the project began is listed below, newest first.
+
+### Added — releases on GitHub, and `tflw upgrade` (M274)
+
+- **tflw installs from its GitHub release.** A release carries the CLI, the VS Code extension, a list
+  of everything compiled in (`sbom.cdx.json`), `SHA256SUMS`, and a signed record of the build that
+  `gh attestation verify` checks. tflw is not on npm, and no page asks npm for it.
+- **`tflw upgrade` moves a project to a newer release.** It takes fix releases of the version the
+  project has, and `--latest` takes the newest of all, which before `1.0.0` may change syntax. It
+  installs with the project's own package manager (npm, pnpm or yarn), then runs the new version's
+  `tflw check` and says how to go back if a file is rejected. `--check` only says what is available.
+  It is the one command that contacts GitHub.
+- **The GitHub Action installs the release it is tagged with**: use
+  `deepak-tuteja/tflw/.github/action@v0.5.0`. It used to ask npm for `tflw`, a name this project
+  does not own there.
+- **CI examples say `npx --no-install tflw`**, which fails when tflw is missing where plain
+  `npx tflw` would download whatever npm has under that name.
 
 ### Changed — snapshot comparison measures colour closer to the eye (M273)
 
@@ -1738,7 +1763,7 @@ multi-word call name. The parser always guessed "call", and reported the variabl
 
 ## [0.1.0] — 2026-07-06
 
-First public draft. API-only — the browser half lands in `0.2.0`.
+The first draft, never released. API-only.
 
 ### Added
 

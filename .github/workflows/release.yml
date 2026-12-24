@@ -1,0 +1,149 @@
+name: Release
+
+# `M274` `C` (`D1473`, `D1474`, `D1477`) — a tag becomes a draft release. Started by hand, on the
+# tag: Actions → Release → Run workflow → the tag, or `gh workflow run release.yml --ref v0.5.0`.
+# No tag and no push triggers it, and it ends at a draft: the owner reads it and presses Publish.
+#
+# It runs ON the tag rather than taking one as an input, so the build record each file carries names
+# the tagged commit.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  check:
+    name: the tag may be released
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Started on a tag
+        run: test "$GITHUB_REF_TYPE" = tag
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/verify-release.mjs --tag "$TAG"
+      # Every CI job on this commit but macOS, which is reported and never blocks.
+      - run: node scripts/release.mjs ci "$GITHUB_SHA"
+
+  build:
+    name: build the files
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # No cache: what a release is built from is what the lockfile names, fetched now.
+      - run: npm ci
+      - run: npm run build
+      - run: mkdir "$RUNNER_TEMP/release"
+      - run: npm pack -w tflw --pack-destination "$RUNNER_TEMP/release"
+      - run: npm run package -w tflw-vscode -- -o "$RUNNER_TEMP/release/tflw-vscode-${TAG#v}.vsix"
+      - run: node scripts/bundle-sbom.mjs --out "$RUNNER_TEMP/release/sbom.cdx.json"
+      - run: node scripts/release.mjs sums "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  install:
+    name: installs and runs (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - run: node scripts/release-install.mjs "release/tflw-${TAG#v}.tgz"
+        shell: bash
+
+  # Its own job, which the draft does not wait for: GitHub may be slow to hand out a macOS runner.
+  install-macos:
+    name: installs and runs (macOS)
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - run: node scripts/release-install.mjs "release/tflw-${TAG#v}.tgz"
+
+  # The one job that can write to the repository. It installs nothing: it takes the files `build`
+  # made and `install` proved, signs a record of where they came from, and opens the draft.
+  draft:
+    name: open the draft
+    needs: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - run: cd "$RUNNER_TEMP/release" && sha256sum --strict -c SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ runner.temp }}/release/*
+      - run: node scripts/release.mjs notes "$TAG" > "$RUNNER_TEMP/notes.md"
+      # Refuses when this tag already has a release, draft or public: delete the draft to run again.
+      - run: gh release create "$TAG" --verify-tag --draft --title "tflw $TAG" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/release/*
+
+  macos-line:
+    name: say what macOS did
+    needs: [draft, install-macos]
+    if: ${{ !cancelled() && needs.draft.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/release.mjs macos "$TAG" "${{ needs.install-macos.result }}"

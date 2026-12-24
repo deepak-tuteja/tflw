@@ -9,14 +9,13 @@ Start with `npx tflw doctor`: it reports the config, env, services, proxy, TLS, 
 browsers a run would use, and exits 1 with the fix for anything that would stop `tflw run` before
 its first test.
 
-<Published :when="false">
-
 ## Installing
 
-**`npm install -D tflw` answers `404`.** tflw is not on npm yet. Build the package from a clone and
-install the `.tgz` it writes, as [chapter 1](/runbook/start/install) does.
+**`npm install -D tflw` answers `404`, or installs something else.** tflw is not on npm. Install the
+file from its GitHub release, as [Installing tflw](/runbook/install) shows.
 
-</Published>
+**`tflw upgrade` cannot reach GitHub.** It needs `api.github.com`, and GitHub limits how often one
+address may ask. Take the version from the releases page and run the install line by hand.
 
 ## A request fails before it reaches the service
 

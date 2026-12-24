@@ -2292,7 +2292,7 @@ here.
 
 ### P#112
 
-<sub>cited from CHANGELOG.md, SPEC.md · lifted from `PLAN.md`</sub>
+<sub>cited from SPEC.md · lifted from `PLAN.md`</sub>
 
 112. **Version-line revision: perf and pentest now gate `1.0.0`, not the browser-era M7 verdict
      alone.** Supersedes P#50's mapping (`0.1.0` API-only → `0.2.0` browser → `1.0.0` "final,
@@ -10437,6 +10437,54 @@ therefore still holds the shipped copy to "every statement" with no second corpu
 |---|---|
 | D1466 | The Docker bases move to supported versions and Dependabot gains a `docker` entry per Dockerfile directory. Node stays on 22. |
 
+### D1471
+
+<sub>cited from SPEC.md · lifted from `PLAN_M274_GITHUB_RELEASES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1471 | **GitHub Releases is how tflw is distributed.** npm happens only on the owner's explicit approval and may be dropped altogether. No page promises it. Supersedes `P#112`'s "the first `npm publish` is `1.0.0`". `D1379` stands: nothing is published without the owner's word, and `"private": true` stays. |
+
+### D1472
+
+<sub>cited from SPEC.md · lifted from `PLAN_M274_GITHUB_RELEASES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1472 | **The first release is `0.5.0`.** `0.1` to `0.4` are the changelog's internal stages and `0.1.0` already heads an API-only entry. Syntax may change on `0.x`; `1.0.0` still means the grammar is frozen to additions. |
+
+### D1473
+
+<sub>cited from SPEC.md · lifted from `PLAN_M274_GITHUB_RELEASES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1473 | **Each release carries the CLI `.tgz`, the VS Code `.vsix`, the SBOM and a checksum file, all built from one tag.** |
+
+### D1475
+
+<sub>cited from SPEC.md · lifted from `PLAN_M274_GITHUB_RELEASES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1475 | **`tflw upgrade` is a new command.** By default it installs fix releases of the same minor line only. When a newer line exists it says so, links the notes and needs `--latest`. After installing it runs `tflw check` and lists the files the new version rejects. |
+
+### D1476
+
+<sub>cited from SPEC.md · lifted from `PLAN_M274_GITHUB_RELEASES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1476 | **The npm name is not reserved, and the instructions stop trusting it.** CI examples use `npx --no-install tflw`, which fails rather than downloads. The Action installs from the GitHub Release. The remaining risk, somebody else owning `tflw` on npm, is accepted. |
+
+### D1479
+
+<sub>cited from SPEC.md · lifted from `PLAN_M274_GITHUB_RELEASES.md`</sub>
+
+| id | decision |
+|---|---|
+| D1479 | **`tflw upgrade` ships in `0.5.0`**, works in npm, pnpm and yarn projects, and is the only thing in tflw that contacts GitHub, only when run. |
+
 ### M0
 
 <sub>cited from CHANGELOG.md, SPEC.md, packages/lang/GRAMMAR.md · lifted from `PLAN.md`</sub>
@@ -15113,5 +15161,15 @@ owner 2026-12-23 (§3).
 
 Scoped 2026-12-23, after tflw#289 merged and Dependabot opened tflw#290, tflw#291 and tflw#292. The owner approved one
 milestone and one PR the same day. tflw only. M272 stays reserved for M271's upstream releases.
+
+### M274
+
+<sub>cited from CHANGELOG.md, CONTRIBUTING.md, SPEC.md · lifted from `PLAN_M274_GITHUB_RELEASES.md`</sub>
+
+**PLAN_M274 — tflw ships as a GitHub Release**
+
+Scoped 2026-12-23 by grilling with the owner. **Nothing is built, tagged or published.** Starts after tflw#293 and tflw-tests#161
+merge, because the version moves in both repositories. Until now a user had to clone and build; the npm publish everything was
+written towards is now optional and may never happen, so GitHub Releases is built as the permanent channel, not a stopgap.
 
 <!-- GENERATED:decisions:end -->
