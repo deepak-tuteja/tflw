@@ -501,7 +501,9 @@
    "_1-node-22-or-newer",
    "_2-the-package-and-the-browser-if-you-need-one",
    "_3-ask-the-project-what-it-will-run-with-—-tflw-doctor",
-   "_4-upgrading"
+   "_4-upgrading",
+   "_5-without-access-to-github",
+   "_6-removing-tflw"
   ],
   "runbook/page.html": [
    "working-on-the-page",
@@ -518,6 +520,12 @@
    "_4-share-what-more-than-one-file-uses",
    "_5-tests-that-do-not-run-everywhere",
    "_6-the-first-green-run"
+  ],
+  "runbook/releases.html": [
+   "releases",
+   "what-a-release-contains",
+   "what-the-version-number-promises",
+   "checking-a-file-you-downloaded"
   ],
   "runbook/running.html": [
    "running-a-suite",

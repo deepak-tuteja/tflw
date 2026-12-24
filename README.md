@@ -57,7 +57,7 @@ the rest is the implementation and the evidence behind the numbers above.
 | `packages/docs-site` | [The documentation site](https://deepak-tuteja.github.io/tflw/) (Astro Starlight), deployed to GitHub Pages |
 | `examples/dogfood` | Worked `.tflw` files exercising the full grammar together (sessions, hooks, actions, data tables) — used as regression fixtures, and a good place to see real, larger examples beyond this README |
 
-See [CHANGELOG.md](CHANGELOG.md) for released versions.
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Install & quickstart (< 5 minutes, no browser install)
 
@@ -74,7 +74,7 @@ npx tflw ui     # and reads it back as a page, with a form per door
 ```
 
 That installs the file from the project's [GitHub release](https://github.com/deepak-tuteja/tflw/releases),
-and `npx tflw upgrade` moves to a newer one. tflw is not on npm: a package called `tflw` there is not
+and `npx tflw upgrade` moves to a newer one ([what a release contains and promises](https://deepak-tuteja.github.io/tflw/runbook/releases)). tflw is not on npm: a package called `tflw` there is not
 this project, so in CI write `npx --no-install tflw`.
 
 `tflw init` scaffolds a health-check test against **tflw's own demo service** — a small HTTP server

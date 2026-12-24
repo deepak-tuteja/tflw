@@ -13,7 +13,7 @@ code --install-extension tflw-vscode-0.5.0.vsix
 ```
 
 or **Extensions: Install from VSIX…** in the command palette. It is not on a marketplace, so an
-upgrade is the same two steps with the new file.
+upgrade is the same two steps with the new file, and `tflw upgrade` does not do them for you.
 
 
 The extension starts your project's own `tflw lsp` — `node_modules/.bin/tflw` under the nearest
