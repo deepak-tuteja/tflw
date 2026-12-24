@@ -79,6 +79,8 @@ annotates each failing test on the pull request:
           args: run --tag functional --forbid-insecure
 ```
 
+The Action installs the release it is tagged with, so when the project upgrades tflw, change that tag
+to match.
 
 `report/junit.xml` is what most CI systems draw as a list of tests, and `report/findings.sarif` is
 what GitHub's code scanning reads. [CI and reporting](/guide/ci-and-reporting) covers both.

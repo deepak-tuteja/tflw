@@ -11,7 +11,7 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
-## [0.5.0] — unreleased
+## [0.5.0] — 2026-12-24
 
 The first release. tflw is one language for API, browser, load and security tests, with a runner,
 reports, a local page (`tflw ui`), a language server and a VS Code extension.
@@ -41,6 +41,9 @@ Everything built since the project began is listed below, newest first.
   does not own there.
 - **CI examples say `npx --no-install tflw`**, which fails when tflw is missing where plain
   `npx tflw` would download whatever npm has under that name.
+- **The docs have a [Releases](https://deepak-tuteja.github.io/tflw/runbook/releases) page**: what a
+  release contains, what its number promises, and how to check a file. Installing without access to
+  GitHub, going back a version and removing tflw are under *Installing tflw*.
 
 ### Changed — snapshot comparison measures colour closer to the eye (M273)
 

@@ -48,14 +48,19 @@ tflw is pre-1.0. The latest release is the only one that receives fixes. It runs
 Node 24, which are the two versions CI tests on; a report against another Node version is welcome
 but is triaged after those.
 
+A published release cannot be changed: its files and its tag are locked, and each file carries a
+signed record of the build that made it. [Releases](https://deepak-tuteja.github.io/tflw/runbook/releases)
+shows how to check one.
+
 ## What tflw does not do
 
 - **No telemetry.** Nothing tflw runs reports anything to anyone. There is no usage collection, no
-  update check, no crash reporting.
+  crash reporting, and no update check unless you run `tflw upgrade`.
 - **No network beyond the targets you name.** A run talks to the hosts a project's config and its
   tests name, and to nothing else. `allow hosts` in `tflw.config` narrows that further and refuses
-  anything outside the list before a request is made. `tflw install-browsers` is the one command
-  that downloads anything, and it says so.
+  anything outside the list before a request is made. Two commands download something, each only
+  when you run it: `tflw install-browsers`, and `tflw upgrade`, which asks GitHub which releases
+  exist and installs one.
 - **No secrets in artefacts.** Values resolved from environment variables are redacted everywhere a
   run writes.
 
@@ -65,7 +70,7 @@ Neither the CLI nor the extension declares runtime `dependencies`: the third-par
 runs is compiled into its bundle. So CI audits the bundles, not a dependency tree: on every push
 and pull request it reads the packages each bundle inlined from the build's own metafile, at the
 version that was inlined, and fails on any moderate-or-worse advisory against them. It publishes
-the same list as a CycloneDX SBOM (the `sbom` artefact), which therefore names what a `tflw`
+the same list as a CycloneDX SBOM (`sbom.cdx.json` on every release), which therefore names what a `tflw`
 install and the `.vsix` actually carry. The whole workspace, development dependencies included, is
 also audited on every push, and fails on any high-or-worse advisory. Dependabot opens a weekly grouped pull request for npm and
 for GitHub Actions, and raises an alert for any advisory anywhere in the repository's tree. Once a

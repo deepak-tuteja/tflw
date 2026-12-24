@@ -139,7 +139,7 @@ npm run verify:ledger                  # § never runs in CI, by decision
 - **`npm run verify:release`** — every package, the changelog's newest entry, the Action's default and
   every install link name one version, and no documented CI step runs `npx tflw` in the form that can
   download another package from npm (`M274`). A version bump that misses a page is a link to a file
-  that does not exist, and no other gate opens those links.
+  that does not exist. After a release, `-- --published` also asks GitHub for each linked file.
 - **`npm run verify:overrides`** — every npm `overrides` entry has a reason in
   `scripts/overrides.json`, touches only development dependencies, and is still needed (`M271`,
   `D1457`). An advisory is fixed by moving to a version without it; an override is for a build tool

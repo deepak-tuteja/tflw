@@ -22,9 +22,8 @@ called `tflw` there is not this project, so in CI write `npx --no-install tflw`,
 tflw is missing instead of downloading that name. With pnpm that is `pnpm exec tflw`, and with yarn
 `yarn tflw`; both run only what the project has.
 
-Each release also carries `SHA256SUMS`, a list of what is inside (`sbom.cdx.json`), and a signed
-record of the build that made it. `gh attestation verify tflw-0.5.0.tgz --repo deepak-tuteja/tflw`
-checks a downloaded file against that record.
+[Releases](/runbook/releases) says what else a release carries, what its version number promises and
+how to check a file you downloaded.
 
 `install-browsers --browser firefox` or `--browser webkit` downloads another engine. It never installs
 `playwright` for you: without the peer it refuses and says how to add it, so the browser always lands
@@ -89,5 +88,37 @@ From `1.0.0` the language only grows: a file that checks today still checks afte
 a release deprecates, `tflw check` warns about with the replacement, and `tflw migrate` rewrites
 mechanically — `scenario` → `test`, `think` → `pause`, `uncheck` → `untick` today. Run it on a
 clean working tree, so the diff it leaves is the migration and nothing else.
+
+`tflw upgrade` moves the package and nothing else. Two things name a version of their own:
+
+- **the VS Code extension** — install the new release's `.vsix` ([Working in the editor](/runbook/editor));
+- **the GitHub Action** — change the tag in `uses: deepak-tuteja/tflw/.github/action@v0.5.0`.
+
+`npm update` and Dependabot do not propose tflw releases. They ask a package registry, and tflw is not
+on one. `npx tflw upgrade --check` is how to find out.
+
+**To go back**, run the install line with the older version in it. If you committed before upgrading,
+restoring `package.json` and the lockfile and running `npm ci` does the same.
+
+## 5. Without access to GitHub
+
+Download the `.tgz` where GitHub can be reached, put it in the project, and install it from there:
+
+```sh
+npm install -D ./vendor/tflw-0.5.0.tgz
+```
+
+Commit the file: `package.json` now names that path, and `npm ci` reads it from there. `tflw upgrade`
+leaves such a project alone and prints the command that would move it to the release, so upgrading
+is the same step with the new file.
+
+## 6. Removing tflw
+
+```sh
+npm uninstall tflw            # and playwright, if nothing else here uses it
+```
+
+What is left is yours: `tflw.config`, the `.tflw` files, `report/`, and the browsers, which Playwright
+keeps in a cache shared by every project on the machine.
 
 Next: [setting up a project](/runbook/project), or [running it](/runbook/running).

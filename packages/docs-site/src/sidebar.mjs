@@ -161,6 +161,7 @@ export const SIDEBARS = {
       link: '/runbook/',
       items: [
         { text: 'Installing tflw', link: '/runbook/install' },
+        { text: 'Releases', link: '/runbook/releases' },
         { text: 'Setting up a project', link: '/runbook/project' },
         { text: 'Running a suite', link: '/runbook/running' },
         { text: 'Working on the page', link: '/runbook/page' },
