@@ -22,7 +22,7 @@
 // The allow-list (`scripts/no-internal-refs-allow.json`) is for identifiers that are data — an SVG
 // path's `M20,25.9` is a moveto — and each entry carries its reason.
 
-import ts from 'typescript';
+import ts from 'typescript6';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';

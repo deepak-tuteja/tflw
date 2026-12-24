@@ -18,6 +18,7 @@
 // slower, would grade the code rather than the wiring, and is what `npm run typecheck` is for.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -144,4 +145,19 @@ test("`M167`'s shape: a `typecheck` that runs only the `src` config fails even t
   assert.match(whyNotCovered(w) ?? '', /the tests are unchecked/);
   // Naming it is the whole repair — same configs, one more `-p`.
   assert.equal(whyNotCovered({ ...w, typecheck: 'tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit' }), null);
+});
+
+// `M275` (`D1488`). Two TypeScripts are installed: `typescript` compiles, and `typescript6` keeps the
+// JavaScript API that 7 dropped, for the four files that read code with it. Both packages carry a
+// command called `tsc`, npm links one of them, and nothing says so when it links the wrong one: every
+// typecheck would go on passing, on the old compiler. (`@typescript/typescript6`, the published way
+// to install the two together, does exactly that.)
+test('`tsc` is the compiler package.json names, and `typescript6` still has the API 7 dropped', async () => {
+  const wanted = JSON.parse(readFileSync(path.join(ROOT, 'node_modules', 'typescript', 'package.json'), 'utf8')).version;
+  const said = execSync('npx --no-install tsc --version', { cwd: ROOT, encoding: 'utf8' }).trim();
+  assert.equal(said, `Version ${wanted}`);
+  assert.match(wanted, /^7\./);
+  const { default: ts6 } = await import('typescript6');
+  assert.match(ts6.version, /^6\./);
+  assert.equal(typeof ts6.createSourceFile, 'function');
 });
