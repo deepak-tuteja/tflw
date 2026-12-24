@@ -72,7 +72,7 @@
 // passed** — the same discipline `verify-test-observability.mjs` applies to tests whose harness it
 // cannot resolve. A classifier that quietly drops what it does not understand reports a clean tree
 // by omission.
-import ts from 'typescript';
+import ts from 'typescript6';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

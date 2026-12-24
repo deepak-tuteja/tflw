@@ -42,7 +42,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import ts from 'typescript6';
 import { assertGolden } from './helpers.js';
 import { COLOURED_VOCABULARY, DELIBERATELY_UNCOLOURED, REFUSED_ON_PURPOSE } from '../src/semanticTokens.js';
 
