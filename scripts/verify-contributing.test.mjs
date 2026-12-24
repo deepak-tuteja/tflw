@@ -96,6 +96,8 @@ const CLASSIFIED = [
   // --- ci.yml, job `supply-chain` (`M239` `E`, `D1320`; `M268`, `D1447`, `D1450`; `M269`) ---
   { wf: 'ci.yml', job: 'supply-chain', cmd: 'npm ci', class: 'setup', why: 'dependency install, again, because this job runs on its own runner' },
   { wf: 'ci.yml', job: 'supply-chain', cmd: 'npm audit --audit-level=high', class: 'gate', local: 'npm audit --audit-level=high', why: '`M269` (`D1447`). The whole workspace, dev dependencies included, at high: the bundle gate below holds the shipped code to moderate, and this holds the tree a contributor installs. Landed with the docs site\'s move off VitePress, before which it was red by known cause (vite 5, no fix in VitePress 1.x). Reads the lockfile against the registry; no install needed. Seconds' },
+  { wf: 'ci.yml', job: 'supply-chain', cmd: 'npm run verify:release', class: 'gate', local: 'npm run verify:release', why: '`M274` (`D1478`, `D1476`). The packages, the changelog, the Action and every install link name one version, and no documented CI step can download a package called `tflw` from npm. No other gate opens a release link, so a page a bump missed would send a reader to a 404' },
+  { wf: 'ci.yml', job: 'supply-chain', cmd: 'npm run verify:release:self-test', class: 'gate', local: 'npm run verify:release:self-test', why: '`D922`. Offline controls: a workspace, a changelog, a tag and each half of a link left behind, an undated release and a CI step that would download' },
   { wf: 'ci.yml', job: 'supply-chain', cmd: 'npm run verify:overrides', class: 'gate', local: 'npm run verify:overrides', why: '`M271` (`D1457`). An override gives a package a version its author never asked for, so each is explained, development-only and still needed; it fails when the parent accepts the version by itself. Reads the lockfile only, so no upstream release can turn an unrelated change red' },
   { wf: 'ci.yml', job: 'supply-chain', cmd: 'npm run verify:overrides:self-test', class: 'gate', local: 'npm run verify:overrides:self-test', why: '`D922`. Twelve offline controls: an unexplained, stale, global, shipped or unneeded override each fails, and a range the gate cannot read is an error. Milliseconds' },
   { wf: 'ci.yml', job: 'supply-chain', cmd: 'npm run build', class: 'setup', why: 'the bundles, whose metafiles are the shipped-package list the two gates below read; the build gate itself is the `test` job\'s' },
@@ -345,7 +347,7 @@ const CLASSIFIED = [
     note: '†',
     why: '`M259` `B` (`D1416`). The walkthrough gate\'s controls, against fixture pages: a flag that no longer exists, an output '
       + 'fence that drifted and an untagged fence must each turn it red at the fence they were built for, and the unchanged '
-      + 'fixture and a `<Published>` twin read under the flag must stay green. Packs the built CLI; Node 22 leg only',
+      + 'fixture must stay green. Packs the built CLI; Node 22 leg only',
   },
   {
     wf: 'ci.yml',
@@ -436,12 +438,23 @@ const CLASSIFIED = [
   { wf: 'ci.yml', job: 'vsix', cmd: 'npm run build', class: 'setup', why: 'the bundle the `.vsix` carries; the build gate itself is the `test` job\'s' },
   { wf: 'ci.yml', job: 'vsix', cmd: 'npm run package -w tflw-vscode -- -o "$RUNNER_TEMP/tflw.vsix"', class: 'ci-only', why: 'the `.vsix` as a workflow artifact on every PR (`D1389`) — never onto a release from here; a contributor packages locally with the same script if they want one' },
 
-  // --- release-vsix.yml, job `attach` (`M251` `D`, `D1389`) — run by hand, on the owner's word -
-  { wf: 'release-vsix.yml', job: 'attach', cmd: 'npm ci', class: 'setup', why: 'dependency install' },
-  { wf: 'release-vsix.yml', job: 'attach', cmd: 'npm run build', class: 'setup', why: 'the bundle the `.vsix` carries' },
-  { wf: 'release-vsix.yml', job: 'attach', cmd: 'npm run package -w tflw-vscode -- -o "$RUNNER_TEMP/tflw-$TAG.vsix"', class: 'ci-only', why: 'packages the tag\'s `.vsix` — a release step, started by hand on the owner\'s word (`D1379`), not a gate' },
-  { wf: 'release-vsix.yml', job: 'attach', cmd: 'gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --prerelease --title "$TAG" --notes "The VS Code extension for tflw $TAG, as a .vsix — install it with Extensions: Install from VSIX…"', class: 'ci-only', why: 'the tag\'s release, created as a pre-release when there is none — a release step, not a gate' },
-  { wf: 'release-vsix.yml', job: 'attach', cmd: 'gh release upload "$TAG" "$RUNNER_TEMP/tflw-$TAG.vsix" --clobber', class: 'ci-only', why: 'attaches the `.vsix` to the release — a release step, not a gate' },
+  // --- release.yml (`M274` `C`) — run by hand on a tag, on the owner's word ----------------------
+  { wf: 'release.yml', job: 'check', cmd: 'test "$GITHUB_REF_TYPE" = tag', class: 'ci-only', why: 'a run started on a branch has nothing to release — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'check', cmd: 'node scripts/verify-release.mjs --tag "$TAG"', class: 'ci-only', why: 'the `verify:release` gate, plus what only a tag can be asked: that it names this version and the changelog dates it' },
+  { wf: 'release.yml', job: 'check', cmd: 'node scripts/release.mjs ci "$GITHUB_SHA"', class: 'ci-only', why: 'reads `ci.yml`\'s run for the tagged commit (`D1477`); a contributor\'s commit is judged by that run itself' },
+  { wf: 'release.yml', job: 'build', cmd: 'npm ci', class: 'setup', why: 'dependency install' },
+  { wf: 'release.yml', job: 'build', cmd: 'npm run build', class: 'setup', why: 'the bundles the files are packed from' },
+  { wf: 'release.yml', job: 'build', cmd: 'mkdir "$RUNNER_TEMP/release"', class: 'setup', why: 'where the files are gathered' },
+  { wf: 'release.yml', job: 'build', cmd: 'npm pack -w tflw --pack-destination "$RUNNER_TEMP/release"', class: 'ci-only', why: 'the CLI\'s file — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'build', cmd: 'npm run package -w tflw-vscode -- -o "$RUNNER_TEMP/release/tflw-vscode-${TAG#v}.vsix"', class: 'ci-only', why: 'the extension\'s file — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'build', cmd: 'node scripts/bundle-sbom.mjs --out "$RUNNER_TEMP/release/sbom.cdx.json"', class: 'ci-only', why: 'the list of what is inside, by the script `verify:sbom` gates — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'build', cmd: 'node scripts/release.mjs sums "$RUNNER_TEMP/release"', class: 'ci-only', why: 'the checksum file — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'install', cmd: 'node scripts/release-install.mjs "release/tflw-${TAG#v}.tgz"', class: 'ci-only', why: 'the built file installed as a stranger would, on Linux and Windows (`D1477`) — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'install-macos', cmd: 'node scripts/release-install.mjs "release/tflw-${TAG#v}.tgz"', class: 'ci-only', why: 'the same on macOS, reported and never blocking (`D1477`)' },
+  { wf: 'release.yml', job: 'draft', cmd: 'cd "$RUNNER_TEMP/release" && sha256sum --strict -c SHA256SUMS', class: 'ci-only', why: 'the files are the ones the build job made — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'draft', cmd: 'node scripts/release.mjs notes "$TAG" > "$RUNNER_TEMP/notes.md"', class: 'ci-only', why: 'the draft\'s notes — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'draft', cmd: 'gh release create "$TAG" --verify-tag --draft --title "tflw $TAG" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/release/*', class: 'ci-only', why: 'opens the draft; the owner publishes it — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
+  { wf: 'release.yml', job: 'macos-line', cmd: 'node scripts/release.mjs macos "$TAG" "${{ needs.install-macos.result }}"', class: 'ci-only', why: 'writes the macOS result into the draft — a release step, started by hand on a tag and ending at a draft (`D1474`), not a gate' },
 
   // --- docs.yml, job `build` --------------------------------------------------------------------
   { wf: 'docs.yml', job: 'build', cmd: 'npm ci', class: 'setup', why: 'dependency install' },
@@ -563,7 +576,7 @@ function claimedGates() {
 // --- the assertions -------------------------------------------------------------------------------
 
 // Every check above reads the workflows a line at a time, so none of them could see that
-// `release-vsix.yml` did not parse at all: a `: ` in a plain scalar made GitHub refuse the file on
+// one workflow (`release-vsix.yml`, since replaced) did not parse at all: a `: ` in a plain scalar made GitHub refuse the file on
 // every push from `M251` `D` onwards (a red run with no jobs), while this file classified its steps
 // happily. So each workflow is also handed to a real YAML parser, and the steps `runSteps` finds
 // must be the steps the parser finds — the line reader is held to the document it stands in for.

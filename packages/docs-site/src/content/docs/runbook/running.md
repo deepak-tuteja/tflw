@@ -38,8 +38,8 @@ Each load threshold gets a sparkline of its last values.
 ## In CI
 
 ```yaml
-- run: npx tflw check
-- run: npx tflw run --forbid-insecure
+- run: npx --no-install tflw check
+- run: npx --no-install tflw run --forbid-insecure
 - uses: actions/upload-artifact@v4
   if: always()
   with: { name: tflw-report, path: report/ }

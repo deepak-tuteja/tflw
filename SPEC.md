@@ -24,7 +24,7 @@ report, and a few minor message/escaping issues — every one fixed, each with i
 test, same day (2026-07-06). **M2.7 (packaging and both critical-hardening gates all done; only
 the actual git push + npm publish remain, left to the user)** is packaging + publish: esbuild
 bundle, public GitHub repo + MIT, CI, this docs split, acceptance vs raw fetch+node:test +
-restful-booker — on a passing verdict, **`npm publish tflw@0.1.0`**. **The push/publish tail is
+restful-booker. **The push/publish tail is
 additionally gated on M2.8 — "public face" (PLAN Round 10, P#74–83, 2026-07-06, 🟨 in
 progress):** a shippable-public-tool review found the package would currently publish broken
 (`"private": true`, no README/LICENSE in the tarball) plus a missing public-tool surface. Done so
@@ -32,12 +32,12 @@ far: `tflw --version`/`--check`, CHANGELOG, the un-`private` + README/LICENSE ta
 highlight-only VS Code extension, the TF0xx diagnostics index, and the zero-dep proxy/TLS story
 (`insecure` key + teaching errors). The browser half (M3, internal milestone label `0.2.0`) has
 since shipped in full (M3a–M4b) along with the reuse pass (M6) and acceptance (M7) — see §15 and
-P#112 for the current versioning story: `1.0.0` is the actual first publish,
-gated on the perf and pentest arcs too, not on the browser-era verdict alone. Build order was
+P#112. The current versioning story: `0.5.0` is the first release, and `1.0.0` is the grammar's
+freeze (`D1472`). Build order was
 API-first: the API vertical slice built and dogfooded before any Playwright/browser code.
 
-Every section below carries a status badge (P#49): **✅ shipped** (built, tested, in
-`v0.1.0`), **🔮 planned** (spec'd, not built), or **🔧 mixed** (part shipped, part planned — read
+Every section below carries a status badge (P#49): **✅ shipped** (built and
+tested), **🔮 planned** (spec'd, not built), or **🔧 mixed** (part shipped, part planned — read
 the section's own note).
 
 ---
@@ -3996,6 +3996,7 @@ nothing — the trigger is a manifest missing the key, not a missing manifest, w
 | `tflw merge <report-dir>... --out <dir> [--no-color]` | join finished runs — a sharded job's shards, a sweep's groups — into one report (`M249`, `D1369`): tests in the order the directories were given, counts re-derived from them, findings deduplicated by fingerprint so `findings.sarif` uploads each once, the verdict from the one derivation `run` uses (an aborted input is not `ok`), `env` naming every input's env and `mergedFrom` in `results.json` listing the inputs; `report.html`, `junit.xml`, `results.json` and `findings.sarif` written to `--out`, `assets/` copied and each input's `events.ndjson` joined in order. `--out` may not be an input. Exit 0 when the merged run passed, 1 when it did not, 2 for usage |
 | `tflw doctor [files...] [--env <name> \| --all-envs] [--browser <engine>] [--allow-public-target <origin>] [--forbid-insecure] [--no-helpers] [--json]` | what this machine and this project will run with, **read offline** (`M249`, `D1370`): tflw and Node versions, the env and every `api` base it resolves to, the proxy variables and whether Node's fetch reads them, TLS (certificate verification, a client certificate and whether it is on disk), the secrets the env requires and whether each is set (`M266`, `D1430`), the suite and how much of it drives a browser, the Playwright browsers downloaded and the one `run` will launch. It resolves `tflw.config` as `run` does and sends no request. **Exit 1 exactly when `tflw run` with the same files and flags would refuse before its first test** (`M267`): no `tflw.config`, Node older than 22, a `tflw check` error under the env — the checks `run` makes, through the same function (`D1431`, `D1432`) — browser tests when the engine `run` launches is not downloaded (`D1433`), `--forbid-insecure` beside `insecure true`, or a required secret not set. The flags are `run`'s, with `run`'s meaning (`D1434`). Warnings (`⚠`) never change the exit code: a `.env` git does not ignore (`D1436`), the warnings `tflw check` reports, `insecure true` (`D1435`). `--all-envs` prints one verdict per env and exits 1 if any fails (`D1437`); network reachability, a `--fix` mode and launching a browser are out of scope (`D1438`). An undeclared `--env`, a file argument `run` would refuse, and `--all-envs` beside `--env` are usage errors (2). `--json` prints the same facts as one object |
 | `tflw fmt [paths] [--check]` | format `.tflw` files in place (`M191`, `D994`–`D997`): a function over the lexer's token stream, never the AST — the same tokens come out in the same order and only the whitespace between them is decided. Two-space blocks; one space between tokens, none before `,` `:` `)` `]` or after `(` `[`; objects padded `{ a: 1 }`, arrays `[1, 2]`, interpolations `{name}` tight by the `{ IDENT }` rule (§4); a multi-line bracket body one level past its opener's line with the closer at that line's indent; data tables aligned by column; blank lines collapsed to one, trailing whitespace removed, one final newline. **Comments never move relative to code** and their text is never touched: a comment line takes the next code line's indent (or its block's, at the end of one), a trailing comment gets two spaces before `#`. Three spaces are kept as written because the parser alone tells the two readings apart: after `-`/`+` (unary vs binary), between a number and the word after it (`4s` vs `3 seconds`), and between a name and `[` (`body[0]` vs `equals [1, 2]`). A path may be a directory (walked; `node_modules/`, `.git/`, `report/` skipped); none means the cwd. A file the lexer refuses is named, left alone, and exits 1. `--check` writes nothing, lists what would change, exits 1 if anything would — the CI form. The guarantee, gated in CI over this repository's own files (`verify:fmt-roundtrip`): same tokens in the same order with trivia excluded, every comment kept, the indent/dedent structure unchanged, idempotent. The same function serves `textDocument/formatting` through `tflw lsp`. The third of the three commands that mutate source, and the only one that cannot change what a file means |
+| `tflw upgrade [--latest] [--check]` | move this project to a newer release (`M274`, `D1475`, `D1479`): asks GitHub which releases exist, installs the newest fix release of the version the project has — `--latest` the newest of all, which before `1.0.0` may change syntax — with the package manager its lockfile belongs to, then runs the new version's `tflw check` and prints the way back if it rejects a file. `--check` only says what is available. The one command that contacts GitHub; a project that installs tflw from anywhere but a release is told the command instead of being changed |
 | `tflw ui [dir] [--port N] [--no-open]` | serve the page for a project on `127.0.0.1` (`M192`, `D985`–`D988`): the discovered files and their tests; a run started from the page as `tflw run --format ndjson` — the same command and the same report directory a terminal run uses — with its stream relayed live; and every report directory the project holds, each run from the page kept aside as `report/runs/<id>/` when it ends. The page is a projection of the file and the artefacts, never a second format, and nothing in it writes a `.tflw` file. Loopback only, by decision — reach it from elsewhere over `ssh -L` |
 
 Across every subcommand, a flag that takes a value must actually be given one: `--evidence` with
@@ -4369,19 +4370,20 @@ never published and never will be).
   (un-`private` the package, README/LICENSE in the tarball, `--version`, `check`, CHANGELOG,
   positioning — P#74–82, M2.8) and the acceptance methodology (side-by-side vs raw
   fetch+node:test + external dogfood on restful-booker, P#41) were both proven out at the M2.7/
-  M2.8 stage — but **no `npm publish` actually happens until `1.0.0`** (P#112):
-  browser (`0.2.0`, done), perf (`0.3.0`), and pentest (`0.4.0`) all land as internal milestones
-  first, then one final integrated acceptance pass verifies all four arcs together against the
-  real dogfood app before the first-ever publish. Repo is public with
+  M2.8 stage — and **tflw is released as files on GitHub Releases, first at `0.5.0`** (`D1471`, `D1472`,
+  superseding P#112). Browser, perf and pentest landed as internal milestones first (`0.2` to `0.4`).
+  It is not on npm, and nothing here depends on it being there. Repo is public with
   **contributions closed initially** — issues welcome, PRs not accepted yet, stated plainly in
   the README (P#80). Platform bar at 0.1: tested on Linux/macOS, Windows via WSL (P#79). A VS Code
-  extension ships alongside 0.1 on its own Marketplace cadence (P#76): TextMate grammar, snippets,
+  extension ships as a `.vsix` on the same release (P#76, `D1473`): TextMate grammar, snippets,
   a run CodeLens, and diagnostics. Diagnostics arrived first as child-process
   `tflw check --format json` parsing (P#94, superseding P#76's "squiggles/LSP stay M5"
   deferral — the CodeLens pattern didn't need to wait for a real LSP consumer to exist), and
   **M13 replaced that path with a real language server**: the extension now spawns `tflw lsp`
   (§12) via a `LanguageClient`. This paragraph said "not a real LSP" until M110 (`V4-03`).
-- **Install:** per-project `npm i -D tflw`, run via `npx tflw`; `tflw init` scaffolds.
+- **Install:** per-project, `npm install -D` of the release's `.tgz` address, run via `npx tflw`
+  (`npx --no-install tflw` in CI, `D1476`); `tflw upgrade` moves to a newer release (`D1475`);
+  `tflw init` scaffolds.
   **Node ≥ 22** (P#43). `.ts` escape-hatch helpers load via native type stripping — no tsx/
   esbuild runtime dependency. Published tflw now bundles two real runtime dependencies:
   **`undici`** (P#99b, mTLS client-cert dispatch — the one request path Node's plain global
@@ -4393,23 +4395,22 @@ never published and never will be).
   already picks up every dependency, the same way it already did for `undici`. The bundle format
   itself is CJS (`dist/cli.cjs`, not ESM `dist/cli.js`) because undici's CJS internals can't be
   hoisted into static ESM imports (P#99).
-- **Packages:** one `tflw` on npm — cli + lang + runtime + reporter **bundled via esbuild at
+- **Packages:** one `tflw` package — cli + lang + runtime + reporter **bundled via esbuild at
   prepack**; internal workspace packages stay private (P#37, mechanism P#43). `playwright` is an
   **optional peer**, dynamic-imported at the first browser step; `tflw install-browsers` downloads
   the browser binaries for the `playwright` the project already has — it does **not** install
   `playwright` itself (M92b, `B6-09`: it used to appear to, via `npx --yes`, which fetched an
-  unpinned copy the project never saw). API-only projects stay small forever (P#44, P#36). VS Code
-  extension → Marketplace separately, embedding `lang/` (P#37).
-- **Versioning:** single semver. The shipped API grammar is **frozen additive-only from the
-  first publish** (P#45), i.e. from `1.0.0` — the only version that ever actually ships (P#112); any pre-1.0 breaking change requires a checker deprecation warning one full release ahead.
+  unpinned copy the project never saw). API-only projects stay small forever (P#44, P#36). The VS
+  Code extension is a client of the project's own `tflw lsp`.
+- **Versioning:** single semver. The shipped API grammar is **frozen additive-only from
+  `1.0.0`** (P#45, `D1472`); any pre-1.0 breaking change requires a checker deprecation warning one full release ahead.
   `tflw migrate` was the browser arc's (`0.2.0`-equivalent) deliverable (P#45) and has already
   shipped. It was proven against synthetic diagnostics for four arcs, having nothing real to
   deprecate; `M147b` (D623) gave it the first three — `evidence`, `log destination` and `log level`
   each answer their retired quoted spelling with a replacement payload; the additive-only freeze itself takes effect for good at `1.0.0` (P#38, P#112).
   TF0xx diagnostic codes fall under the same promise: never renumbered or reused once shipped
-  (P#77). A root `CHANGELOG.md` (Keep-a-Changelog style) tracks progress arc-by-arc under
-  `[Unreleased]` starting from `0.1.0`'s internal milestone label, becoming real release notes
-  only once `1.0.0` actually publishes (P#74, M2.8).
+  (P#77). A root `CHANGELOG.md` (Keep-a-Changelog style) has one entry per release,
+  and the text at the top of an entry is that release's notes (P#74, `D1472`).
 - **CI:** plain `npx tflw run` anywhere; README ships a GitHub Actions snippet (browser cache,
   report.html uploaded as artifact). junit.xml + exit codes are the contract (§13).
 - **Onboarding:** README quickstart hits a green **API** test in <5 minutes (no browser download

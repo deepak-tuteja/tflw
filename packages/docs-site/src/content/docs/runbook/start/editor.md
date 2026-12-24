@@ -6,37 +6,18 @@ VS Code's Test Explorer with a run button beside each.
 
 ## Install the extension
 
-<Published :when="false">
-
-Until 1.0 the extension is not on the Marketplace, so it is packaged from the clone chapter 1 made.
-`npm run package` writes one `.vsix` file, which VS Code installs as it would a download. It runs
-inside `packages/vscode/`, so `$PWD` in the output name puts the file where you are. The last line
-opens the project:
+The extension is the `.vsix` file on tflw's GitHub release, beside the package. Download it, install
+it, and open the project:
 
 ```sh runbook-manual
-cd ../tflw
-npm run package -w tflw-vscode -- -o "$PWD/tflw.vsix"
-code --install-extension tflw.vsix
-cd ../coffee-shelf
+curl -LO https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-vscode-0.5.0.vsix
+code --install-extension tflw-vscode-0.5.0.vsix
 code .
 ```
 
-This is a declared exception to *every command is run*: the check has no clone, and no VS Code
-window to install into.
+(or **Extensions: Install from VSIX…** in the command palette). This is a declared exception to
+*every command is run*: the check has no VS Code window to install into.
 
-</Published>
-
-<Published>
-
-```sh runbook-manual
-code --install-extension deepak-tuteja.tflw-vscode
-code .
-```
-
-(or search for **tflw** in the Extensions view, then open the project). This is a declared exception to *every command is
-run*: the check has no VS Code window to install into.
-
-</Published>
 
 The extension runs **your project's own tflw**, the one in `node_modules`, so what it underlines is
 what `tflw check` reports and what CI runs. Open `tests/my-order.tflw` from chapter 4 and change

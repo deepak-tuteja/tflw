@@ -7,16 +7,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { activeText, normalise, outputMatches, pageUnanswered, readChapter, readPublished, walkthroughFiles } from './verify-runbook.mjs';
+import { normalise, outputMatches, pageUnanswered, readChapter, walkthroughFiles, withBuild } from './verify-runbook.mjs';
 
 test('every walkthrough chapter exists, is in the order, and has no untagged shell fence (`D1416`)', () => {
   const { listed, unlisted } = walkthroughFiles();
   assert.ok(listed.length >= 2, 'the walkthrough lists its chapters');
   assert.deepEqual(unlisted, [], 'a page under runbook/start/ that the order leaves out is never run');
-  const published = readPublished();
   let steps = 0;
   for (const file of listed) {
-    const ch = readChapter(readFileSync(file, 'utf8'), published);
+    const ch = readChapter(readFileSync(file, 'utf8'));
     assert.deepEqual(ch.problems, [], file);
     steps += ch.steps.length;
   }
@@ -25,31 +24,33 @@ test('every walkthrough chapter exists, is in the order, and has no untagged she
 
 test('an untagged fence is a problem, a manual one is counted, and an output fence binds to the command before it', () => {
   const page = ['```sh runbook-manual', 'git clone x', '```', '', '```sh runbook', 'echo hi', '```', '', '```text runbook-output', 'hi', '```', '', '```sh', 'tflw run', '```'].join('\n');
-  const ch = readChapter(page, false);
+  const ch = readChapter(page);
   assert.deepEqual(ch.manual, [{ line: 1 }]);
   assert.deepEqual(ch.steps, [{ line: 5, source: 'echo hi', background: false, expected: 'hi' }]);
   assert.deepEqual(ch.problems.map((p) => p.line), [13]);
   // An output fence with no command before it is a problem, not an assertion about nothing.
-  assert.deepEqual(readChapter('```text runbook-output\nhi\n```', false).problems.map((p) => p.line), [1]);
+  assert.deepEqual(readChapter('```text runbook-output\nhi\n```').problems.map((p) => p.line), [1]);
 });
 
 test('`M260`: an output fence of only `…` is a placeholder, refused — it matches every output, an error\'s included', () => {
   const fence = (body) => ['```sh runbook', 'npx tflw check', '```', '', '```text runbook-output', ...body, '```'].join('\n');
-  const vacuous = readChapter(fence(['…']), false);
+  const vacuous = readChapter(fence(['…']));
   assert.deepEqual(vacuous.problems.map((p) => [p.line, p.placeholder]), [[5, true]]);
   assert.ok(outputMatches(normalise('…'), normalise('error: anything at all')), 'which is why: `…` alone matches a failure too');
-  assert.deepEqual(readChapter(fence(['…', '']), false).problems.length, 1, 'blank lines beside it do not make it a claim');
-  assert.deepEqual(readChapter(fence(['…', '12 files checked, no problems found.']), false).problems, [], 'one real line does');
+  assert.deepEqual(readChapter(fence(['…', ''])).problems.length, 1, 'blank lines beside it do not make it a claim');
+  assert.deepEqual(readChapter(fence(['…', '12 files checked, no problems found.'])).problems, [], 'one real line does');
 });
 
-test('only the `<Published>` twin the flag selects is read, and line numbers stay the file\'s', () => {
-  const page = 'a\n<Published :when="false">\n\n```sh runbook\nbefore\n```\n\n</Published>\n\n<Published>\n\n```sh\nafter\n```\n\n</Published>\n';
-  const before = readChapter(page, false);
-  assert.deepEqual([before.steps.map((s) => s.source), before.problems], [['before'], []]);
-  assert.equal(before.steps[0].line, 4);
-  const after = readChapter(page, true);
-  assert.deepEqual([after.steps, after.problems.map((p) => p.line)], [[], [12]]);
-  assert.equal(activeText(page, false).split('\n').length, page.split('\n').length);
+test('`M274`: a release file\'s address becomes the build under test, and nothing else does', () => {
+  const at = (v) => `https://github.com/deepak-tuteja/tflw/releases/download/v${v}/tflw-${v}.tgz`;
+  assert.equal(withBuild(`npm install -D ${at('0.5.0')}`, '/t/a b.tgz'), 'npm install -D "/t/a b.tgz"');
+  assert.equal(withBuild(`npm i ${at('1.0.0-rc.1')} playwright`, '/t.tgz'), 'npm i "/t.tgz" playwright');
+  const vsix = 'curl -LO https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-vscode-0.5.0.vsix';
+  assert.equal(withBuild(vsix, '/t.tgz'), vsix);
+  // And the walkthrough really does install that way: with no such line, the gate would test npm's `tflw`.
+  const pages = walkthroughFiles().listed.map((f) => readChapter(readFileSync(f, 'utf8')).steps).flat();
+  assert.equal(pages.filter((s) => withBuild(s.source, 'X') !== s.source).length, 1);
+  assert.deepEqual(pages.filter((s) => /npm (?:i|install)\b[^\n]* tflw(?:@|\s|$)/m.test(s.source)), []);
 });
 
 test('the normalisations take what differs between two honest runs, and nothing else', () => {

@@ -1,6 +1,6 @@
 {
   "name": "@tflw/lang",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "private": true,
   "description": "testFlow language front-end \u2014 lexer, recursive-descent parser, AST, diagnostics. Pure, no I/O (SPEC \u00a714).",
   "type": "module",

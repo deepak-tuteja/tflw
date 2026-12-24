@@ -759,6 +759,7 @@ test('B6-11: a mistyped flag is a teaching diagnostic, not a raw Node ENOENT (M6
       ['pick', 'http://127.0.0.1:1', '--browsr', 'firefox'],
       ['install-browsers', '--browsr', 'firefox'],
       ['init', '--lod'],
+      ['upgrade', '--lates'],
     ] as const) {
       await assert.rejects(
         execFileAsync('node', [cliEntry, ...args], { cwd: dir }),

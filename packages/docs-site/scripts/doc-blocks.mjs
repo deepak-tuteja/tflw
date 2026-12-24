@@ -188,9 +188,8 @@ export const ROADMAP_PHRASES = [
 /**
  * One forward-looking claim per line of a page, each with the reason it is legitimately future.
  *
- * **The allowlist is the load-bearing half.** There are true future statements on this site — the
- * VS Code extension really is unlisted, and tflw really is unpublished — and a guard with no
- * exception mechanism would be deleted the first time it blocked a true sentence. Modelled on
+ * **The allowlist is the load-bearing half.** There are true future statements in these files — a
+ * construct that really is not implemented yet — and a guard with no exception mechanism would be deleted the first time it blocked a true sentence. Modelled on
  * `DECLARED_UNCHECKED` above: same shape, same rationale, an undeclared occurrence is a failure
  * rather than a skip.
  *
@@ -198,62 +197,16 @@ export const ROADMAP_PHRASES = [
  * A line number drifts on every edit above it. A phrase key would exempt a whole file from a whole
  * idiom, which is the opposite of what is wanted. A substring means a *reworded* sentence loses its
  * exemption and has to be re-declared, and that is the pressure that keeps this list honest.
- *
- * Every entry here is also a **publish-time worklist**: when `package.json` comes off
- * `private: true`, these lines are exactly the sentences that must change, and the
- * unused-entry check below turns finishing that sweep into a green run rather than a memory.
  */
 export const DECLARED_ROADMAP = new Map([
   [
-    'index.md',
-    [
-      {
-        includes: 'Pre-1.0, not yet published',
-        why: 'true: `package.json` is `private: true` and nothing has been published to npm',
-      },
-    ],
-  ],
-  [
-    'getting-started.md',
-    [
-      {
-        includes: '**not published to npm yet**',
-        why: '`D652`: the checkout install leads because it is the one that works today',
-      },
-      { includes: 'At 1.0 that becomes one line', why: '`D652`: labels the npm block as what lands at 1.0, not as available' },
-      { includes: 'not published — see the two commands above', why: '`D652`: the comment inside the block that does not work yet' },
-    ],
-  ],
-  [
-    'README.md',
-    [
-      { includes: 'Pre-1.0, **not yet published', why: 'true, and the same claim as `index.md`\'s tagline' },
-      { includes: '**not published to npm yet**', why: '`D652`, the README half of the install reordering' },
-      { includes: 'At 1.0 that becomes one line', why: '`D652`, the README half of the install reordering' },
-      { includes: 'not published — see the two commands above', why: '`D652`, the README half of the install reordering' },
-      { includes: 'Built so far (internal milestones, not yet published)', why: 'true: the milestone list is explicitly the unpublished-work record' },
-    ],
-  ],
-  [
     'CHANGELOG.md',
     [
-      { includes: 'built and verified but not yet published', why: 'the standing preamble — it is what the file is for until `1.0.0` publishes' },
       {
         includes: "`M135b`'s exporter will publish",
         why: 'frozen history: a released entry describing what a later milestone then did, not a claim about today',
       },
     ],
-  ],
-  // `M259` `C` (`G1`, `D1419`): the runbook's install text said `npm install -D tflw` with no flag
-  // around it, and a reader following it got `E404`. Both pages now lead with the clone-and-pack
-  // path inside `<Published :when="false">`, the npm twin after it.
-  [
-    'runbook/install.md',
-    [{ includes: 'tflw is pre-1.0 and **not published to npm yet**. Until it is', why: '`D1419`: the tarball path leads because it is the one that works today' }],
-  ],
-  [
-    'runbook/start/install.md',
-    [{ includes: 'tflw is pre-1.0 and **not published to npm yet**, so the package is built', why: '`D1419`: the walkthrough installs the tarball, and `verify:runbook` runs that path' }],
   ],
   /**
    * `M153a`. This file reached the guard for the first time when `D719` made `roadmapFiles()`

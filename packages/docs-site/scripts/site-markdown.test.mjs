@@ -41,17 +41,6 @@ test('an @include splices the record in, parsed like the page, relative to the p
   }
 });
 
-test('<Published :when="false"> is kept before 1.0 and <Published> is dropped, tags and all', async () => {
-  const html = await render('# P\n\n<Published :when="false">\n\nNot on npm yet.\n\n</Published>\n\n<Published>\n\nnpm install tflw\n\n</Published>\n');
-  assert.match(html, /Not on npm yet\./);
-  assert.doesNotMatch(html, /npm install tflw/);
-  assert.doesNotMatch(html, /Published/);
-});
-
-test('an unclosed <Published> is refused, not rendered half-open', async () => {
-  await assert.rejects(render('# P\n\n<Published>\n\nx\n'), /unclosed <Published>/);
-});
-
 test('a reference table is drawn from the live manifest as entries (`M270`), one heading per row', async () => {
   const page = [
     '# Matchers',

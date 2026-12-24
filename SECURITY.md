@@ -14,6 +14,7 @@ visible to other users.
 You will get an acknowledgement within **72 hours**, and a decision — fixed, mitigated, or not a
 vulnerability, with the reasoning — as soon as the report is understood. Before 1.0 there is no
 embargo period to negotiate: a fix ships in the next release and the advisory names the report.
+Only the newest release is fixed; there are no patches to older ones. `npx tflw upgrade` takes it.
 
 Please do not open a public issue for something you believe is exploitable. A report that turns out
 to be a plain bug is moved to the issue tracker by the maintainer, with your consent.

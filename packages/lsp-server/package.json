@@ -1,6 +1,6 @@
 {
   "name": "@tflw/lsp-server",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "private": true,
   "description": "testFlow Language Server \u2014 stdio protocol wiring (vscode-languageserver) + the I/O layer (project discovery, tflw.config/env resolution, debounced document reparse, cross-file resolution) over @tflw/lang's pure resolution functions.",
   "type": "module",

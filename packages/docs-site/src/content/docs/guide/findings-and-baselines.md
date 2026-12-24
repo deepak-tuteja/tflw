@@ -276,7 +276,7 @@ that evaluated none removes any `findings.sarif` the run before it left, along w
 run's, so a step that uploads the file can only ever upload this run's findings.
 
 ```yaml
-- run: npx tflw run
+- run: npx --no-install tflw run
 - uses: github/codeql-action/upload-sarif@v3
   # The file exists only when the run actually scanned, so guard on it rather than on `always()`.
   if: hashFiles('report/findings.sarif') != ''

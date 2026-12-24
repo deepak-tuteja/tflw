@@ -24,6 +24,7 @@ import { UiServer, parseUiArgs, openInBrowser, SCRATCH_PATH, PLAY_SCRATCH } from
 import { buildStamp, getVersion, type BuildStamp } from './buildStamp.js';
 import { recordedLine } from './record.js';
 import { writeExample } from './example.js';
+import { upgrade } from './upgrade.js';
 import {
   parseSource,
   parseConfigSource,
@@ -315,6 +316,8 @@ async function main(argv: string[]): Promise<number> {
       return mergeCommand(rest);
     case 'doctor':
       return doctorCommand(rest);
+    case 'upgrade':
+      return upgradeCommand(rest);
     case 'ui':
       return uiCommand(rest);
     case '--version':
@@ -329,10 +332,27 @@ async function main(argv: string[]): Promise<number> {
       return command === undefined ? EXIT_USAGE : EXIT_OK;
     default:
       err(
-        `unknown command \`${command}\`. Try \`tflw run\`, \`tflw check\`, \`tflw init\`, \`tflw docs\`, \`tflw spec\`, \`tflw lsp\`, \`tflw install-browsers\`, \`tflw pick\`, \`tflw watch\`, \`tflw refactor apply\`, \`tflw migrate\`, \`tflw fmt\`, \`tflw export otlp\`, \`tflw merge\`, \`tflw doctor\`, or \`tflw ui\`.`,
+        `unknown command \`${command}\`. Try \`tflw run\`, \`tflw check\`, \`tflw init\`, \`tflw docs\`, \`tflw spec\`, \`tflw lsp\`, \`tflw install-browsers\`, \`tflw pick\`, \`tflw watch\`, \`tflw refactor apply\`, \`tflw migrate\`, \`tflw fmt\`, \`tflw export otlp\`, \`tflw merge\`, \`tflw doctor\`, \`tflw upgrade\`, or \`tflw ui\`.`,
       );
       return EXIT_USAGE;
   }
+}
+
+// ---- tflw upgrade (M274, D1475) --------------------------------------------
+
+async function upgradeCommand(argv: string[]): Promise<number> {
+  let latest = false;
+  let checkOnly = false;
+  for (const a of argv) {
+    if (a === '--latest') latest = true;
+    else if (a === '--check') checkOnly = true;
+    else if (a.startsWith('--')) unknownFlag('upgrade', a);
+    else {
+      err(`unexpected argument \`${a}\`. Usage: tflw upgrade [--latest] [--check]`);
+      return EXIT_USAGE;
+    }
+  }
+  return upgrade({ cwd: process.cwd(), installed: await getVersion(), latest, checkOnly, out: (text) => process.stdout.write(text) });
 }
 
 // ---- tflw install-browsers (M3a, D5) ---------------------------------------
@@ -4445,6 +4465,16 @@ const VERB_HELP: readonly VerbHelp[] = [
         '                                                      join finished runs (shards, a sweep\'s groups) into one report: tests in',
         '                                                      the order given, counts re-derived, findings deduplicated by fingerprint;',
         '                                                      exits 0 when the merged run passed, 1 when it did not',
+    ],
+  },
+  {
+    verb: 'upgrade',
+    summary: 'move this project to a newer tflw release',
+    lines: [
+        '  tflw upgrade [--latest] [--check]                  install the newest fix release of the version this project has, with the',
+        '                                                      package manager its lockfile belongs to, then run `tflw check`.',
+        '                                                      --latest takes the newest release of all, which before 1.0 may change syntax;',
+        '                                                      --check only says what is available. The one command that contacts GitHub',
     ],
   },
   {

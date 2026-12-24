@@ -20,6 +20,7 @@ const fmtFlags = CLI_FLAGS.filter((f) => f.command === 'fmt');
 const exportFlags = CLI_FLAGS.filter((f) => f.command === 'export');
 const mergeFlags = CLI_FLAGS.filter((f) => f.command === 'merge');
 const doctorFlags = CLI_FLAGS.filter((f) => f.command === 'doctor');
+const upgradeFlags = CLI_FLAGS.filter((f) => f.command === 'upgrade');
 const uiFlags = CLI_FLAGS.filter((f) => f.command === 'ui');
 const specFlags = CLI_FLAGS.filter((f) => f.command === 'spec');
 const globalFlags = CLI_FLAGS.filter((f) => f.command === 'global');
@@ -403,6 +404,30 @@ tests when the engine `run` will launch is not downloaded; `--forbid-insecure` b
 true`; or a required secret not set. Warnings, marked ⚠, never change the exit code: a `.env` git
 would commit, the warnings `tflw check` reports, `insecure true`. `--all-envs` prints one verdict per
 env. See [installing tflw](/runbook/install).
+
+## `tflw upgrade`
+
+`tflw upgrade [--latest] [--check]`
+
+<table>
+  <thead><tr><th>Flag</th><th>Effect</th></tr></thead>
+  <tbody>
+    <tr v-for="f in upgradeFlags" :key="f.flag">
+      <td v-html="code(f.flag)" />
+      <td v-html="code(f.effect)" />
+    </tr>
+  </tbody>
+</table>
+
+Moves a project to a newer [release](https://github.com/deepak-tuteja/tflw/releases): it asks GitHub
+which exist, installs one with npm, pnpm or yarn (whichever the project's lockfile belongs to), and
+runs the new version's `tflw check`, so a file it rejects is listed at once with the command that
+goes back. It is the only command that contacts GitHub. A project that installs tflw from somewhere
+other than a release is told the command instead of being changed.
+
+**Exits 0** when the project has the version asked for and its files check. Otherwise it exits with
+what `tflw check` said, or **2**, having installed nothing, when GitHub cannot be reached, no
+`package.json` names tflw, or the package manager failed.
 
 ## `tflw ui [dir]`
 

@@ -496,7 +496,7 @@ jobs:
   # SBOM anyone can diff. Its own job because it needs one `npm ci` and no browser, and a
   # supply-chain red should read as one rather than as a leg of the matrix.
   # `M252` `C` (`D1378`) — the Action, run the way a user's workflow runs it, against the example
-  # storefront, with the CLI packed from this commit (nothing is on npm before 1.0 day — `D1379`).
+  # storefront, with the CLI packed from this commit.
   # The storefront is copied out of the tree first: `npm i` inside `examples/` would walk up to this
   # repository's own `package.json` and install into the workspace, which no user's project has.
   action-dry-run:
@@ -525,7 +525,7 @@ jobs:
 
   # `M251` `D` (`D1389`): the `.vsix` is packaged on every PR and kept as this run's artifact —
   # never attached to a release from here, and no tag triggers anything. Attaching it is
-  # `release-vsix.yml`, run by hand on the owner's word (`D1379`).
+  # `release.yml`, run by hand on the owner's word (`D1474`).
   vsix:
     name: the .vsix, packaged
     runs-on: ubuntu-latest
@@ -560,6 +560,10 @@ jobs:
       # that line), which is why it lands with the migration and not before it.
       - name: No high-or-worse advisory anywhere in the workspace
         run: npm audit --audit-level=high
+      # `M274`: the packages, the changelog, the Action and every install link name one version, and no
+      # documented CI step can download a package called `tflw` from npm.
+      - run: npm run verify:release
+      - run: npm run verify:release:self-test
       # `M271` (`D1457`): an override is a last resort, for a build tool with no fixed release. This
       # fails one that is unexplained, reaches shipped code, or is no longer needed.
       - name: Every npm override is explained, build-only and still needed

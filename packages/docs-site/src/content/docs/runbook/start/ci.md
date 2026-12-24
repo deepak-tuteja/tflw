@@ -6,29 +6,9 @@ suite across machines and join the halves, and how to send a run to your tracing
 
 ## What CI installs
 
-<Published :when="false">
+Chapter 1 recorded the release's address in `package.json` and its checksum in `package-lock.json`,
+so `npm ci` on a runner installs the same file or fails. Commit both, and nothing else is needed.
 
-Chapter 1 installed tflw from a tarball on your machine, and `package.json` now points at that file's
-path, which a CI runner does not have. Until 1.0, keep the tarball in the project and install it
-from there, so `npm ci` finds it on any machine:
-
-```sh runbook
-mkdir -p vendor
-cp "$TFLW_TGZ" vendor/
-npm install -D "./vendor/$(basename "$TFLW_TGZ")"
-```
-
-Commit `vendor/` with the rest. On 1.0 day this step goes away: `npm install -D tflw` records a
-version, and `npm ci` fetches it.
-
-</Published>
-
-<Published>
-
-`npm install -D tflw` in chapter 1 recorded a version in `package.json`, so `npm ci` on a runner
-installs the same one. Nothing else is needed.
-
-</Published>
 
 ## The four lines
 
@@ -76,29 +56,29 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - run: npm ci
-      - run: npx tflw install-browsers
-      - run: npx tflw fmt --check
-      - run: npx tflw check
+      - run: npx --no-install tflw install-browsers
+      - run: npx --no-install tflw fmt --check
+      - run: npx --no-install tflw check
       - run: npm run shop &
-      - run: npx tflw run --tag functional --forbid-insecure
+      - run: npx --no-install tflw run --tag functional --forbid-insecure
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: tflw-report, path: report/ }
 ```
 
-<Published>
+`--no-install` makes a job with no tflw installed fail. Plain `npx tflw` would download whatever
+package npm has under that name.
 
 Or the tflw Action, which installs tflw and the browsers, runs the suite, keeps the report and
 annotates each failing test on the pull request:
 
 ```yaml
       - run: npm run shop &
-      - uses: deepak-tuteja/tflw/.github/action@v1
+      - uses: deepak-tuteja/tflw/.github/action@v0.5.0
         with:
           args: run --tag functional --forbid-insecure
 ```
 
-</Published>
 
 `report/junit.xml` is what most CI systems draw as a list of tests, and `report/findings.sarif` is
 what GitHub's code scanning reads. [CI and reporting](/guide/ci-and-reporting) covers both.

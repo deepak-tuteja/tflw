@@ -3,7 +3,7 @@ title: tflw
 template: splash
 hero:
   title: Test <span class="hero-accent">APIs and browsers</span> in one language.
-  tagline: Reports first, syntax second — a self-contained report.html, junit.xml, and teaching-quality diagnostics fall out of every run, no glue code between tools. Four pillars share one grammar — API, browser, load (validated against k6 on real contended workloads) and security scanning. Pre-1.0, not yet published.
+  tagline: Reports first, syntax second — a self-contained report.html, junit.xml, and teaching-quality diagnostics fall out of every run, no glue code between tools. Four pillars share one grammar — API, browser, load (validated against k6 on real contended workloads) and security scanning. Before 1.0, so syntax may still change.
   actions:
     - text: Get started
       link: /getting-started
@@ -16,7 +16,6 @@ hero:
     - text: Try it in your browser
       link: /playground
       variant: secondary
-taglinePublished: Reports first, syntax second — a self-contained report.html, junit.xml, and teaching-quality diagnostics fall out of every run, no glue code between tools. Four pillars share one grammar — API, browser, load (validated against k6 on real contended workloads) and security scanning.
 features:
   - title: Reporting-first runtime
     details: Every step is an event by construction — a self-contained report.html (full request/response detail), junit.xml, and results.json all fall out of the same event stream tflw run already emits, secrets redacted everywhere automatically.

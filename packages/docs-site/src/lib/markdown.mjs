@@ -1,16 +1,13 @@
 // `M269` (`D1440`, `D1441`) — what the site's pages ask of their markdown, on Starlight.
 //
-// The pages were written for VitePress, and five constructs in them are VitePress's rather than
+// The pages were written for VitePress, and four constructs in them are VitePress's rather than
 // markdown's. They are rendered here rather than rewritten in 61 pages, because each one is also
 // read by something other than the site: `gen-docs.mjs` turns the reference tables into
-// `tflw docs` output, `published.test.mjs` and `doc-blocks.mjs` read `<Published>` and
-// `@include` from the source, and the URL-parity gate holds every heading id to what VitePress
+// `tflw docs` output, `doc-blocks.mjs` reads `@include` from the source, and the URL-parity gate holds every heading id to what VitePress
 // gave it. Moving the site changed the renderer and nothing those readers see.
 //
 //  - `<!--@include: path-->` — a repo record (CHANGELOG.md, GRAMMAR.md) spliced in, path relative
 //    to the page.
-//  - `<Published>…</Published>` and `<Published :when="false">…</Published>` (`M253` `F`) — kept or
-//    dropped by `PUBLISHED`, at build time, the way the Vue component did it at render time.
 //  - `<script setup>` + `<table>` with a `v-for` row — the reference tables, parsed by the same
 //    `parseScript`/`parseTable` that `gen-docs.mjs` uses for the terminal, with rows from
 //    `spec-data.ts`, drawn as entries rather than tables since `M270` (`entries.mjs`).
@@ -36,7 +33,6 @@ import * as SPEC from '../../../lang/src/spec-data.ts';
 import { renderEntries, unfenced } from './entries.mjs';
 import { changelogPage } from './changelog.mjs';
 import { grammarPage } from './grammar.mjs';
-import { PUBLISHED } from './published.ts';
 import { vitepressSlug } from './slug.mjs';
 
 const BASE = '/tflw';
@@ -68,7 +64,6 @@ export function rowsOf({ table }) {
 // ---- remark: the page constructs ----------------------------------------------------------------
 
 const INCLUDE = /^<!--\s*@include:\s*(.+?)\s*-->$/;
-const PUBLISHED_OPEN = /^<Published(\s+:when="(true|false)")?\s*>$/;
 
 /** The constructs above, on one page's tree. `this` is the processor, so an included record is
  * parsed with every syntax extension the page itself is. */
@@ -91,28 +86,7 @@ export function remarkTflwPages() {
       return children;
     });
 
-    // 2. `<Published>` blocks: kept (the tags dropped) or removed whole.
-    const kept = [];
-    let open = null;
-    for (const node of tree.children) {
-      const value = node.type === 'html' ? node.value.trim() : '';
-      const opening = PUBLISHED_OPEN.exec(value);
-      if (opening) {
-        if (open !== null) throw new Error(`${page}: a <Published> inside a <Published>`);
-        open = { shown: PUBLISHED === (opening[2] !== 'false') };
-        continue;
-      }
-      if (value === '</Published>') {
-        if (open === null) throw new Error(`${page}: a </Published> that closes nothing`);
-        open = null;
-        continue;
-      }
-      if (open === null || open.shown) kept.push(node);
-    }
-    if (open !== null) throw new Error(`${page}: an unclosed <Published>`);
-    tree.children = kept;
-
-    // 3. `<script setup>` filters, then each `v-for` table drawn from them — as entries (`M270`,
+    // 2. `<script setup>` filters, then each `v-for` table drawn from them — as entries (`M270`,
     //    `entries.mjs`). A CLI section's synopsis is the code paragraph straight above its table
     //    when the page writes one, and its command is the heading above that.
     let consts = {};

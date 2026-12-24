@@ -32,6 +32,16 @@ Playwright's browsers are a separate download — `playwright` has no postinstal
 suites (`packages/cli`'s `watch`/`pick` tests, the browser-arc runtime tests) launch a **real
 headed** browser. Once per clone, not per run.
 
+### Using your build in another project
+
+```sh
+npm run build
+npm pack -w tflw                                    # writes tflw-<version>.tgz here
+cd ../your-project && npm install -D ../testFlow/tflw-<version>.tgz
+```
+
+Users install the same file from a [GitHub release](https://github.com/deepak-tuteja/tflw/releases).
+
 **`--with-deps` here and not in CI, deliberately.** It runs `apt-get install`, and your machine may
 genuinely be missing the shared libraries an engine needs; you pay that once. CI dropped it in
 `M143a` because `ubuntu-latest` already carries the closure, and paying it on every job of every run
@@ -66,6 +76,8 @@ npm run typecheck
 xvfb-run -a npm test
 npm run verify:observability
 npm audit --audit-level=high
+npm run verify:release
+npm run verify:release:self-test
 npm run verify:overrides
 npm run verify:overrides:self-test
 npm run verify:bundle-advisories
@@ -104,8 +116,8 @@ npm run verify:ledger                  # § never runs in CI, by decision
 **What each one is for, and the two that are not what they look like:**
 
 - **`npm run build`** — every workspace compiles, and produces the same self-contained,
-  esbuild-bundled `packages/cli/dist/cli.cjs` that `npm publish` would ship (P#43
-  and 84: `build` and the publish artifact are the same thing, not two). Several gates below read
+  esbuild-bundled `packages/cli/dist/cli.cjs` that a release carries (P#43
+  and 84: `build` and the released artifact are the same thing, not two). Several gates below read
   that output, so this runs first.
 - **`npm run typecheck`** — types across all seven workspaces.
 - **`xvfb-run -a npm test`** — the suite *and* the headcount. The root `npm test` is
@@ -124,6 +136,10 @@ npm run verify:ledger                  # § never runs in CI, by decision
 - **`npm audit --audit-level=high`** — no high-or-worse advisory anywhere in the workspace, dev
   dependencies included (`M269`, `D1447`). The gate below holds what ships to moderate; this holds
   what a contributor installs. It reads the lockfile against the registry, so no install is needed.
+- **`npm run verify:release`** — every package, the changelog's newest entry, the Action's default and
+  every install link name one version, and no documented CI step runs `npx tflw` in the form that can
+  download another package from npm (`M274`). A version bump that misses a page is a link to a file
+  that does not exist, and no other gate opens those links.
 - **`npm run verify:overrides`** — every npm `overrides` entry has a reason in
   `scripts/overrides.json`, touches only development dependencies, and is still needed (`M271`,
   `D1457`). An advisory is fixed by moving to a version without it; an override is for a build tool

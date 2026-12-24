@@ -1,7 +1,7 @@
 // `M270` (`D-M270-6`) — the Changelog page: the newest entries open, the rest folded.
 //
-// `CHANGELOG.md` is one `## [Unreleased]` holding every entry since `0.1.0`, because nothing has been
-// published, so there is no release to fold by: the page was 62 screens and its rail listed all 90
+// The first release's entry in `CHANGELOG.md` holds everything since `0.1.0`, because nothing was
+// released before it, so there is no older release to fold by: the page was 62 screens and its rail listed all 90
 // entries. The record is untouched and still published whole. On the page, the first `OPEN` entries
 // read as they always did; everything after them sits under an *Earlier changes* heading in one
 // fold, and each older release in a fold of its own. Every entry keeps its heading and its id, so a

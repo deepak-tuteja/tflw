@@ -14,49 +14,22 @@ node --version
 
 ## The package
 
-<Published :when="false">
-
-tflw is pre-1.0 and **not published to npm yet**, so the package is built from a clone and packed
-on your machine. `npm pack` builds it first, then writes one `tflw-<version>.tgz` file, which is
-exactly what npm will serve on 1.0 day:
-
-```sh runbook-manual
-git clone https://github.com/deepak-tuteja/tflw.git
-cd tflw
-npm ci
-npm pack -w tflw
-export TFLW_TGZ="$PWD/$(ls tflw-*.tgz)"
-cd ..
-```
-
-That fence is the one exception to *every command is run*: the tree it would clone is the tree
-being checked, so the check packs that tree itself and hands the tarball to the next fence as
-`TFLW_TGZ`, the variable the fence above sets.
-
-</Published>
-
-Then make the project's directory, beside the clone:
+tflw is one file on its [GitHub release](https://github.com/deepak-tuteja/tflw/releases), and npm
+installs it from there. Make the project's directory first:
 
 ```sh runbook
 mkdir coffee-shelf && cd coffee-shelf
 npm init -y
 ```
 
-<Published :when="false">
-
 ```sh runbook
-npm install -D "$TFLW_TGZ"
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
 ```
 
-</Published>
+That is the one line the check does not run letter for letter: the release it names is built from
+the tree being checked, so the check installs that build in its place. tflw is not on npm, and a
+package called `tflw` there is not this project.
 
-<Published>
-
-```sh runbook
-npm install -D tflw
-```
-
-</Published>
 
 ## The browser
 
