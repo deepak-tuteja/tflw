@@ -39,6 +39,13 @@ what to write instead.
   `retry honoring "Retry-After"`. `error rate` still means iterations that failed.
 - **`threshold resend rate is less than 5%`** gates on them, for the whole test or `for "<label>"`.
 
+### Added — pages for people coming from Postman and Bruno (M277)
+
+- [Coming from Postman](https://deepak-tuteja.github.io/tflw/runbook/from-postman) and
+  [Coming from Bruno](https://deepak-tuteja.github.io/tflw/runbook/from-bruno): when to stay with the
+  tool you have, the same test in both, what each part becomes, what has no equivalent, and one test
+  moved and passing. There is no importer.
+
 ### Added — a failure says where it is (M277)
 
 - **Every failure ends with its file and line**, in the terminal, `report.html`, `junit.xml` and the

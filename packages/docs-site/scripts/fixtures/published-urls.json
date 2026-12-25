@@ -471,6 +471,31 @@
    "code-actions",
    "other-editors"
   ],
+  "runbook/from-bruno.html": [
+   "coming-from-bruno",
+   "when-to-stay-with-bruno",
+   "the-same-test-side-by-side",
+   "what-each-part-becomes",
+   "assertions",
+   "tests-in-javascript",
+   "values-and-requests",
+   "scripts-and-runs",
+   "what-works-differently",
+   "move-one-test-today",
+   "where-to-read-next"
+  ],
+  "runbook/from-postman.html": [
+   "coming-from-postman",
+   "when-to-stay-with-postman",
+   "the-same-test-side-by-side",
+   "what-each-part-becomes",
+   "checks",
+   "values-and-requests",
+   "scripts-and-runs",
+   "what-works-differently",
+   "move-one-test-today",
+   "where-to-read-next"
+  ],
   "runbook/glossary.html": [
    "glossary",
    "authorized-target",
