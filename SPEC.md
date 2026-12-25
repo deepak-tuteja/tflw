@@ -1157,6 +1157,19 @@ test "an admin acting on a shopper's behalf" as admin, userA
   the valid keyword as unexpected.
 - Isolation: every test gets a fresh browser context; no state leaks between tests (P#20).
 
+**A test that sends requests must assert something** (`TF098`, `M277`, `D1491`). An `api` step only
+attempts its request; the step after it judges the answer, so a test with none passes on a `500`.
+This is an error in `check` and `run`, for functional and load tests alike, and there is no way to
+switch it off (`D1492`): a test that asks only whether the server is up says so with `expect status
+is less than 500`. The rule is silent when anything in the test can fail on the answer (`D1500`): an
+`expect`/`check`, a `wait until`, a `rows` block, a browser step, a `capture` of a header or a body
+field (it fails when the value is not there), or a call to a JS helper. Calls into `action`s are
+followed, imported ones included. A hook's or a session's assertions judge their own requests and do
+not count.
+
+A run in which no test is found (files that hold only actions, say) is refused with exit 2 for the
+same reason. One shard of `--shard i/n` with no file in it still passes, and says `0 of N files`.
+
 ### 4.2 Hooks (P#10, P#19)
 
 ```
@@ -1222,6 +1235,10 @@ test "invite {role}"
   \`name\`?` — because by then the row is loaded and its columns are known (`M147c`, `A4-18`). It is
   a message and not a code: the runtime carries none.
 
+- **A file with no rows is an error** (`TF099`, `M277`, `D1498`), in `check` and `run`, as an inline
+  table with none already was. A CSV with a header and nothing under it used to report `PASS 0/0`. It is not a warning like
+  a missing file, because every table is read before the first hook runs, so nothing in the run can
+  fill it.
 - **`with each concurrently`** (`M247` `E`, `D1359`) — and `with each from "…" concurrently` — runs
   the rows at once instead of in turn. Each row is still its own case: its own `before`/`after`
   hooks, seed, captures and result, reported in row order whatever finished first, streamed whole
@@ -1255,6 +1272,7 @@ test "invite {role}"
     api POST /cart/items body { sku: "A-1" }  # each row's own setup
     together                                  # every row waits here, then all fire
     api POST /cart/checkout body { couponCode: "{coupon}" }
+    expect status is less than 500            # sold out is an answer; an error is not
 
   test "the coupon was used once"            # the race, judged by the state it left
     api GET /coupons/{coupon}
@@ -1399,10 +1417,21 @@ test "checkout under load"
   kinds already follow. **To measure degradation, hold at the level you care about**: a ramp finds
   capacity, a hold finds deterioration.
 - **`threshold <metric> [for "<label>"] is less than|greater than <value>`** — `p50`/`p90`/`p95`/
-  `p99 duration` (a duration value) or `error rate` (a percentage). `for "<label>"` scopes the
+  `p99 duration` (a duration value), `error rate` or `resend rate` (a percentage). `for "<label>"` scopes the
   threshold to one `api` step's identity within the same test (its explicit `as "<label>"` tag, or
   its automatic `METHOD path.raw` identity when untagged) instead of the whole test's iterations
   (M43, D70; checker-enforced resolution — `TF034`).
+
+  **`resend rate` reads requests, not iterations** (`M277`, `D1495`/`D1501`): of the requests the
+  test body sent, how many sent again one the server had refused — a `401` that signed the session
+  in again (§3.3), or a `retry honoring "Retry-After"` (§5.1). Both hide a refusal inside an
+  iteration that then passes, so a target answering `429` to half of what it was asked reported
+  `error rate: 0.00%` and nothing else. `error rate` keeps its meaning, the iterations that failed.
+  The summary prints `refused, then sent again: 4 of 8 requests (50.00%)` when there were any, and
+  `results.json` carries the counts as `metrics.requests` (`{ sent, resent }`) at both scopes. A poll
+  of `wait until api` is a request sent and not a resend; hooks and the sign-in are not counted. It
+  needs an unscoped `error rate` beside it (`TF033`), since a request that failed outright is not
+  among those it counts.
 
   **A duration threshold reads only the iterations that succeeded** (M89a, `B3-02`, D-M89-0); an
   error-rate threshold reads every iteration, which is its whole job. The asymmetry is deliberate:
@@ -1433,12 +1462,12 @@ test "checkout under load"
   every other endpoint in the scenario free to fail, so accepting it would cover one side of the
   rule and not the rule. A scoped error-rate threshold remains legal *in addition*.
 
-  This makes an error-rate threshold **present, not meaningful**, and the limit is stated rather
-  than papered over: `is less than 100%` satisfies it vacuously, and an `api` step carrying no
-  assertion can never fail, so the rate it bounds is structurally `0.00%` whatever the server
-  returns (`B3-17`). Neither is statically decidable — a body with no `api` step at all is a legal
-  workload, and a JS-helper throw is a real failure the checker cannot see — so the rule is a
-  prompt, not a proof.
+  This makes an error-rate threshold **present, not meaningful**: `is less than 100%` still
+  satisfies it. The other half of that limit was an `api` step carrying no assertion, which can
+  never fail and so holds the rate at `0.00%` whatever the server returns (`B3-17`). This section
+  used to call that undecidable, because a JS helper may throw and the checker cannot see it.
+  `TF098` (`M277`, §4.1) decides the part that can be decided: it speaks only when nothing in the
+  test can fail on the answer, and a call to a JS helper keeps it silent.
 - **Teardown runs by default** (`D781`). A workload iteration runs the file's each-scope `after`
   hooks after **every** iteration, passing or failing, exactly as `before` hooks already run before
   every one. Governed by `tflw.config`'s `teardown` key (§13) and `--teardown` for one run; there
@@ -2164,6 +2193,13 @@ expect body bytes matches file "fixtures/expected-receipt.pdf"
   reason above — only reachable via a *captured* variable from an earlier `body bytes` capture,
   which is gap #12's already-known, already-accepted limitation, not new here.
 
+**A value that is not there fails every matcher, negated or not** (`M277`, `D1493`), and the message
+says it is missing. `expect body.typo not equals "x"` used to pass on the misspelling, and
+`matches` tested its pattern against the text `undefined`. A JSON `null` is a value the response
+carried, and compares as one. The same holds for a UI state: `not is enabled`, `not is disabled`,
+`not is checked` and `not has value` fail when no element matches. `not is visible` passes, since an
+element that is not there is not visible.
+
 ### 6.3 Array quantifiers (P#14)
 
 ```
@@ -2183,6 +2219,12 @@ summary names the arrays it crossed (`body.orders[*].items`). An array's own pro
 read off the array — `any body.orders.items.length equals 2` compares each order's item count —
 and `[n]` still picks one element. A path that *ends* on the second array hands the matcher that
 array whole: `any body.orders.items contains …` asks each order's `items`, not each item.
+
+**`all` over an empty list fails** (`M277`, `D1493`), and says the list was empty: nothing was
+checked, and a list that lost its items is the bug the line was written to catch. When empty is
+right, ask for it: `has count 0`, `is empty`. The exception is `all … not …` (`D1494`), which passes
+and says in the report that there was nothing to check, because *none of them is X* is true of an
+empty list — an authorization fix that leaves nothing to leak must not turn its own test red.
 
 ### 6.3.1 Partial-object matching — `matches subset {...}` (P#14)
 
@@ -4477,7 +4519,7 @@ rows were wrong — including `TF003`, whose example described an indentation mi
 | `TF030` | Checker: a `{var}`/bare-identifier reference that is never bound anywhere reachable in its scope. Conservative: it only flags a name that is *definitely* unbound, never one that merely might be. | `api POST /orders` then `capture body.ok as orderId` then `api GET /orders/{orderid}` → `unknown variable "orderid"` |
 | `TF031` | Checker: a `request` assertion (`connects`/`fails`) combined with a response assertion (`status`/`header`/`body`/`duration`) on the same request, or used at all inside `wait until api`. A request judged on whether it connects has no response to judge as well. | `api GET /a` then `expect request connects` then `expect status equals 200` → `` can't be combined with `request connects`/`fails` on the same request `` |
 | `TF032` | Checker: an `upload … type "…"` literal not shaped like `type/subtype`. A light check rather than a list of real media types — it catches an obvious typo before the run. | `api POST /u upload "./f.png" as "avatar" type "imagepng"` → `invalid content type "imagepng", expected a "type/subtype" shape like "image/png"` |
-| `TF033` | Parser/checker (load): a workload-bearing `test` is not a valid shape. The cases: its workload or threshold lines are malformed; two such tests in one file share a name (each name keys its own metrics); `retry` or `with each` sits beside a workload; a browser step sits inside one (load tests are API-only); `pause` sits outside one; it has no `threshold` at all, so it could never fail; it thresholds `duration` without an unscoped `error rate` threshold beside it (a duration threshold reads only the requests that succeeded, so alone it passes a target that fails half its requests fast); or it carries an `authorization violations` assertion, which would multiply that scan's probes by the load. Also reported for the removed keywords `scenario` (write `test "…"` with a workload) and `think` (now `pause`). The `pause` and browser-step rules follow calls into `action`s and report at the call site. To wait for a *condition*, use `wait until …`; elapsed time with no condition to poll, such as a cache expiry, belongs in a JS helper. | `pause 2s` → `` `pause` is only legal inside a workload-bearing `test` ``; `think 2s` → `` `think` was renamed to `pause` `` |
+| `TF033` | Parser/checker (load): a workload-bearing `test` is not a valid shape. The cases: its workload or threshold lines are malformed; two such tests in one file share a name (each name keys its own metrics); `retry` or `with each` sits beside a workload; a browser step sits inside one (load tests are API-only); `pause` sits outside one; it has no `threshold` at all, so it could never fail; it thresholds `duration` without an unscoped `error rate` threshold beside it (a duration threshold reads only the requests that succeeded, so alone it passes a target that fails half its requests fast), or `resend rate` without one (it counts only refused requests that were sent again); or it carries an `authorization violations` assertion, which would multiply that scan's probes by the load. Also reported for the removed keywords `scenario` (write `test "…"` with a workload) and `think` (now `pause`). The `pause` and browser-step rules follow calls into `action`s and report at the call site. To wait for a *condition*, use `wait until …`; elapsed time with no condition to poll, such as a cache expiry, belongs in a JS helper. | `pause 2s` → `` `pause` is only legal inside a workload-bearing `test` ``; `think 2s` → `` `think` was renamed to `pause` `` |
 | `TF034` | Checker (load): a `threshold … for "label"` names no `api` step in the same workload-bearing test — neither an `as "label"` tag nor an untagged step's automatic `METHOD path` name. | `threshold p95 duration for "checkotu" is less than 250ms` with only an `as "checkout"`-tagged step in scope → `` threshold `for "checkotu"` matches no step in this test `` |
 | `TF035` | Checker: a name is declared as an `action` more than once in the namespace a file runs in — twice in one file, once here and once through an `import`, or by two `import`s. Imported duplicates are reported only when the imports were read. `element` names follow the same rule. | `element cartBadge` declared twice → `duplicate element "cartBadge"`; `action fetch it()` declared twice → `duplicate action "fetch it"`; the same name arriving via `import "./shared/orders.tflw"` → `duplicate action "fetch it" (imported from "./shared/orders.tflw")` |
 | `TF036` | Checker: the **active** env's own `api`, `api <service>` or `web` base URL has a host that its own `allow hosts` list (from `defaults` plus the env) does not match, so every step against it would be refused at run time. Only the active env is checked — a suite may keep a deliberately blocked env as a negative case. The hint says what that key reaches: the default `api` base takes the whole suite down, a named service only its own calls, `web` the browser steps. A base URL containing `{…}` is skipped. | `api "http://127.0.0.1:9099"` alongside `allow hosts "example.com"` → `` env `local`'s `api` base URL is "http://127.0.0.1:9099", whose host "127.0.0.1" is not in its own `allow hosts` (example.com) `` |
@@ -4541,6 +4583,8 @@ rows were wrong — including `TF003`, whose example described an indentation mi
 | `TF095` | Checker: **a `rows` block under a test with no `with each` table.** One run has nothing to count across; the judgement belongs in the test body as an ordinary `expect`. **An error.** | a `rows` block under a plain test → `` which has no `with each` table `` |
 | `TF096` | Checker: **a `rows` line whose subject a finished row cannot answer.** A row is judged after it ends, from its last response and its bindings; its page is closed by then, so a locator, `page`, a dialog or a network observation has nothing left to read. **An error.** | a `rows` line about a locator → `can read a row's last response and its bindings` |
 | `TF097` | Checker (config): **an `env` block's `require env` naming a variable the top-level line already requires.** The top-level line requires it under every env, so the block's line changes nothing and reads as if only this env needed it. **A warning.** | an env block repeating a top-level `require env` name → `is already required under every env` |
+| `TF098` | Checker: **a test that sends requests and asserts nothing.** An `api` step only sends its request, so without an assertion the test passes on a `500` as readily as on a `200`, and a load test's `error rate` stays at 0%. It counts as asserting when anything in the test can fail on the answer: an `expect` or `check`, a `wait until`, a `rows` block, a browser step, a `capture` of a header or a body field, or a JS helper call. Calls into `action`s are followed, imported ones too; hooks and sessions do not count, because they judge their own requests. For a test that asks only whether the server is up, write `expect status is less than 500`. **An error.** | `api GET /health` → `sends a request and asserts nothing` |
+| `TF099` | Checker: **`with each from` naming a file with no rows**, such as a CSV that is only its header. The test would never run, so its run would pass having checked nothing. **An error**, and `tflw run` refuses it too. A file that is not there is `TF043`. | `with each from "./rows.csv"` then `test "row {n}"` then `api GET /a` then `expect status equals 200` → `has no rows` |
 <!-- GENERATED:diagnostics:end -->
 
 Gaps in the numbering (`TF004`–`TF009`, `TF017`–`TF019`) are reserved, not skipped by accident —

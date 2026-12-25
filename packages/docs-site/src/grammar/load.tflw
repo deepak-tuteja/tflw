@@ -1,18 +1,23 @@
 test "the catalogue holds up when everyone arrives at once"
   ramp to 50 users over 30s
   api GET /products
+  expect status equals 200
   threshold p95 duration is less than 800ms
   threshold error rate is less than 1%
 
 test "a steady rate"
   hold 20 rps for 2m
   api GET /health
+  expect status equals 200
+  threshold error rate is less than 1%
+  threshold resend rate is less than 5%
 
 test "in steps"
   step users
     to 10 for 30s
     to 50 for 1m
   api GET /products
+  expect status equals 200
   threshold p99 duration for "GET /products" is less than 1500ms
 
 test "a spike"
@@ -20,8 +25,10 @@ test "a spike"
     hold 10 for 30s
     to 200 over 10s
   api GET /search
+  expect status equals 200
 
 test "a fixed amount of work"
   run 100 iterations per user across 50 users
   api GET /cart
+  expect status equals 200
   pause 1s to 3s

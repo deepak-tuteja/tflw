@@ -1174,7 +1174,7 @@ export function elementEditOf(node: ElementDecl): ElementEdit {
   return { name: node.name, kind: node.locator.kind, value: node.locator.value.value };
 }
 
-/** What a threshold row holds. A `duration` metric carries a percentile; an `errorRate` does not,
+/** What a threshold row holds. A `duration` metric carries a percentile; a rate does not,
  *  and its bound is the percentage the author types beside the `%` rather than the fraction the
  *  AST stores — `buildThreshold` owns that conversion so no form has to know it. */
 export interface ThresholdEdit {
@@ -1197,7 +1197,7 @@ export function thresholdEditOf(node: ThresholdDecl): ThresholdEdit {
 
 export function thresholdSpecOf(edit: ThresholdEdit): ThresholdSpec {
   return {
-    metric: edit.metric === 'duration' ? { kind: 'duration', percentile: Number(edit.percentile) } : { kind: 'errorRate' },
+    metric: edit.metric === 'duration' ? { kind: 'duration', percentile: Number(edit.percentile) } : { kind: edit.metric },
     op: edit.op,
     bound: Number(edit.bound),
     scope: edit.scope.trim() === '' ? null : edit.scope.trim(),
@@ -3090,11 +3090,12 @@ function ThresholdRow({ index, edit, onEdit }: {
       <select value={edit.metric} onChange={(e) => onEdit({ ...edit, metric: e.target.value as ThresholdEdit['metric'] })} data-threshold-metric={index} aria-label="metric" data-tip={THRESHOLD_WHY.metric}>
         <option value="duration">duration</option>
         <option value="errorRate">error rate</option>
+        <option value="resendRate">resend rate</option>
       </select>
       {edit.metric === 'duration' ? (
         <input className="narrow" value={edit.percentile} onChange={(e) => onEdit({ ...edit, percentile: e.target.value })} data-threshold-percentile={index} aria-label="percentile" data-tip={THRESHOLD_WHY.percentile} />
       ) : null}
-      {edit.metric === 'duration' ? (
+      {edit.metric !== 'errorRate' ? (
         <input value={edit.scope} onChange={(e) => onEdit({ ...edit, scope: e.target.value })} data-threshold-scope={index} aria-label="scope" placeholder="(the whole test)" data-tip={THRESHOLD_WHY.scope} />
       ) : null}
       <select value={edit.op} onChange={(e) => onEdit({ ...edit, op: e.target.value as ThresholdOp })} data-threshold-op={index} aria-label="comparison" data-tip={THRESHOLD_WHY.op}>

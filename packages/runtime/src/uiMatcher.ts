@@ -26,7 +26,11 @@ interface RawUiMatch {
  * Playwright's own state methods happen to tolerate a non-existent element and which throw. */
 export async function evalUiMatcherOnce(subjectLabel: string, pwLocator: PWLocator, matcher: Matcher, ctx: EvalCtx, count: number): Promise<MatchOutcome> {
   const raw = await rawUiMatch(pwLocator, matcher, ctx, count);
-  const ok = matcher.negated ? !raw.ok : raw.ok;
+  // `M277` (`D1503`) — `not is enabled` on an element that is not there used to pass, and read as
+  // "disabled". A state or a value belongs to an element, so with none the answer is no in both
+  // directions. `not is visible` is the exception that means something: absent *is* not visible.
+  const needsElement = matcher.name === 'enabled' || matcher.name === 'disabled' || matcher.name === 'checked' || matcher.name === 'hasValue';
+  const ok = needsElement && count === 0 ? false : matcher.negated ? !raw.ok : raw.ok;
   const not = matcher.negated ? 'not ' : '';
   const expectation = `${subjectLabel} ${not}${raw.phrase}${raw.expected ? ' ' + truncate(raw.expected) : ''}`;
   const message = ok ? expectation : `expected ${expectation}, but got ${truncate(raw.gotOverride ?? '(see above)')}`;

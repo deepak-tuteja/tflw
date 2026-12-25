@@ -228,11 +228,11 @@ export const WORKLOAD_FIELD_WHY = {
 /** `ThresholdRow`'s five controls (`D1219`). A threshold is half of what `TF033` makes a load
  *  test's verdict, and none of this was anywhere on the page. */
 export const THRESHOLD_WHY = {
-  metric: '`duration` grades how long iterations took; `error rate` grades how many failed. A test carrying a `duration` threshold needs an unscoped `error rate` one beside it (`TF033`) — a fast run that failed everything is not a pass.',
+  metric: '`duration` grades how long iterations took; `error rate` grades how many failed; `resend rate` grades how many requests were refused and sent again inside iterations that then passed. A test carrying either of the others needs an unscoped `error rate` one beside it (`TF033`) — a fast run that failed everything is not a pass.',
   percentile: 'which percentile of the durations is graded. 95 means *all but the slowest one in twenty*. It reads only the iterations that SUCCEEDED, so it is a statement about the working path.',
   scope: 'a request tag, to grade one request rather than the whole iteration. Empty means the whole test — which is what the `error rate` threshold beside it must be.',
-  op: 'which way the bound is read. A duration is almost always `is less than`; an error rate always is.',
-  bound: 'the number the metric is held to — milliseconds for a duration, percent for an error rate.',
+  op: 'which way the bound is read. A duration is almost always `is less than`; a rate always is.',
+  bound: 'the number the metric is held to — milliseconds for a duration, percent for a rate.',
   remove: 'take this threshold off. A test that carries a `workload` must keep at least one (`TF033`), so the last one refuses.',
 } as const;
 

@@ -17,14 +17,24 @@ export interface RowCell {
   readonly value?: unknown;
 }
 
+/** Every row of a `with each` table. A file with no rows is refused (`M277`, `D1498`): the test
+ * would never run, and a run of nothing reported `PASS 0/0`. `TF099` says it first, in `check`. */
 export async function loadTableRows(table: DataTable, baseDir: string): Promise<RowCell[][]> {
+  const rows = await readTableRows(table, baseDir);
+  if (table.type === 'FileDataTable' && rows.length === 0) throw new RuntimeError(`data table file "${table.path.value}" has no rows, so its test would never run`);
+  return rows;
+}
+
+/** The rows as they are, none included — what `resolveEmptyTables` asks with. `readText` is the
+ * language server's open-buffer reader, as it is for imports. */
+export async function readTableRows(table: DataTable, baseDir: string, readText: (absPath: string) => Promise<string> = (abs) => readFile(abs, 'utf8')): Promise<RowCell[][]> {
   if (table.type === 'InlineDataTable') {
     return table.rows.map((row) => table.columns.map((name, i) => ({ name, expr: row[i]! })));
   }
   const abs = resolvePath(baseDir, table.path.value);
   let text: string;
   try {
-    text = await readFile(abs, 'utf8');
+    text = await readText(abs);
   } catch (err) {
     throw new RuntimeError(`could not read data table file "${table.path.value}" (resolved ${abs}): ${(err as Error).message}`);
   }

@@ -42,7 +42,7 @@ test('analyze: a .tflw buffer referencing an unknown session is flagged against 
   await withTmpProject(CLEAN_CONFIG, async (dir) => {
     const store = new DocumentStore();
     const uri = 'file:///doc.tflw';
-    store.open(uri, join(dir, 'doc.tflw'), `test "ok" as nope\n  api GET /health\n`);
+    store.open(uri, join(dir, 'doc.tflw'), `test "ok" as nope\n  api GET /health\n  expect status equals 200\n`);
     const analysis = await store.analyze(uri, undefined);
     assert.equal(analysis?.diagnostics.length, 1);
     assert.equal(analysis?.diagnostics[0]!.code, 'TF028');
@@ -112,8 +112,8 @@ test('update: analyze reflects the buffer\'s latest text, not what open() first 
   await withTmpProject(CLEAN_CONFIG, async (dir) => {
     const store = new DocumentStore();
     const uri = 'file:///doc.tflw';
-    store.open(uri, join(dir, 'doc.tflw'), `test "ok"\n  api GET /health\n`);
-    store.update(uri, `test "ok" as nope\n  api GET /health\n`);
+    store.open(uri, join(dir, 'doc.tflw'), `test "ok"\n  api GET /health\n  expect status equals 200\n`);
+    store.update(uri, `test "ok" as nope\n  api GET /health\n  expect status equals 200\n`);
     const analysis = await store.analyze(uri, undefined);
     assert.equal(analysis?.diagnostics.length, 1);
     assert.equal(analysis?.diagnostics[0]!.code, 'TF028');
@@ -129,7 +129,7 @@ test('scheduleDiagnostics: a burst of updates collapses into one publish reflect
   await withTmpProject(CLEAN_CONFIG, async (dir) => {
     const store = new DocumentStore();
     const uri = 'file:///doc.tflw';
-    store.open(uri, join(dir, 'doc.tflw'), `test "ok"\n  api GET /health\n`);
+    store.open(uri, join(dir, 'doc.tflw'), `test "ok"\n  api GET /health\n  expect status equals 200\n`);
 
     const publishes: (readonly unknown[])[] = [];
     const publish = (diagnostics: readonly unknown[]): void => {
@@ -137,9 +137,9 @@ test('scheduleDiagnostics: a burst of updates collapses into one publish reflect
     };
 
     store.scheduleDiagnostics(uri, undefined, publish);
-    store.update(uri, `test "ok" as nope\n  api GET /health\n`);
+    store.update(uri, `test "ok" as nope\n  api GET /health\n  expect status equals 200\n`);
     store.scheduleDiagnostics(uri, undefined, publish);
-    store.update(uri, `test "ok" as admin\n  api GET /health\n`);
+    store.update(uri, `test "ok" as admin\n  api GET /health\n  expect status equals 200\n`);
     store.scheduleDiagnostics(uri, undefined, publish);
 
     await delay(350);
@@ -152,7 +152,7 @@ test('close: cancels a pending debounced publish', async () => {
   await withTmpProject(CLEAN_CONFIG, async (dir) => {
     const store = new DocumentStore();
     const uri = 'file:///doc.tflw';
-    store.open(uri, join(dir, 'doc.tflw'), `test "ok" as nope\n  api GET /health\n`);
+    store.open(uri, join(dir, 'doc.tflw'), `test "ok" as nope\n  api GET /health\n  expect status equals 200\n`);
 
     let published = false;
     store.scheduleDiagnostics(uri, undefined, () => {
@@ -289,7 +289,7 @@ test('open: a pathless buffer is a test document in no project, not a config and
 test('analyze: a pathless buffer parses and checks, and reports no baseDir to resolve against', async () => {
   const store = new DocumentStore();
   const uri = 'untitled:Untitled-1';
-  store.open(uri, undefined, 'test "ok" as ghost\n  api GET /health\n');
+  store.open(uri, undefined, 'test "ok" as ghost\n  api GET /health\n  expect status equals 200\n');
   const analysis = await store.analyze(uri, undefined);
 
   assert.ok(analysis, 'analyze returned undefined for a pathless buffer');
@@ -319,8 +319,8 @@ test('update + scheduleDiagnostics: a pathless buffer stays live after the open'
   // rest of the session, which is the "silently" in the row's title.
   const store = new DocumentStore();
   const uri = 'untitled:Untitled-1';
-  store.open(uri, undefined, 'test "ok" as ghost\n  api GET /health\n');
-  store.update(uri, 'test "ok" as stillGhost\n  api GET /health\n');
+  store.open(uri, undefined, 'test "ok" as ghost\n  api GET /health\n  expect status equals 200\n');
+  store.update(uri, 'test "ok" as stillGhost\n  api GET /health\n  expect status equals 200\n');
 
   const published = await new Promise<readonly { code: string }[]>((resolve) => {
     store.scheduleDiagnostics(uri, undefined, resolve);

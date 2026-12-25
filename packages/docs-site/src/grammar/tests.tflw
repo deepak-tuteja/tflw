@@ -5,6 +5,7 @@ test "sees only its own orders" as shopper, admin retry 2 parallel
 
 test "refunds settle" skip "no payments sandbox in CI" on env ci
   api POST /refunds
+  expect status equals 201
 
 with each
   | name     | price |
@@ -12,6 +13,7 @@ with each
   | "Gadget" | 25    |
 test "creates {name}" sequential
   api POST /products body { name: {name}, price: {price} }
+  expect status equals 201
 
 with each from "./data/coupons.csv" concurrently
 test "redeems {code} once"

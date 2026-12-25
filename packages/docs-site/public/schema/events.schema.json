@@ -459,6 +459,22 @@
           "description": "`failures / iterations`, `0` when `iterations === 0`.",
           "type": "number"
         },
+        "requests": {
+          "description": "`M277` (`D1495`) — requests this scope sent, and how many of them were **resent**: a `401` that signed the session in again, or a `retry honoring \"Retry-After\"`. Both hide a refusal inside an iteration that then succeeds, so `errorRate` cannot show it. Absent in a report written before 0.6.0, which did not count them.",
+          "type": "object",
+          "properties": {
+            "sent": {
+              "type": "number"
+            },
+            "resent": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "sent",
+            "resent"
+          ]
+        },
         "durations": {
           "$ref": "#/$defs/LoadDurationStats"
         },
@@ -515,7 +531,7 @@
       "type": "object",
       "properties": {
         "label": {
-          "description": "Human-readable label, e.g. `p95 duration` / `error rate`, for console/report display.",
+          "description": "Human-readable label, e.g. `p95 duration` / `error rate` / `resend rate`, for console/report display.",
           "type": "string"
         },
         "op": {
@@ -525,7 +541,7 @@
           ]
         },
         "target": {
-          "description": "ms for a duration threshold, a 0-1 fraction for an error-rate threshold — same units as `actual`.",
+          "description": "ms for a duration threshold, a 0-1 fraction for a rate threshold — same units as `actual`.",
           "type": "number"
         },
         "actual": {

@@ -10485,6 +10485,70 @@ therefore still holds the shipped copy to "every statement" with no second corpu
 |---|---|
 | D1479 | **`tflw upgrade` ships in `0.5.0`**, works in npm, pnpm and yarn projects, and is the only thing in tflw that contacts GitHub, only when run. |
 
+### D1491
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1491 | **A test that sends requests and asserts nothing is an error**, in `check` and `run`, functional and workload alike. |
+
+### D1492
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1492 | **No opt-out**: no marker, no config key. The message suggests `expect status is less than 500` for a plain "is it up?" test. |
+
+### D1493
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1493 | **`expect all …` on an empty list, and `not equals` on a missing field, always fail** and say why. |
+
+### D1494
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1494 | **Except `all … not …`**, which passes on an empty list, with a note in the report. The scan's own repro (`expect all body.id not equals "<leaked id>"`) needs it: once the bug is fixed the list may rightly be empty. |
+
+### D1495
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1495 | **Refused-then-resent requests get their own count and their own threshold.** `error rate` still means iterations that failed. |
+
+### D1498
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1498 | **An empty data file is an error** that names the file, in `check` and `run`. |
+
+### D1500
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1500 | `D1491` covers a test only when nothing in it can fail by itself: browser steps and JS helper calls exempt it, and action calls are followed. `SPEC.md` declined this check because a helper may throw; the exemption answers that. Amend that paragraph. |
+
+### D1501
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1501 | The new threshold is `threshold resend rate is less than 5%`: resent requests ÷ requests sent. Final wording is checked against the grammar first. |
+
 ### M0
 
 <sub>cited from CHANGELOG.md, SPEC.md, packages/lang/GRAMMAR.md · lifted from `PLAN.md`</sub>
@@ -15171,5 +15235,15 @@ milestone and one PR the same day. tflw only. M272 stays reserved for M271's ups
 Scoped 2026-12-23 by grilling with the owner. **Nothing is built, tagged or published.** Starts after tflw#293 and tflw-tests#161
 merge, because the version moves in both repositories. Until now a user had to clone and build; the npm publish everything was
 written towards is now optional and may never happen, so GitHub Releases is built as the permanent channel, not a stopgap.
+
+### M277
+
+<sub>cited from CHANGELOG.md, SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+**PLAN_M277 — no false greens, failures that say where, and pages for people coming from other tools**
+
+**Status: GRILLED 2026-12-25, waiting for the owner's go. Measured on 0.5.0; nothing built. Ships as 0.6.0.** The user chose the three parts and asked for a
+release at the end ("a minor release or even 0.6.0"). Replaces the same-day drafts `PLAN_M277_FAILURE_LOCATIONS` and `PLAN_M278_COMING_FROM`.
+Decisions are `D1491`–`D1504`; `PLAN_M276` starts after them.
 
 <!-- GENERATED:decisions:end -->

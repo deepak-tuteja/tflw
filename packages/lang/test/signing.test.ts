@@ -154,7 +154,7 @@ test('the printer writes the clause back as written, and `fmt` leaves it alone',
 // ---- TF086 on the test side ------------------------------------------------------------------------
 
 test('TF086: an unknown signer on a step, with a suggestion, anchored on the name', () => {
-  const src = `test "t"\n  ${STEP}\n    sign with strpe\n`;
+  const src = `test "t"\n  ${STEP}\n    sign with strpe\n  expect status equals 200\n`;
   const diags = checkProgram(parseSource(src).program, { knownSigners: ['stripe'] });
   assert.deepEqual(diags.map((d) => d.code), [Codes.UNKNOWN_SIGNER]);
   assert.match(diags[0]!.hint ?? '', /did you mean `stripe`\?/);
@@ -162,7 +162,7 @@ test('TF086: an unknown signer on a step, with a suggestion, anchored on the nam
 });
 
 test('TF086: a signer scoped to other envs names them, and no `knownSigners` means no pass', () => {
-  const { program } = parseSource(`test "t"\n  ${STEP}\n    sign with aws\n`);
+  const { program } = parseSource(`test "t"\n  ${STEP}\n    sign with aws\n  expect status equals 200\n`);
   const scoped = checkProgram(program, { knownSigners: [], outOfScopeSigners: { envName: 'local', declaredElsewhere: new Map([['aws', ['prod']]]) } });
   assert.match(scoped[0]!.hint ?? '', /declared `for env prod`/);
   assert.deepEqual(checkProgram(program, {}).filter((d) => d.code === Codes.UNKNOWN_SIGNER), []);

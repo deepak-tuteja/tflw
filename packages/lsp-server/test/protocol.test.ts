@@ -86,7 +86,7 @@ test('initialize: advertises capabilities for every LSP feature this server impl
 
 test('diagnostics: opening a file with an unknown session publishes a TF028 diagnostic', async () => {
   const { client, uri } = await connectServer();
-  const text = `test "ok" as nope\n  api GET /health\n`;
+  const text = `test "ok" as nope\n  api GET /health\n  expect status equals 200\n`;
 
   // Via `nextDiagnostics` (below) rather than a bare promise: an unbounded wait here does not fail
   // this test, it cancels every test after it in the file (M122, `M122-02`).
@@ -240,7 +240,7 @@ function nextDiagnostics(
 
 test('B5-06: an unsaved (untitled:) buffer is analyzed and gets diagnostics, not silence', { timeout: 15_000 }, async () => {
   const { client } = await connectServer();
-  const text = `test "ok" as nope\n  api GET /health\n`;
+  const text = `test "ok" as nope\n  api GET /health\n  expect status equals 200\n`;
 
   const published = nextDiagnostics(client, 'the untitled buffer');
   openDocument(client, UNTITLED, text);
@@ -275,13 +275,13 @@ test('B5-06: an unsaved buffer keeps answering after an edit — the store does 
   // `store.scheduleDiagnostics` both begin `if (!doc) return`, so a document that never got opened
   // stayed dead for the life of the session: every subsequent keystroke was a silent no-op too.
   const { client } = await connectServer();
-  openDocument(client, UNTITLED, `test "ok" as nope\n  api GET /health\n`);
+  openDocument(client, UNTITLED, `test "ok" as nope\n  api GET /health\n  expect status equals 200\n`);
   await nextDiagnostics(client, 'the initial open of the untitled buffer');
 
   const afterEdit = nextDiagnostics(client, 'the untitled buffer after an edit');
   client.sendNotification('textDocument/didChange', {
     textDocument: { uri: UNTITLED, version: 2 },
-    contentChanges: [{ text: `test "ok" as alsoNope\n  api GET /health\n` }],
+    contentChanges: [{ text: `test "ok" as alsoNope\n  api GET /health\n  expect status equals 200\n` }],
   });
   const params = await afterEdit;
 

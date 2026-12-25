@@ -630,6 +630,18 @@ export const Codes = {
    * nothing and reads as if this env alone needed it. A warning.
    */
   REQUIRE_ENV_ALREADY_EVERY_ENV: 'TF097',
+  /**
+   * `TF098` — **a test that sends requests and asserts nothing** (`M277`, `D1491`). An `api` step
+   * only attempts its request, so with no `expect`, `check` or `wait until` the test passes on a
+   * `500` as readily as on a `200`. Functional and workload alike, and there is no opt-out
+   * (`D1492`): `expect status is less than 500` is the whole cost of an "is it up?" test.
+   */
+  NOTHING_ASSERTED: 'TF098',
+  /**
+   * `TF099` — **a `with each from` file with no rows** (`M277`, `D1498`). The test never runs, and a
+   * run of nothing used to print `PASS 0/0`.
+   */
+  EMPTY_DATA_TABLE: 'TF099',
 } as const;
 
 // ---------------------------------------------------------------------------

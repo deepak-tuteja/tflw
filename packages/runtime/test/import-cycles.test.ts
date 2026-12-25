@@ -47,7 +47,7 @@ test('the resolver carries imported bodies far enough for `TF044` to close a cro
 test('an imported action that does not call back is clean', async () => {
   // NEGATIVE CONTROL. Identical wiring, one line different in the imported file — without it, a
   // pass that flagged every resolved import would pass the test above.
-  const diags = await checkWithImports('import "./other.tflw"\n\naction a()\n  b()\n\ntest "t"\n  a()\n', 'action b()\n  api GET /x\n');
+  const diags = await checkWithImports('import "./other.tflw"\n\naction a()\n  b()\n\ntest "t"\n  a()\n', 'action b()\n  api GET /x\n  expect status equals 200\n');
   assert.deepEqual(diags, []);
 });
 

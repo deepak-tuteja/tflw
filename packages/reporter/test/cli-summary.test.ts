@@ -468,3 +468,14 @@ test('a scope that cannot answer prints no count at all', () => {
   // not the whole line going missing.
   assert.match(out, /iterations: 100/);
 });
+
+test('requests refused and sent again get a line of their own, only when there were any (`M277`, `D1495`)', () => {
+  const base = abortedWorkload.tests[0]! as Extract<RunReport['tests'][number], { kind: 'workload' }>;
+  const withRequests = (requests: { sent: number; resent: number }): string =>
+    renderCliSummary({ ...abortedWorkload, tests: [{ ...base, metrics: { ...base.metrics, requests }, thresholds: [{ label: 'resend rate', op: 'lessThan', target: 0.05, actual: requests.resent / requests.sent, ok: false }] }] }, false);
+  const shown = withRequests({ sent: 7, resent: 3 });
+  assert.match(shown, /refused, then sent again: 3 of 7 requests \(42\.86%\)/);
+  assert.match(shown, /resend rate < 5\.00% \(actual: 42\.86%\)/);
+  assert.doesNotMatch(withRequests({ sent: 7, resent: 0 }), /refused, then sent again/);
+  assert.doesNotMatch(renderCliSummary(abortedWorkload, false), /refused, then sent again/, 'a report from before the count says nothing');
+});

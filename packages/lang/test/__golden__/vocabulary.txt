@@ -7,7 +7,7 @@
 #   V  a `<expr>.value === '…'` comparison
 #   S  a `case '…':` label in a switch on `<expr>.value`
 #
-# 279 words
+# 280 words
 
 A   DELETE
 A   GET
@@ -199,6 +199,7 @@ K   redirects
 AS  report
 KS  request
 AKS require
+K   resend
 K   respond
 S   response
 K   retry

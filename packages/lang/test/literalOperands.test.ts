@@ -418,19 +418,19 @@ test('a raised `timeout wait` makes the same program clean', () => {
 // ---------------------------------------------------------------------------
 
 test('`with each from` a `.txt` path is `TF056`', () => {
-  assert.deepEqual(fileCodes('with each from "./rows.txt"\ntest "t"\n  api GET /a\n'), [Codes.DATA_TABLE_EXTENSION]);
+  assert.deepEqual(fileCodes('with each from "./rows.txt"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), [Codes.DATA_TABLE_EXTENSION]);
 });
 
 test('`.csv` and `.json` are silent, upper case included', () => {
   // The runtime lowercases before comparing (`extname(...).toLowerCase()`), so `ROWS.CSV` loads —
   // and a checker that compared case-sensitively would reject a file that runs.
-  assert.deepEqual(fileCodes('with each from "./rows.csv"\ntest "t"\n  api GET /a\n'), []);
-  assert.deepEqual(fileCodes('with each from "./rows.json"\ntest "t"\n  api GET /a\n'), []);
-  assert.deepEqual(fileCodes('with each from "./ROWS.CSV"\ntest "t"\n  api GET /a\n'), []);
+  assert.deepEqual(fileCodes('with each from "./rows.csv"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), []);
+  assert.deepEqual(fileCodes('with each from "./rows.json"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), []);
+  assert.deepEqual(fileCodes('with each from "./ROWS.CSV"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), []);
 });
 
 test('a path with no extension at all is `TF056`, and says so', () => {
-  const { program } = parseSource('with each from "./rows"\ntest "t"\n  api GET /a\n');
+  const { program } = parseSource('with each from "./rows"\ntest "t"\n  api GET /a\n  expect status equals 200\n');
   const [diag] = checkProgram(program);
   assert.equal(diag?.code, Codes.DATA_TABLE_EXTENSION);
   assert.match(diag!.message, /no extension/);
@@ -439,32 +439,32 @@ test('a path with no extension at all is `TF056`, and says so', () => {
 test('a dotfile has no extension — `.csv` as a whole basename is not a `.csv` file', () => {
   // `extname("./.csv")` is `""`, not `".csv"`, and the runtime uses `extname`. A `lastIndexOf('.')`
   // written without the dotfile clause accepts this and disagrees with the loader.
-  assert.deepEqual(fileCodes('with each from "./.csv"\ntest "t"\n  api GET /a\n'), [Codes.DATA_TABLE_EXTENSION]);
+  assert.deepEqual(fileCodes('with each from "./.csv"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), [Codes.DATA_TABLE_EXTENSION]);
 });
 
 test('the dot must follow the last separator', () => {
   // `dir.v2/rows` has a dot, and it is not an extension. Control: `dir.v2/rows.csv` is silent.
-  assert.deepEqual(fileCodes('with each from "./dir.v2/rows"\ntest "t"\n  api GET /a\n'), [Codes.DATA_TABLE_EXTENSION]);
-  assert.deepEqual(fileCodes('with each from "./dir.v2/rows.csv"\ntest "t"\n  api GET /a\n'), []);
+  assert.deepEqual(fileCodes('with each from "./dir.v2/rows"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), [Codes.DATA_TABLE_EXTENSION]);
+  assert.deepEqual(fileCodes('with each from "./dir.v2/rows.csv"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), []);
 });
 
 test('an interpolated table path is skipped (D237)', () => {
   // The extension of a name nobody has resolved is not a fact.
-  assert.deepEqual(fileCodes('with each from "{dir}/rows.csv"\ntest "t"\n  api GET /a\n'), []);
-  assert.deepEqual(fileCodes('with each from "./rows{suffix}"\ntest "t"\n  api GET /a\n'), []);
+  assert.deepEqual(fileCodes('with each from "{dir}/rows.csv"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), []);
+  assert.deepEqual(fileCodes('with each from "./rows{suffix}"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), []);
 });
 
 test('an inline `with each` reaches no part of the rule', () => {
   // Two forms share one AST field; only one has a path. Control: this is the branch a
   // `table.path.value` written without the type test would crash on.
-  assert.deepEqual(fileCodes('with each\n  | n |\n  | 1 |\ntest "t {n}"\n  api GET /a\n'), []);
+  assert.deepEqual(fileCodes('with each\n  | n |\n  | 1 |\ntest "t {n}"\n  api GET /a\n  expect status equals 200\n'), []);
 });
 
 test('`TF056` is an error, unlike `TF043` on the same line', () => {
   // Same neighbourhood, opposite tier, and the contrast is D147: a missing file may be created by
   // an earlier step, so `TF043` predicts and warns; an extension cannot change between check and
   // run, so this observes and errors.
-  const { program } = parseSource('with each from "./rows.txt"\ntest "t"\n  api GET /a\n');
+  const { program } = parseSource('with each from "./rows.txt"\ntest "t"\n  api GET /a\n  expect status equals 200\n');
   assert.deepEqual(checkProgram(program).map((d) => d.severity), ['error']);
 });
 
@@ -476,7 +476,7 @@ test('all three reach `checkProgram`', () => {
   // A pass can be perfect and unwired; `M60` exists because three consumers had drifted apart on
   // exactly that. `TF055` needs its option, so it is asserted through the option-carrying path.
   assert.deepEqual(fileCodes('test "t"\n  let bad = random number 5 to 1\n'), [Codes.INVALID_LITERAL_OPERAND]);
-  assert.deepEqual(fileCodes('with each from "./rows.txt"\ntest "t"\n  api GET /a\n'), [Codes.DATA_TABLE_EXTENSION]);
+  assert.deepEqual(fileCodes('with each from "./rows.txt"\ntest "t"\n  api GET /a\n  expect status equals 200\n'), [Codes.DATA_TABLE_EXTENSION]);
 
   const { program } = parseSource('test "t"\n  open "/x"\n  wait until button "H" is hidden for 60s\n');
   assert.ok(checkProgram(program, { envTimeouts: WAIT_30S }).some((d) => d.code === Codes.HOLD_EXCEEDS_WAIT_TIMEOUT));

@@ -110,7 +110,7 @@ export function buildWorkload(spec: WorkloadSpec): BuildResult<Workload> {
 export interface ThresholdSpec {
   readonly metric: ThresholdMetric;
   readonly op: ThresholdOp;
-  /** Milliseconds for a `duration` metric; a **percentage** for `errorRate` — the number the
+  /** Milliseconds for a `duration` metric; a **percentage** for a rate — the number the
    *  author types beside the `%`, not the fraction the AST stores. The conversion is here so the
    *  form never has to know that `1%` is `0.01` on the inside. */
   readonly bound: number;
@@ -124,7 +124,7 @@ export function buildThreshold(spec: ThresholdSpec): BuildResult<ThresholdDecl> 
       return bad('a percentile is p1 to p99');
     }
   } else if (spec.bound > 100) {
-    return bad('an error-rate bound is a percentage, so it cannot exceed 100');
+    return bad(`${spec.metric.kind === 'errorRate' ? 'an error-rate' : 'a resend-rate'} bound is a percentage, so it cannot exceed 100`);
   }
   const value = spec.metric.kind === 'duration' ? spec.bound : spec.bound / 100;
   return { ok: true, node: { type: 'ThresholdDecl', metric: spec.metric, op: spec.op, value, scope: spec.scope === null ? null : stringLit(spec.scope), span: SYNTHETIC } };

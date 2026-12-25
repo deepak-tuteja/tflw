@@ -5,7 +5,7 @@ import { exhaustiveEntry, MIN_REDACTABLE_LENGTH, SCAN_KIND_LABEL, WITHHELD_LABEL
 import type { CrawlResult, LoadDurationStats, LoadMetrics, RunReport, SelfDiagnosis, StepResult, TestResult, WorkloadTestResult } from '@tflw/runtime';
 import { grantedProbeClauses } from './probe-clauses.js';
 import { findingsSummaryLine, sortFindings } from './findings.js';
-import { formatThresholdActual, formatThresholdTarget } from './threshold-format.js';
+import { formatResent, formatThresholdActual, formatThresholdTarget } from './threshold-format.js';
 import { describeWorkload } from './workload-format.js';
 import { noVerdictReason, runBadgeText, type NoVerdictReason } from './run-verdict.js';
 
@@ -316,7 +316,8 @@ function workloadLines(test: WorkloadTestResult, c: typeof C, noVerdict: NoVerdi
     lines.push(`    ${c.dim}endpoints:${c.reset}`);
     for (const e of test.endpoints) {
       const d = e.metrics.durations;
-      lines.push(`      ${c.dim}${e.identity}: iterations ${e.metrics.iterations}  error rate ${(e.metrics.errorRate * 100).toFixed(2)}%  p50 ${d.p50}ms  p95 ${d.p95}ms  p99 ${d.p99}ms${c.reset}`);
+      const resent = formatResent(e.metrics);
+      lines.push(`      ${c.dim}${e.identity}: iterations ${e.metrics.iterations}  error rate ${(e.metrics.errorRate * 100).toFixed(2)}%  p50 ${d.p50}ms  p95 ${d.p95}ms  p99 ${d.p99}ms${resent === null ? '' : `  sent again: ${resent}`}${c.reset}`);
     }
   }
   return lines;
@@ -332,6 +333,10 @@ function metricsLines(metrics: LoadMetrics, c: typeof C): string[] {
   // nobody learns to read. `null` (endpoint scope) prints nothing — see `LoadMetrics.assertions`.
   const assertions = metrics.assertions === null ? '' : `  assertions: ${metrics.assertions}`;
   const lines = [`    ${c.dim}iterations: ${metrics.iterations}  failures: ${metrics.failures}${assertions}  error rate: ${(metrics.errorRate * 100).toFixed(2)}%${c.reset}`];
+  // `M277` (`D1495`) — its own line, because it is the one failure the line above cannot show: these
+  // requests were refused, sent again, and the iteration passed.
+  const resent = formatResent(metrics);
+  if (resent !== null) lines.push(`    ${c.dim}refused, then sent again: ${resent}${c.reset}`);
   // M89a (D-M89-0) — **both** populations, labelled. Thresholds read the successful-only line, so
   // that one is what an author needs to reconcile a verdict against; the all-iterations line stays
   // because it is the run that actually happened, and seeing the two diverge is itself the signal

@@ -16,15 +16,17 @@ import {
   checkConfigDeclaredEnvRefs,
   checkProgram,
   checkSessionBody,
+  Codes,
   parseConfigSource,
   parseSource,
   suggest,
   type Diagnostic,
   type Program,
 } from '@tflw/lang';
-import { checkConfigFiles, ConfigError, resolveConfig, resolveImportedActions, resolveMissingFiles, selectEnv } from '@tflw/runtime';
+import { checkConfigFiles, ConfigError, resolveConfig, resolveImportedActions, resolveEmptyTables, resolveMissingFiles, selectEnv } from '@tflw/runtime';
 import { buildEnviron } from './env.js';
 import { discoverTests } from './project.js';
+import { SCRATCH_PATH } from './ui-server.js';
 
 /** Parsed + checker-clean state shared by `tflw run` and `tflw check` (decision 75) — everything
  * `tflw run` needs before it actually executes anything. */
@@ -353,6 +355,7 @@ export async function validateProject(cwd: string, opts: ValidateOptions, sink: 
       // and no stream. `TF043` cannot help — the file is there. Tracked as `M144-04`, and it is a
       // report-honesty defect rather than a checker one, which is why it did not close with `A4-07`.
       missingFiles: await resolveMissingFiles(file, parsed.program),
+      emptyTables: await resolveEmptyTables(file, parsed.program),
       // M116/D148 — the same two booleans the config stage above computed once. `TF051` is the
       // only rule here that can be wrong about a *whole suite* at once, which is why it is
       // derived from the resolved env rather than re-read per file.
@@ -383,7 +386,11 @@ export async function validateProject(cwd: string, opts: ValidateOptions, sink: 
       // file's path relative to it is the path the rule judges the `use` literal against.
       helpers: { dirs: resolved.helpers, file: relative(cwd, file).split(sep).join('/'), refuseAll: helperPolicy === 'none' },
     });
-    const diagnostics = [...parsed.diagnostics, ...checkDiags];
+    // `M277` — the page's Send writes this one file with its assertions taken out, to show a response
+    // before anyone has decided what it should be. It is never discovered, so no suite can lean on
+    // it, and every other file is judged by `TF098`.
+    const exploring = file === canonicalFile(cwd, SCRATCH_PATH);
+    const diagnostics = [...parsed.diagnostics, ...(exploring ? checkDiags.filter((d) => d.code !== Codes.NOTHING_ASSERTED) : checkDiags)];
     // Only `severity: 'error'` blocks a file from running — a `'warning'` (decision 38's
     // deprecation notices, `tflw migrate`'s own input) is advisory: printed/handed to the caller,
     // but the file still runs. This branch used to be documented here as unreachable in practice,

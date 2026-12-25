@@ -50,6 +50,9 @@ const STATS: readonly Stat[] = [
   { key: 'iterations', label: 'iterations', kind: 'count', read: (m) => m.iterations },
   { key: 'failures', label: 'failures', kind: 'count', read: (m) => m.failures },
   { key: 'errorRate', label: 'error rate', kind: 'rate', read: (m) => m.errorRate },
+  // `M277` (`D1495`). A run from before 0.6.0 did not count these, and reads `—` rather than 0.
+  { key: 'resent', label: 'refused, then sent again', kind: 'count', read: (m) => m.requests?.resent ?? null },
+  { key: 'resendRate', label: 'resend rate', kind: 'rate', read: (m) => (m.requests ? (m.requests.sent > 0 ? m.requests.resent / m.requests.sent : 0) : null) },
   { key: 'assertions', label: 'assertions', kind: 'count', read: (m) => m.assertions },
   { key: 'min', label: 'min', kind: 'ms', read: (m) => m.durations.min },
   { key: 'avg', label: 'avg', kind: 'ms', read: (m) => m.durations.avg },

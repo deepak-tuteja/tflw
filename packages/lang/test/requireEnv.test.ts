@@ -58,7 +58,7 @@ test('a declared name nothing reads stays silent, permanently (`D776`)', () => {
   // The doctrine `C95` pins in the sibling, asserted here rather than assumed: `require env` is a
   // precondition on the environment, not a check on use sites. A secret that only has to exist for
   // the redactor to pre-register it is an ordinary shape, and there is no "unused declaration" lint.
-  assert.deepEqual(codes('test "t"\n  api GET /health\n', ['P_UNUSED']), []);
+  assert.deepEqual(codes('test "t"\n  api GET /health\n  expect status equals 200\n', ['P_UNUSED']), []);
   assert.deepEqual(codes(READS_A_SECRET, ['P_ROGUE', 'P_UNUSED']), []);
 });
 
@@ -82,7 +82,7 @@ test('with declarations present the hint lists them, and says what the run does 
 test('the walk is structural, so a reference in a position no switch enumerates is still found', () => {
   // `eachNodeOfType`'s whole argument. A data-table cell and a request body are two positions a
   // hand-written switch over the step grammar forgets, and silence in a position reads as approval.
-  const inBody = 'test "t"\n  api POST /login body { email: env(A_EMAIL), password: env(A_PW) }\n';
+  const inBody = 'test "t"\n  api POST /login body { email: env(A_EMAIL), password: env(A_PW) }\n  expect status equals 200\n';
   assert.deepEqual(codes(inBody, []), [Codes.UNDECLARED_ENV_REF, Codes.UNDECLARED_ENV_REF]);
   const inForm = 'test "t"\n  open "/login"\n  fill form\n    | "Email"    | env(A_EMAIL) |\n    | "Password" | env(A_PW)    |\n';
   assert.equal(codes(inForm, []).filter((c) => c === Codes.UNDECLARED_ENV_REF).length, 2);

@@ -746,8 +746,8 @@ const REGISTRY = [
     pkg: '@tflw/runtime',
     file: 'packages/runtime/src/interpreter.ts',
     what: 'the api step is billed from `stepStart` again, so a reactive 401 re-establish lands back inside the triggering endpoint\'s latency sample — `B3-18` exactly as filed, and invisible to every assertion that does not look at a duration',
-    find: "                billFrom = performance.now();\n                ({ trace, redacted, retryAfterAttempts, retryAfterWaitedMs, cookieScopeNote } = await execApi(step, config, ctx, tc.redactor, tc.baseDir, tc.configDir, tc.pinnedAgents));",
-    replace: "                ({ trace, redacted, retryAfterAttempts, retryAfterWaitedMs, cookieScopeNote } = await execApi(step, config, ctx, tc.redactor, tc.baseDir, tc.configDir, tc.pinnedAgents));",
+    find: "                billFrom = performance.now();\n                ({ trace, redacted, retryAfterAttempts, retryAfterWaitedMs, cookieScopeNote } = await execApi(step, config, ctx, tc.redactor, tc.baseDir, tc.configDir, tc.pinnedAgents, counts));",
+    replace: "                ({ trace, redacted, retryAfterAttempts, retryAfterWaitedMs, cookieScopeNote } = await execApi(step, config, ctx, tc.redactor, tc.baseDir, tc.configDir, tc.pinnedAgents, counts));",
   },
   {
     id: 'failed-refresh-billed-to-endpoint',
@@ -3088,7 +3088,7 @@ const REGISTRY = [
     // checking them (`M155-01`), so the `empty` local this replacement leaves unread does not
     // redden the sweep the way it would redden `npm run typecheck`.
     what: 'a scoped threshold stops resolving its endpoint and evaluates against the scenario-wide histogram, so `threshold p95 duration for "checkout"` silently becomes a second copy of the unscoped threshold beside it. Both still fail here and both still report a number, which is why the assertion this replaces — a strict inequality between the two — could not tell the defect from a tie: `M169-05` recorded one red and two green on byte-identical code',
-    find: '    const source = scope === undefined ? whole : (endpoints.get(scope) ?? { histogram: empty, successHistogram: empty, failures: 0 });',
+    find: '    const source = scope === undefined ? whole : (endpoints.get(scope) ?? { histogram: empty, successHistogram: empty, failures: 0, requests: { sent: 0, resent: 0 } });',
     replace: '    const source = whole;',
   },
   {

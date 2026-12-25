@@ -42,6 +42,12 @@ export class RuntimeError extends Error {
   }
 }
 
+/** Requests sent, and how many of them re-sent one the server had refused (`M277`, `D1495`). */
+export interface RequestCounts {
+  sent: number;
+  resent: number;
+}
+
 export interface EvalCtx {
   /** Variables in scope: `let` bindings and `capture`d response values. */
   readonly scope: Map<string, unknown>;
@@ -117,6 +123,11 @@ export interface EvalCtx {
    * upward, for a value only one caller reads. Mutable by design, and the only mutable field on an
    * otherwise-readonly context, which is why it is named for what it is. */
   readonly metricsSink?: StepResult[];
+  /** `M277` (`D1495`) — how many requests this load iteration sent, and how many of those were a
+   * second try at one the server had refused, keyed by endpoint (`null` for a `wait until` poll,
+   * which has none). The load path makes one per iteration; `undefined` everywhere else, session
+   * bodies included, because a sign-in's own requests are not the scenario's. */
+  readonly requestCounts?: Map<string | null, RequestCounts>;
   /** Present only while executing a `session` block's own steps: a `HeaderStmt` writes into this
    * instead of the (nonexistent) response/report subject it would otherwise need (P#42). */
   readonly headerSink?: Record<string, string>;

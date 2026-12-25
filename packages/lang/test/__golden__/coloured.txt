@@ -5,7 +5,7 @@
 # A word added here and nowhere else fails that test — the drift B5-09 records, caught at once
 # rather than by the next milestone to audit two wordlists by hand.
 #
-# 251 words
+# 252 words
 
 DELETE
 GET
@@ -181,6 +181,7 @@ redirects
 report
 request
 require
+resend
 respond
 response
 retry

@@ -46,7 +46,7 @@ import type {
   Workload,
 } from '@tflw/lang';
 import { authorizeUrlFor, newState, pkcePair, startRedirectListener, type RedirectListener } from './oauth2Code.js';
-import { evalValue, interpolatePath, navigate, resolveRef, RuntimeError, stringify, type BrowserAttemptContext, type EvalCtx } from './eval.js';
+import { evalValue, interpolatePath, navigate, resolveRef, RuntimeError, stringify, type BrowserAttemptContext, type EvalCtx, type RequestCounts } from './eval.js';
 import { evalMatcher, evalRequestMatcher, repr, type MatchOutcome } from './matcher.js';
 import { formatDurationMs, roundDurationMs } from './duration.js';
 import { evalUiMatcherOnce } from './uiMatcher.js';
@@ -1036,6 +1036,8 @@ interface ScenarioAccumulator {
    * charts once shaped into `LoadMetrics.timeline`. */
   readonly timeline: Timeline;
   failures: number;
+  /** `M277` (`D1495`) — requests the scenario body sent, and how many re-sent a refused one. */
+  readonly requests: RequestCounts;
   /** `M146b` (`B3-17`) — `expect`/`check` steps run across this scenario's iterations. Counted in
    * the same walk `recordEndpointMetrics` already makes, so it costs one predicate per step. */
   assertions: number;
@@ -1068,6 +1070,7 @@ interface EndpointAccumulator {
   successHistogram: LatencyHistogram;
   timeline: Timeline;
   failures: number;
+  readonly requests: RequestCounts;
 }
 
 /** M89a — the one place a `ScenarioAccumulator` is born. Both call sites (`runProgramInner`'s
@@ -1082,6 +1085,7 @@ function newScenarioAccumulator(scenario: LoadTest): ScenarioAccumulator {
     successHistogram: new LatencyHistogram(),
     timeline: new Timeline(),
     failures: 0,
+    requests: { sent: 0, resent: 0 },
     assertions: 0,
     early: { count: 0, sum: 0 },
     late: { count: 0, sum: 0 },
@@ -1202,6 +1206,7 @@ async function runScenarioTask(acc: ScenarioAccumulator, ctx: ScenarioRunCtx): P
     // `StepsExec` merged at every nested call site (`within`, `action`, hooks), for a value only the
     // load path reads.
     const metricsSink: StepResult[] = [];
+    const requestCounts = new Map<string | null, RequestCounts>();
     const ctx: EvalCtx = {
       scope,
       environ,
@@ -1217,6 +1222,7 @@ async function runScenarioTask(acc: ScenarioAccumulator, ctx: ScenarioRunCtx): P
       sessionRefs,
       cookieJar,
       metricsSink,
+      requestCounts,
     };
     const iterStart = performance.now();
     // `D782` (`M157a`) — the population a `threshold pNN duration` clause reads is the **scenario
@@ -1248,8 +1254,12 @@ async function runScenarioTask(acc: ScenarioAccumulator, ctx: ScenarioRunCtx): P
         const exec = await execSteps(hook.body, config, ctx, iterTc, scenario.name.value, registry);
         if (!exec.ok) throw new RuntimeError(exec.error ?? 'a `before` hook failed');
       }
+      // The scenario body's requests only (`D782`'s rule, `D1495`): drop what the hooks sent, and
+      // read the counts before the `after` hooks add theirs.
+      requestCounts.clear();
       const bodyStart = performance.now();
       const exec = await execSteps(scenario.body, config, ctx, iterTc, scenario.name.value, registry);
+      recordRequestCounts(acc, requestCounts);
       // Read before the throw below, so a *failing* iteration reports the body time it actually
       // spent rather than falling back to the whole window. A failure earlier than this — a
       // `before` hook, or session establishment — leaves `bodyMs` at 0, matching `iterSteps`
@@ -1686,7 +1696,7 @@ function summarizeHistogram(h: LatencyHistogram): LoadDurationStats {
 /** M32 (R3/R4) — shapes one accumulated histogram+timeline into a full `LoadMetrics`, used for
  * every metrics-shaped view a `LoadReport` has (each scenario's own, and the combined pool) —
  * exactly one place decides what a "metrics" object contains. */
-function buildLoadMetrics(histogram: LatencyHistogram, successHistogram: LatencyHistogram, failures: number, timeline: Timeline, assertions: number | null): LoadMetrics {
+function buildLoadMetrics(histogram: LatencyHistogram, successHistogram: LatencyHistogram, failures: number, timeline: Timeline, assertions: number | null, requests: Readonly<RequestCounts>): LoadMetrics {
   return {
     // M89a: still the *all*-iterations histogram, so `iterations` and the `errorRate` denominator
     // below keep their exact prior meaning. This is the trap the milestone was most likely to walk
@@ -1698,6 +1708,7 @@ function buildLoadMetrics(histogram: LatencyHistogram, successHistogram: Latency
     // decides, because only the caller knows which scope it is building. See `LoadMetrics`.
     assertions,
     errorRate: histogram.count > 0 ? failures / histogram.count : 0,
+    requests: { ...requests },
     durations: summarizeHistogram(histogram),
     histogram: histogram.toBuckets(),
     timeline: timeline.toSeries(),
@@ -1707,6 +1718,14 @@ function buildLoadMetrics(histogram: LatencyHistogram, successHistogram: Latency
       histogram: successHistogram.toBuckets(),
     },
   };
+}
+
+/** What a threshold reads, at either scope: the whole scenario or one endpoint. */
+interface ThresholdSource {
+  readonly histogram: LatencyHistogram;
+  readonly successHistogram: LatencyHistogram;
+  readonly failures: number;
+  readonly requests: Readonly<RequestCounts>;
 }
 
 /** M43 (D70) — `threshold … for "label"` reads from that one endpoint's own histogram/failures
@@ -1723,28 +1742,35 @@ function buildLoadMetrics(histogram: LatencyHistogram, successHistogram: Latency
  *   `p95 2ms ✓ < 100ms` at a 96 % error rate.
  * - an **error rate** reads the all-iterations count as its denominator, unchanged. It is the
  *   metric whose entire job is to see the failures.
+ * - a **resend rate** (`M277`, `D1501`) reads requests, not iterations: how many re-sent one the
+ *   server had refused. An iteration whose retry succeeds is a success, so this is the only metric
+ *   in which a target that refuses half of what it is asked can be seen.
  *
  * With no successful samples there is no percentile to state, so `actual` is `null` and the
  * threshold fails (D-M89-1) — `percentile()` returns `0` on an empty histogram, which would
  * otherwise make "everything failed" the one case that passes a latency threshold most easily. */
 function evaluateThresholds(
   thresholds: readonly ThresholdDecl[],
-  whole: { readonly histogram: LatencyHistogram; readonly successHistogram: LatencyHistogram; readonly failures: number },
-  endpoints: ReadonlyMap<string, { readonly histogram: LatencyHistogram; readonly successHistogram: LatencyHistogram; readonly failures: number }>,
+  whole: ThresholdSource,
+  endpoints: ReadonlyMap<string, ThresholdSource>,
 ): LoadThresholdResult[] {
   const empty = new LatencyHistogram();
   return thresholds.map((t) => {
     const scope = t.scope?.value;
-    const source = scope === undefined ? whole : (endpoints.get(scope) ?? { histogram: empty, successHistogram: empty, failures: 0 });
+    const source = scope === undefined ? whole : (endpoints.get(scope) ?? { histogram: empty, successHistogram: empty, failures: 0, requests: { sent: 0, resent: 0 } });
     const actual =
       t.metric.kind === 'errorRate'
         ? source.histogram.count > 0
           ? source.failures / source.histogram.count
           : 0
+        : t.metric.kind === 'resendRate'
+          ? source.requests.sent > 0
+            ? source.requests.resent / source.requests.sent
+            : 0
         : source.successHistogram.count > 0
           ? source.successHistogram.percentile(t.metric.percentile)
           : null;
-    const baseLabel = t.metric.kind === 'errorRate' ? 'error rate' : `p${t.metric.percentile} duration`;
+    const baseLabel = t.metric.kind === 'errorRate' ? 'error rate' : t.metric.kind === 'resendRate' ? 'resend rate' : `p${t.metric.percentile} duration`;
     const label = scope !== undefined ? `${baseLabel} for "${scope}"` : baseLabel;
     // `D810`/`D809` together: **compare the raw percentile, report the rounded one.** The
     // comparison is the whole point of `M160` — a 0.6 ms p95 must satisfy `< 1ms`, which it could
@@ -1807,8 +1833,8 @@ function buildLoadReportEndpoints(
     return {
       identity,
       metrics: bucket
-        ? buildLoadMetrics(bucket.histogram, bucket.successHistogram, bucket.failures, bucket.timeline, null)
-        : buildLoadMetrics(new LatencyHistogram(), new LatencyHistogram(), 0, new Timeline(), null),
+        ? buildLoadMetrics(bucket.histogram, bucket.successHistogram, bucket.failures, bucket.timeline, null, bucket.requests)
+        : buildLoadMetrics(new LatencyHistogram(), new LatencyHistogram(), 0, new Timeline(), null, { sent: 0, resent: 0 }),
     };
   });
 }
@@ -1851,23 +1877,19 @@ function recordEndpointMetrics(acc: ScenarioAccumulator, steps: readonly StepRes
   // One entry per `api` request this iteration actually made, in order. Built first, recorded
   // second: attribution needs to look *forward* from a request to the step that judged it, which a
   // single record-as-you-go pass cannot do.
-  const requests: { readonly endpoint: string; readonly durationMs: number; ok: boolean }[] = [];
+  const sampled: { readonly endpoint: string; readonly durationMs: number; ok: boolean }[] = [];
   for (const step of steps) {
     if (step.kind === 'api' && step.endpoint) {
-      requests.push({ endpoint: step.endpoint, durationMs: step.durationMs, ok: true });
-    } else if (!step.ok && requests.length > 0) {
+      sampled.push({ endpoint: step.endpoint, durationMs: step.durationMs, ok: true });
+    } else if (!step.ok && sampled.length > 0) {
       // Assignment, never `++` — two soft `check`s failing after the same request must bill it
       // once, or that endpoint reports a >100 % error rate against its own request count.
-      requests[requests.length - 1]!.ok = false;
+      sampled[sampled.length - 1]!.ok = false;
     }
   }
   const offsetSeconds = (performance.now() - runStart) / 1000;
-  for (const req of requests) {
-    let bucket = acc.endpoints.get(req.endpoint);
-    if (!bucket) {
-      bucket = { histogram: new LatencyHistogram(), successHistogram: new LatencyHistogram(), timeline: new Timeline(), failures: 0 };
-      acc.endpoints.set(req.endpoint, bucket);
-    }
+  for (const req of sampled) {
+    const bucket = endpointBucket(acc.endpoints, req.endpoint);
     bucket.histogram.record(req.durationMs);
     if (req.ok) bucket.successHistogram.record(req.durationMs);
     else bucket.failures++;
@@ -1876,6 +1898,28 @@ function recordEndpointMetrics(acc: ScenarioAccumulator, steps: readonly StepRes
     // regardless of the run.
     bucket.timeline.record(offsetSeconds, req.durationMs, req.ok);
   }
+}
+
+/** `M277` (`D1495`) — adds one iteration's request counts to the scenario and to each endpoint. */
+function recordRequestCounts(acc: ScenarioAccumulator, counts: ReadonlyMap<string | null, RequestCounts>): void {
+  for (const [endpoint, c] of counts) {
+    addCounts(acc.requests, c);
+    if (endpoint !== null) addCounts(endpointBucket(acc.endpoints, endpoint).requests, c);
+  }
+}
+
+function addCounts(into: RequestCounts, from: Readonly<RequestCounts>): void {
+  into.sent += from.sent;
+  into.resent += from.resent;
+}
+
+function endpointBucket(endpoints: Map<string, EndpointAccumulator>, identity: string): EndpointAccumulator {
+  let bucket = endpoints.get(identity);
+  if (!bucket) {
+    bucket = { histogram: new LatencyHistogram(), successHistogram: new LatencyHistogram(), timeline: new Timeline(), failures: 0, requests: { sent: 0, resent: 0 } };
+    endpoints.set(identity, bucket);
+  }
+  return bucket;
 }
 
 /** M34 (D17) — a closed-model scenario's `ratio` must clear this before it's worth calling out as
@@ -2033,9 +2077,9 @@ function formatAbortedMessage(elapsedMs: number, plannedMs: number): string {
  * It used to have a third, `buildLoadReport`, which M91a deleted along with `runLoad` (review
  * finding `B3-06`): a single-process `LoadReport` had no production caller once M56 routed the
  * shipped path through `runProgramInner`. */
-function finalizeScenario({ scenario, histogram, successHistogram, timeline, failures, assertions, early, late, teardownSkipped, endpoints }: ScenarioAccumulator): LoadScenarioReport {
-  const metrics = buildLoadMetrics(histogram, successHistogram, failures, timeline, assertions);
-  const thresholdResults = evaluateThresholds(scenario.thresholds, { histogram, successHistogram, failures }, endpoints);
+function finalizeScenario({ scenario, histogram, successHistogram, timeline, failures, requests, assertions, early, late, teardownSkipped, endpoints }: ScenarioAccumulator): LoadScenarioReport {
+  const metrics = buildLoadMetrics(histogram, successHistogram, failures, timeline, assertions, requests);
+  const thresholdResults = evaluateThresholds(scenario.thresholds, { histogram, successHistogram, failures, requests }, endpoints);
   const backOff = computeBackOff(scenario, early, late);
   const endpointReports = buildLoadReportEndpoints(scenario, endpoints);
   return { name: scenario.name.value, workload: workloadOf(scenario.workload), metrics, thresholds: thresholdResults, ok: thresholdResults.every((t) => t.ok), endpoints: endpointReports, ...(backOff ? { backOff } : {}), ...(teardownSkipped > 0 ? { teardownSkipped } : {}) };
@@ -2051,11 +2095,12 @@ function finalizeScenario({ scenario, histogram, successHistogram, timeline, fai
  * Phase 2b/D111) can produce the exact same shape for its own shard-0 contribution when
  * `opts.shard` is set, without duplicating this mapping. */
 function buildLoadShardResult(accumulators: readonly ScenarioAccumulator[], selfDiagnosis: SelfDiagnosis): LoadShardResult {
-  const scenarios: LoadShardScenarioResult[] = accumulators.map(({ scenario, histogram, successHistogram, timeline, failures, assertions, early, late, teardownSkipped, endpoints }) => ({
+  const scenarios: LoadShardScenarioResult[] = accumulators.map(({ scenario, histogram, successHistogram, timeline, failures, requests, assertions, early, late, teardownSkipped, endpoints }) => ({
     name: scenario.name.value,
     workload: workloadOf(scenario.workload),
     iterations: histogram.count,
     failures,
+    requests,
     // `M146b` (`B3-17`) — this shard's own count, summed parent-side. Without it a `--workers N>1`
     // run would report `assertions: 0` for a suite that asserts on every iteration.
     assertions,
@@ -2074,6 +2119,7 @@ function buildLoadShardResult(accumulators: readonly ScenarioAccumulator[], self
       identity,
       iterations: e.histogram.count,
       failures: e.failures,
+      requests: e.requests,
       sum: e.histogram.sum,
       min: e.histogram.min,
       max: e.histogram.max,
@@ -2112,6 +2158,7 @@ export function mergeLoadShardReports(
     const timeline = new Timeline();
     let iterations = 0;
     let failures = 0;
+    const requests: RequestCounts = { sent: 0, resent: 0 };
     let assertions = 0;
     let teardownSkipped = 0;
     const early = { count: 0, sum: 0 };
@@ -2128,6 +2175,7 @@ export function mergeLoadShardReports(
       timeline.merge(Timeline.fromBuckets(match.timeline));
       iterations += match.iterations;
       failures += match.failures;
+      addCounts(requests, match.requests);
       // `M146b` (`B3-17`) — summed like `failures`, for the same reason: every shard asserted its
       // own share and the run's count is the total, not any one shard's.
       assertions += match.assertions;
@@ -2139,18 +2187,15 @@ export function mergeLoadShardReports(
       // M43 (D67-D69) — merges each shard's own per-endpoint buckets by identity, same shape as
       // the scenario-level merge just above.
       for (const e of match.endpoints) {
-        let bucket = endpoints.get(e.identity);
-        if (!bucket) {
-          bucket = { histogram: new LatencyHistogram(), successHistogram: new LatencyHistogram(), timeline: new Timeline(), failures: 0 };
-          endpoints.set(e.identity, bucket);
-        }
+        const bucket = endpointBucket(endpoints, e.identity);
         bucket.histogram.merge(LatencyHistogram.fromBuckets(e.histogram, { count: e.iterations, sum: e.sum, min: e.min, max: e.max }));
         bucket.successHistogram.merge(deserializeHistogram(e.successful));
         bucket.timeline.merge(Timeline.fromBuckets(e.timeline));
         bucket.failures += e.failures;
+        addCounts(bucket.requests, e.requests);
       }
     }
-    return { scenario, histogram, successHistogram, timeline, iterations, failures, assertions, early, late, teardownSkipped, endpoints };
+    return { scenario, histogram, successHistogram, timeline, iterations, failures, requests, assertions, early, late, teardownSkipped, endpoints };
   });
 
   // M34 (D17): `finalizeScenario` recomputes back-off from whatever `early`/`late` totals it's
@@ -3905,7 +3950,8 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
           // endpoint for the refresh that preceded it either.
           let billFrom = stepStart;
           try {
-            let { trace, redacted, retryAfterAttempts, retryAfterWaitedMs, cookieScopeNote } = await execApi(step, config, ctx, tc.redactor, tc.baseDir, tc.configDir, tc.pinnedAgents);
+            const counts = requestCountsFor(ctx, apiStepIdentity(step));
+            let { trace, redacted, retryAfterAttempts, retryAfterWaitedMs, cookieScopeNote } = await execApi(step, config, ctx, tc.redactor, tc.baseDir, tc.configDir, tc.pinnedAgents, counts);
             // Auto re-establish on 401 (SPEC §3.3, decision 3a, enterprise arc) — any session (not
             // just `oauth2`) gets this: a revoked/expired-early credential shouldn't fail every
             // remaining step of a test that's otherwise unrelated to auth. Retried at most once per
@@ -3920,8 +3966,9 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
                 // the one k6 keeps: it records the 401 and the retry as two samples and excludes
                 // the first, so measuring from here is what makes the two threshold populations
                 // comparable (`D-M89-8`, which is where this row was found).
+                if (counts) counts.resent++;
                 billFrom = performance.now();
-                ({ trace, redacted, retryAfterAttempts, retryAfterWaitedMs, cookieScopeNote } = await execApi(step, config, ctx, tc.redactor, tc.baseDir, tc.configDir, tc.pinnedAgents));
+                ({ trace, redacted, retryAfterAttempts, retryAfterWaitedMs, cookieScopeNote } = await execApi(step, config, ctx, tc.redactor, tc.baseDir, tc.configDir, tc.pinnedAgents, counts));
               } else {
                 // No retry happened, so the 401 attempt *is* this step's sample — but the failed
                 // re-establish still cost real time, and it is no more this endpoint's latency
@@ -4468,6 +4515,7 @@ async function execCall(call: CallExpr, config: ResolvedConfig, callerCtx: EvalC
       // optional, so omitting it typechecks and silently drops the metrics of every re-establish
       // triggered by an `api` step written inside an `action`. Same shape of bug, same invisibility.
       ...(callerCtx.metricsSink ? { metricsSink: callerCtx.metricsSink } : {}),
+      ...(callerCtx.requestCounts ? { requestCounts: callerCtx.requestCounts } : {}),
       // Shares the caller's live jar (by reference, not cloned) — an action's own api steps read
       // and update the same cookies its caller sees on the next step, the same way it shares the
       // caller's `rng`/`redactor`/etc.
@@ -4571,7 +4619,7 @@ async function loadMtlsCreds(config: ResolvedConfig, baseDir: string): Promise<{
   return p;
 }
 
-async function execApi(spec: ApiRequestSpec, config: ResolvedConfig, ctx: EvalCtx, redactor: Redactor, baseDir: string, configDir: string, pinnedAgents?: KeepAliveAgents): Promise<ApiExec> {
+async function execApi(spec: ApiRequestSpec, config: ResolvedConfig, ctx: EvalCtx, redactor: Redactor, baseDir: string, configDir: string, pinnedAgents?: KeepAliveAgents, counts?: RequestCounts): Promise<ApiExec> {
   const path = interpolatePath(spec.path.raw, ctx, true);
   // M125b1 (`FU-18`, D245) — an absolute target IS the address; there is no base to prepend and no
   // base that needs to exist. Decided after interpolation, not before, so `https://{host}/x` is
@@ -4661,6 +4709,7 @@ async function execApi(spec: ApiRequestSpec, config: ResolvedConfig, ctx: EvalCt
   // would fail for the wrong reason. The headers are set on the one object the trace also holds, so
   // the report shows the signature the last attempt actually carried.
   const sendOnce = (): Promise<ResponseTrace> => {
+    if (counts) counts.sent++;
     if (sign) {
       for (const [k, v] of Object.entries(signRequest(sign.signer, { method: spec.method, url, headers, body: signedBytes, now: sign.at ?? signingNow(ctx.runClock) }))) setHeader(headers, k, v);
     }
@@ -4686,6 +4735,7 @@ async function execApi(spec: ApiRequestSpec, config: ResolvedConfig, ctx: EvalCt
       await sleep(waitMs);
       retryAfterWaitedMs += waitMs;
       retryAfterAttempts++;
+      if (counts) counts.resent++;
       response = await sendOnce();
     }
   }
@@ -6710,7 +6760,7 @@ async function execWaitUntilApi(
     let trace: ApiExec['trace'];
     let redacted: ApiExec['redacted'];
     try {
-      ({ trace, redacted } = await execApi(request, config, ctx, redactor, baseDir, configDir, pinnedAgents));
+      ({ trace, redacted } = await execApi(request, config, ctx, redactor, baseDir, configDir, pinnedAgents, requestCountsFor(ctx, null)));
     } catch (err) {
       // M143b (`M115-02`). The clamp above is decision 67's, and when *it* is what aborted the poll
       // the deadline that expired is the wait budget. Reporting the abort verbatim named a figure
@@ -6779,6 +6829,10 @@ async function execWaitUntilApi(
       refreshes++;
       const refresh = await refreshSessions(ctx, ctx.sessionNames, config, tc, src, step.span);
       refreshSteps.push(...refresh.steps);
+      // The next poll is this one sent again (`D1495`). An ordinary poll is not a resend: nothing
+      // refused it, the answer was only not the one being waited for.
+      const counts = requestCountsFor(ctx, null);
+      if (refresh.ok && counts) counts.resent++;
     } else if (!unauthorized) {
       armed = true;
     }
@@ -6969,6 +7023,15 @@ function evaluateQuantified(step: ExpectStmt, response: ResponseTrace | null, ct
   // Once a second array was crossed the summary names it — `body.orders[*].items` — so a failure
   // says where it looked rather than naming only the outer array.
   const scopeLabel = crossed ? `${arrayLabel}[*]${nestedLabel(remaining, current)}` : arrayLabel;
+
+  // `M277` (`D1493`/`D1494`) — `all` over nothing is true in logic and says nothing about the
+  // response, so it fails: the endpoint that stopped returning items is the bug the line was
+  // written to catch. `all … not …` is the exception, because *none of them is X* is what an empty
+  // list should satisfy — an authorization fix that leaves nothing to leak — and it says so.
+  if (step.quantifier === 'all' && leaves.length === 0) {
+    if (step.matcher.negated) return { ok: true, message: `nothing to check: ${scopeLabel} is empty, so no element breaks this \`all … not …\`` };
+    return { ok: false, message: `expected every element in ${scopeLabel} to match, but it is empty — nothing was checked (use \`has count 0\` or \`is empty\` if empty is right)` };
+  }
 
   const outcomes = leaves.map((leaf) => {
     if (leaf.error !== undefined) return { ok: false, message: leaf.error };
@@ -7337,6 +7400,14 @@ function mkStep(
 
 /** M43 (D67/D68) — an `ApiStep`'s stable endpoint identity: its explicit `as "label"` tag when
  * present (replaces the identity entirely, k6-style), else the automatic `METHOD path.raw`. */
+/** The counter one request adds to, or `undefined` outside a load iteration (`M277`, `D1495`). */
+function requestCountsFor(ctx: EvalCtx, endpoint: string | null): RequestCounts | undefined {
+  if (!ctx.requestCounts) return undefined;
+  let counts = ctx.requestCounts.get(endpoint);
+  if (!counts) ctx.requestCounts.set(endpoint, (counts = { sent: 0, resent: 0 }));
+  return counts;
+}
+
 function apiStepIdentity(step: ApiStep): string {
   return step.tag ? step.tag.value : `${step.method} ${step.path.raw}`;
 }

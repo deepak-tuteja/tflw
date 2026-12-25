@@ -5,4 +5,5 @@ test "strings, numbers, durations and paths"
   let folder = "C:\\orders\\{name}"
   let price = 12.5
   api GET /orders?status=open&page=2
+  expect status equals 200
   pause 500ms

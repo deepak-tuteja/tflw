@@ -110,12 +110,21 @@ expect body.items[0].price is greater than 0
 `not` negates every one of them, and `any`/`all` (below) quantify the ones that apply to an array
 element.
 
+A field, header or element that is **not there** fails the assertion with or without `not`, and the
+message says it is missing, so a misspelled `expect body.stauts not equals "failed"` cannot pass. A
+JSON `null` is there. The one exception is `not is visible`, which an absent element satisfies.
+
 ## Array quantifiers
 
 ```tflw fragment
 expect any body.items.name equals "Widget"
 expect all body.items.status equals "active"
 ```
+
+`any` needs one element that matches. `all` needs every element to match **and at least one to
+exist**: over an empty list it fails and says nothing was checked. If the list should be empty, write
+`has count 0`. `all … not …` passes on an empty list, because none of its elements breaks the rule,
+and the report says there was nothing to check.
 
 ## Partial-object matching
 
