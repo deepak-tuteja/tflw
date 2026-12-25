@@ -2,7 +2,7 @@
 // unchanged in shape (`text`/`link`/`items`): `astro.config.mjs` turns it into Starlight's sidebar,
 // and `packages/cli/scripts/gen-docs.mjs` imports it to order `tflw docs` the way the site does, so
 // the two read one list rather than one of them parsing the other's source text.
-import { WALKTHROUGH } from './lib/walkthrough.mjs';
+import { COMING_FROM, WALKTHROUGH } from './lib/walkthrough.mjs';
 
 // The top nav is Home · Guide · Reference · Grammar · Editor · Playground · Changelog. `appearance`
 // is intentionally left unset — VitePress's default (`true`) already shows a light/dark toggle that
@@ -156,6 +156,7 @@ export const SIDEBARS = {
   // that runs each chapter's commands.
   '/runbook/': [
     { text: 'Start here', items: WALKTHROUGH },
+    { text: 'Coming from another tool', items: COMING_FROM },
     {
       text: 'Runbook',
       link: '/runbook/',

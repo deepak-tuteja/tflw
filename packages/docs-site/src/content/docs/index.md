@@ -55,6 +55,10 @@ Compared to other dedicated tools: if you already have **Karate** working for yo
 Java/Gherkin ecosystem and maturity are a real reason to stay. **Hurl**'s single-file, no-runtime
 `.hurl` scripts are a better fit for simple curl-replacement smoke checks than a full DSL.
 
+Already have tests in **Postman** or **Bruno**? [Coming from Postman](/runbook/from-postman) and
+[Coming from Bruno](/runbook/from-bruno) show the same test in both, what each part becomes, what has
+no equivalent, and when to stay where you are.
+
 On the browser side, **Playwright** and **Cypress** remain the right choice if browser automation
 is the whole job — tflw's browser steps run on Playwright under the hood, not instead of it. What
 tflw replaces is the glue: seeding state over the API, driving the UI, and asserting backend state

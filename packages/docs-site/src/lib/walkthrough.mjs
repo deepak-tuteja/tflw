@@ -20,3 +20,10 @@ export const WALKTHROUGH = [
   { text: '9. CI', link: '/runbook/start/ci' },
   { text: '10. Your own service', link: '/runbook/start/your-service' },
 ];
+
+// The pages for somebody arriving with tests in another tool (`M277c`). Each stands alone — a reader
+// opens one of them, never both in turn — so the gate runs each in a fresh directory of its own.
+export const COMING_FROM = [
+  { text: 'Coming from Postman', link: '/runbook/from-postman' },
+  { text: 'Coming from Bruno', link: '/runbook/from-bruno' },
+];

@@ -5,6 +5,7 @@
 // the only check of that claim is typing it. So every fence in a walkthrough chapter
 // (`packages/docs-site/src/content/docs/runbook/start/`) tagged ` ```sh runbook ` is **executed**:
 //
+//   - the *coming from* pages (`COMING_FROM`) too, each in a fresh directory of its own;
 //   - in one fresh temp directory for the whole walkthrough, chapter after chapter in
 //     `src/lib/walkthrough.mjs`'s order, so the directory accumulates state the way a reader's
 //     does — a `cd` in one fence, or an `export`, holds for the next;
@@ -44,7 +45,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { extractBlocks } from '../packages/docs-site/scripts/doc-blocks.mjs';
-import { WALKTHROUGH } from '../packages/docs-site/src/lib/walkthrough.mjs';
+import { COMING_FROM, WALKTHROUGH } from '../packages/docs-site/src/lib/walkthrough.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const SITE = join(REPO, 'packages', 'docs-site');
@@ -345,7 +346,17 @@ async function main(argv) {
   const chapters = listed.map((file) => ({ file, text: readFileSync(file, 'utf8') }));
   const result = await runWalkthrough(chapters, { tgz, keep, show, log: (l) => process.stdout.write(`${l}\n`) });
   process.stdout.write(`${report(result, `the walkthrough, ${chapters.length} chapter(s)`)}\n`);
-  return result.ok ? 0 : 1;
+  let ok = result.ok;
+  // `M277c`: each *coming from* page is a reader's whole visit, so each gets a fresh directory. One
+  // with no fence to run would pass by having nothing to say, so that is a failure of its own.
+  for (const page of COMING_FROM) {
+    const file = join(DOCS, `${page.link}.md`);
+    const alone = await runWalkthrough([{ file, text: readFileSync(file, 'utf8') }], { tgz, keep, show, log: (l) => process.stdout.write(`${l}\n`) });
+    process.stdout.write(`${report(alone, page.text)}\n`);
+    if (alone.ok && alone.ran === 0) process.stderr.write(`✗ ${relative(REPO, file)} has no \`sh runbook\` fence — it promises a green run and nothing checks it\n`);
+    ok &&= alone.ok && alone.ran > 0;
+  }
+  return ok ? 0 : 1;
 }
 
 /**
