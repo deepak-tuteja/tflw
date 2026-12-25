@@ -23,6 +23,14 @@ on every change to tflw, exactly as written.
 | 9 | [CI](/runbook/start/ci) | the four lines, `--shard` and `merge`, `export` |
 | 10 | [Your own service](/runbook/start/your-service) | `api` and `web`, envs, secrets, `migrate` |
 
+## Coming from another tool
+
+One page for each: when to stay with it, the same test side by side, what every part becomes, and one
+test moved and passing.
+
+- [Coming from Postman](/runbook/from-postman)
+- [Coming from Bruno](/runbook/from-bruno)
+
 ## How-tos, by topic
 
 For when you know what you want to do and need the page for it.
