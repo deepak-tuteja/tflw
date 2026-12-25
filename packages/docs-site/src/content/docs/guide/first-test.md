@@ -22,6 +22,10 @@ test "product listing looks right"
   check header "content-type" contains "json"
 ```
 
+A test that sends a request has to say something about the answer. Without an `expect` or a `check`
+it would pass on a `500`, so `tflw check` and `tflw run` refuse it (`TF098`). If all you want to know
+is that the server is up, write `expect status is less than 500`.
+
 House style: `expect` for flow gates (nothing downstream makes sense if this fails), `check` for
 final-state audits (report everything wrong at once).
 

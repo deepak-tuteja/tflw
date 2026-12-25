@@ -46,9 +46,30 @@ free to fail — it reads like coverage without being it. Scope one if you want 
 but the whole-scenario line is the one that decides the verdict.
 
 This makes an error-rate threshold *present*, not *meaningful*: `is less than 100%` still satisfies
-it, and an `api` step with no `expect` never fails at all, so the rate it bounds stays `0.00%` no
-matter what the server returns. A checker can require the line; only you can make it mean
-something.
+it. What the rate counts comes from the test's own assertions, so a load test with none is refused
+(`TF098`): its `api` steps could never fail, and the rate would stay `0.00%` whatever the server
+returned.
+
+## Requests the server refused — `resend rate` {#resend-rate}
+
+```tflw fragment
+threshold error rate is less than 1%
+threshold resend rate is less than 5%
+```
+
+Two things send a refused request again and let the iteration pass: a `401` that signs the
+[session](/guide/sessions) in again, and
+[`retry honoring "Retry-After"`](/guide/retry-and-polling). The error rate counts iterations that
+failed, so it cannot show either. `resend rate` is the share of requests that were such a second try.
+The summary says so whenever there were any:
+
+```console
+    iterations: 4  failures: 0  assertions: 4  error rate: 0.00%
+    refused, then sent again: 4 of 8 requests (50.00%)
+```
+
+`for "<label>"` limits it to one request, as it does for the others. It needs an `error rate`
+threshold beside it, because a request that simply failed was not sent again and is not counted here.
 
 Every threshold also lands in the one `report/junit.xml` as its own `<testcase>` (named `test name
 — label op target`), interleaved with the functional suite's own `<testcase>`s in file-declaration

@@ -225,9 +225,10 @@ IterationsWorkload := 'run' NUMBER 'iterations' ('per' 'user')? 'across' NUMBER 
 ThresholdDecl := 'threshold' ThresholdMetric ('for' STRING)? 'is' ThresholdOp ThresholdValue NEWLINE
 ThresholdMetric := PERCENTILE 'duration'      # PERCENTILE is an ident matching /^p([1-9][0-9]?)$/
                  | 'error' 'rate'             #   — p50/p90/p95/p99 are the documented ones
+                 | 'resend' 'rate'            # requests refused and sent again ÷ requests sent
 ThresholdOp     := 'less' 'than' | 'greater' 'than'
 ThresholdValue  := Duration                   # for a `duration` metric
-                 | NUMBER '%'                 # for `error rate`
+                 | NUMBER '%'                 # for `error rate` and `resend rate`
                  # `for "label"` scopes the threshold to one `api` step's identity — its `as "label"`
                  # tag, or its automatic `METHOD path.raw` identity when untagged (M43/D70).
 

@@ -122,6 +122,12 @@ export interface ProgramCheckOptions {
    */
   readonly missingFiles?: ReadonlySet<string>;
   /**
+   * Which of this file's `with each from` literals name a table that is there and holds no rows
+   * (`M277`, `D1498`) — `missingFiles`' shape and reason: `@tflw/runtime`'s `resolveEmptyTables`
+   * reads the files, and `TF099` is built here. `undefined` means nobody looked.
+   */
+  readonly emptyTables?: ReadonlySet<string>;
+  /**
    * `TF083` (`M239` `D`, `D1319`) — where a `use` may load from. Both paths are relative to
    * `tflw.config`'s directory and POSIX-separated, because the rule is about *text*: the checker
    * resolves `use` the way the runtime does (against the file's own directory) and never stats
@@ -379,7 +385,7 @@ export function checkProgram(program: Program, opts: ProgramCheckOptions = {}): 
     envScoped.has(d.code) && skippedHere.some((t) => d.span.start.offset >= t.start.offset && d.span.end.offset <= t.end.offset);
   return byPosition([
     ...(opts.knownServices ? checkServices(program, opts.knownServices).filter((d) => !notRunHere(d)) : []),
-    ...checkDataTables(program),
+    ...checkDataTables(program, opts.emptyTables),
     ...(opts.knownSessions ? checkSessions(program, opts.knownSessions, opts.outOfScopeSessions).filter((d) => !notRunHere(d)) : []),
     ...(opts.knownSigners ? checkSigners(program, opts.knownSigners, opts.outOfScopeSigners).filter((d) => !notRunHere(d)) : []),
     ...(opts.knownEnvs ? checkSkipEnvs(program, opts.knownEnvs) : []),
@@ -449,6 +455,7 @@ export function checkProgram(program: Program, opts: ProgramCheckOptions = {}): 
     // so wiring them would judge bodies that cannot be legal anyway.
     ...checkCrawls(program),
     ...checkWorkloadTests(program),
+    ...checkNothingAsserted(program, opts),
     ...checkCalls(program, opts),
     ...checkActionCycles(program, opts),
     ...checkResponseScopes(program),
@@ -1403,12 +1410,13 @@ function checkService(service: string | null, span: Span, knownServices: readonl
  *
  * M124 adds the file-backed form's one *static* property: its extension (`M97a-01`, `TF056`).
  */
-export function checkDataTables(program: Program): Diagnostic[] {
+export function checkDataTables(program: Program, emptyTables?: ReadonlySet<string>): Diagnostic[] {
   const diags: Diagnostic[] = [];
   // `G3` (`D1382`): a row's name may read what `before file` made, as its body may.
   const shared = fileValueNames(program);
   for (const test of program.tests) {
     checkDataTableExtension(test.table, diags);
+    checkDataTableHasRows(test, emptyTables, diags);
     if (!test.table || test.table.type !== 'InlineDataTable') continue;
     const columns = test.table.columns;
     for (const part of test.name.parts) {
@@ -1461,6 +1469,26 @@ function checkDataTableExtension(table: DataTable | null | undefined, diags: Dia
     message: `data table file "${path}" must be \`.csv\` or \`.json\` (got ${ext ? `"${ext}"` : 'no extension'})`,
     span: table.path.span,
     hint: 'a file-backed `with each` reads rows from CSV (header row) or JSON (array of row objects) — those are the two formats the loader knows, and the extension is how it picks (SPEC §4.3)',
+  });
+}
+
+/**
+ * `TF099` (`M277`, `D1498`) — a data file with no rows, which is a test that never runs. The parser
+ * already refuses an inline table with none.
+ *
+ * The caller has read the file (`emptyTables`); a missing one is `TF043`'s, so no path is reported
+ * twice. An **error**, where a missing file is a warning, because
+ * the runtime reads every table before the first hook runs: nothing the run does can fill it.
+ */
+function checkDataTableHasRows(test: TestDecl, emptyTables: ReadonlySet<string> | undefined, diags: Diagnostic[]): void {
+  const table = test.table;
+  if (table?.type !== 'FileDataTable' || !emptyTables?.has(table.path.value)) return;
+  diags.push({
+    code: Codes.EMPTY_DATA_TABLE,
+    severity: 'error',
+    message: `data table file "${table.path.value}" has no rows, so test "${test.name.value}" would never run`,
+    span: table.path.span,
+    hint: 'add at least one row, or remove the test',
   });
 }
 
@@ -2741,13 +2769,25 @@ export function checkWorkloadTests(program: Program): Diagnostic[] {
     // would be covering one side of the branch, the mistake `M77`→`B3-11`→`M89a` has now made three
     // times; the whole-scenario form is the one that actually decides the verdict.
     //
-    // Honest limit, unchanged from D-M89-6 and widened by `B3-17`: this makes an error-rate
-    // threshold *present*, not *meaningful*. `is less than 100%` still satisfies it vacuously, and
-    // an `api` step with no assertions can never fail at all, so the error rate it bounds is
-    // structurally 0.00%. Both are recorded rather than fixed — see `B3-17`.
+    // Honest limit, unchanged from D-M89-6: this makes an error-rate threshold *present*, not
+    // *meaningful* — `is less than 100%` still satisfies it vacuously. The other half of that limit
+    // (`B3-17`, a body with no assertion holds the rate at 0.00%) is `TF098`'s since `M277`.
+    //
+    // `resend rate` (`D1501`) needs the pairing for the same reason: it counts requests that were
+    // refused and sent again, so a target that fails every request outright reads 0%.
     const durationThreshold = test.thresholds.find((t) => t.metric.kind === 'duration');
+    const resendThreshold = test.thresholds.find((t) => t.metric.kind === 'resendRate');
     const scopedErrorRate = test.thresholds.filter((t) => t.metric.kind === 'errorRate' && t.scope);
     const hasScenarioErrorRate = test.thresholds.some((t) => t.metric.kind === 'errorRate' && !t.scope);
+    if (resendThreshold && !durationThreshold && !hasScenarioErrorRate) {
+      diags.push({
+        code: Codes.LOAD_INVALID,
+        severity: 'error',
+        message: `workload-bearing test "${name}" thresholds resend rate but not error rate, so a server that fails every request passes it`,
+        span: resendThreshold.span,
+        hint: '`resend rate` counts requests that were refused and sent again; one that simply failed is not among them. Pair it with `threshold error rate is less than 1%`',
+      });
+    }
     if (durationThreshold && !hasScenarioErrorRate) {
       diags.push({
         code: Codes.LOAD_INVALID,
@@ -2955,6 +2995,74 @@ function reachableOffender(
     if (found) return found;
   }
   return undefined;
+}
+
+/**
+ * `TF098` (`M277`, `D1491`/`D1500`) — a test that sends requests and asserts nothing about them.
+ *
+ * An `api` step's job is to *attempt* a request; what judges the answer is the step after it. With
+ * none, the test passes whatever status comes back, and a workload's `error rate` is held at 0.00%
+ * by construction (`B3-17`). `SPEC` declined this check while the only reading of it was "no
+ * `expect` in the body", because a JS helper may throw. So the rule asks a narrower question — can
+ * anything here fail on what the server answered? — and stays silent whenever it might:
+ *
+ *  - an `expect`/`check`, a `wait until`, or a `rows` block judges the answer;
+ *  - a browser step fails when its element is not there;
+ *  - a `capture` of a header or a body field fails when the response carries no such value
+ *    (`A4-06`); one of `status`, `duration` or the whole body always succeeds, so it does not count;
+ *  - a call is followed into its `action`, local or imported. One that resolves to no known action
+ *    is a JS helper, or an import nobody could read, and either may fail.
+ *
+ * Hooks and sessions do not count: they judge their own requests, not this test's.
+ */
+export function checkNothingAsserted(program: Program, opts: ProgramCheckOptions = {}): Diagnostic[] {
+  const bodies = new Map<string, readonly Step[] | undefined>();
+  for (const action of program.actions) if (!bodies.has(action.name)) bodies.set(action.name, action.body);
+  for (const action of opts.importedActions ?? []) if (!bodies.has(action.name)) bodies.set(action.name, action.body);
+
+  const scan = (steps: readonly Step[], seen: Set<string>, found: { requests: boolean; judged: boolean }): void => {
+    for (const step of steps) {
+      if (step.type === 'ApiStep') found.requests = true;
+      else if (canJudge(step)) found.judged = true;
+    }
+    for (const call of directCalls(steps)) {
+      if (seen.has(call.name)) continue;
+      seen.add(call.name);
+      const body = bodies.get(call.name);
+      if (body === undefined) found.judged = true;
+      else scan(body, seen, found);
+    }
+  };
+
+  const diags: Diagnostic[] = [];
+  for (const test of program.tests) {
+    if (test.rows) continue;
+    const found = { requests: false, judged: false };
+    scan(test.body, new Set(), found);
+    if (!found.requests || found.judged) continue;
+    // A response stays in the body that asked for it (`TF039`), so a test that only calls actions
+    // cannot take the line itself.
+    const where = test.body.some((step) => step.type === 'ApiStep') ? '' : ', in the action that sends the request';
+    diags.push({
+      code: Codes.NOTHING_ASSERTED,
+      severity: 'error',
+      message: `test "${test.name.value}" sends a request and asserts nothing, so it passes whatever the server answers`,
+      span: test.name.span,
+      hint: `say what the answer should be, e.g. \`expect status equals 200\`${where} — or \`expect status is less than 500\` to ask only that the server is up`,
+    });
+  }
+  return diags;
+}
+
+/** Can this step fail on what the server answered? See `checkNothingAsserted`. A step the parser
+ *  could not finish may have been the assertion, and its own error is already reported. */
+function canJudge(step: Step): boolean {
+  if (step.type === 'ExpectStmt' || step.type === 'WaitUntilApiStmt' || step.type === 'MalformedStep') return true;
+  if (step.type === 'CaptureStmt') {
+    const s = step.subject;
+    return step.pattern !== undefined || s.type === 'HeaderSubject' || ('path' in s && s.path.length > 0);
+  }
+  return BROWSER_STEP_TYPES.has(step.type);
 }
 
 /** M43 (D70/D72), TF034: a `threshold … for "label"` clause must resolve to at least one `api`

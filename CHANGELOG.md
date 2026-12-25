@@ -11,6 +11,34 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
+## [Unreleased]
+
+### Changed — a check that looked at nothing does not pass (M277)
+
+Each of these printed `PASS` in 0.5.0. A suite that relied on one will turn red, and the message says
+what to write instead.
+
+- **A test that sends requests and asserts nothing is an error** (`TF098`), in `check` and `run`, for
+  functional and load tests. Anything that can fail on the answer counts: `expect`, `check`, `wait
+  until`, a `rows` block, a browser step, a `capture` of a header or a body field, a JS helper. Calls
+  into actions are followed. For a test that asks only whether the server is up, write `expect status
+  is less than 500`.
+- **`expect all …` over an empty list fails** and says so. `all … not …` passes, with a note in the
+  report.
+- **A missing field or header fails every matcher**, `not equals` and `not matches` included. So does
+  `not is enabled`, `not is disabled`, `not is checked` or `not has value` on an element that is not
+  on the page.
+- **A `with each from` file with no rows is an error** (`TF099`) that names the file.
+- **`tflw run` over files with no test exits 2** instead of printing `PASS 0/0`. An empty shard of
+  `--shard` still passes.
+
+### Added — the requests a load test's error rate hides (M277)
+
+- **Requests that were refused and sent again are counted** in the summary, `report.html`,
+  `results.json` (`metrics.requests`) and the page: a `401` that signs the session in again, or a
+  `retry honoring "Retry-After"`. `error rate` still means iterations that failed.
+- **`threshold resend rate is less than 5%`** gates on them, for the whole test or `for "<label>"`.
+
 ## [0.5.0] — 2026-12-24
 
 The first release. tflw is one language for API, browser, load and security tests, with a runner,

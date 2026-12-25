@@ -168,13 +168,15 @@ test "{shopper} redeems the last use"
   api POST /cart/items body { sku: "A-1" }
   together
   api POST /cart/checkout body { couponCode: "{coupon}" }
+  expect status is less than 500
 
 test "the coupon was used once"
   api GET /coupons/{coupon}
   expect body.used equals 1
 ```
 
-Every row runs up to `together`, waits until each row still running has reached it, then all go on
+A row may be told the coupon is gone, so it asks only that the server did not break; the last test
+judges who got it. Every row runs up to `together`, waits until each row still running has reached it, then all go on
 at once. A row whose setup fails no longer holds the others, and the step says how many rows went on
 together. The coupon is made once in `before file`, so every row and the test after the race name the
 same one. `together` belongs at the top level of a `with each concurrently` test; anywhere else it
@@ -244,6 +246,8 @@ and `""`-escaped quotes (minimal RFC-4180). `.json` rows work the same way, as a
 The split is worth knowing because a file-backed table is checked less than an inline one, and
 deliberately so.
 
+- **A file with no rows is an error** (`TF099`). Its test would never run, and a run of nothing is
+  not a pass.
 - **A missing file is a warning** (`TF043`), not an error. The table is read when the test runs, so
   a hook or a build step may still produce it — predicting otherwise made valid suites unrunnable.
 - **Columns are not checked at all.** Unlike the inline form they are not known until the file is

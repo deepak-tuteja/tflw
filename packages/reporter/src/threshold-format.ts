@@ -13,13 +13,13 @@
 // have always shown (`actual 2ms was not less than 100ms`). A human-readable `message` attribute,
 // not a machine-read field, and the alternative was a fourth spelling of the same rule.
 
-import type { LoadThresholdResult } from '@tflw/runtime';
+import type { LoadMetrics, LoadThresholdResult } from '@tflw/runtime';
 
-/** `error rate` is a 0-1 fraction, every other metric is milliseconds — `label` is the
+/** `error rate` and `resend rate` are 0-1 fractions, every other metric is milliseconds — `label` is the
  * discriminator because it is what `evaluateThresholds` already derives the metric kind into, and
  * `LoadThresholdResult` carries no separate kind field to read instead. */
-function isErrorRate(t: LoadThresholdResult): boolean {
-  return t.label === 'error rate' || t.label.startsWith('error rate for ');
+function isRate(t: LoadThresholdResult): boolean {
+  return /^(error|resend) rate( for |$)/.test(t.label);
 }
 
 /** `null` means the run produced **no successful iterations**, so there is no percentile to state
@@ -28,9 +28,18 @@ function isErrorRate(t: LoadThresholdResult): boolean {
  * where every single request failed. */
 export function formatThresholdActual(t: LoadThresholdResult): string {
   if (t.actual === null) return 'no successful iterations';
-  return isErrorRate(t) ? `${(t.actual * 100).toFixed(2)}%` : `${Math.round(t.actual)}ms`;
+  return isRate(t) ? `${(t.actual * 100).toFixed(2)}%` : `${Math.round(t.actual)}ms`;
 }
 
 export function formatThresholdTarget(t: LoadThresholdResult): string {
-  return isErrorRate(t) ? `${(t.target * 100).toFixed(2)}%` : `${t.target}ms`;
+  return isRate(t) ? `${(t.target * 100).toFixed(2)}%` : `${t.target}ms`;
+}
+
+/** `M277` (`D1495`) — the requests a passing iteration hid, or `null` when none were: `3 of 7
+ * requests (42.86%) were refused and sent again`. Shown by every sink only when there is something
+ * to show. */
+export function formatResent(m: Pick<LoadMetrics, 'requests'>): string | null {
+  if (!m.requests || m.requests.resent === 0) return null;
+  const { sent, resent } = m.requests;
+  return `${resent} of ${sent} requests (${((resent / sent) * 100).toFixed(2)}%)`;
 }

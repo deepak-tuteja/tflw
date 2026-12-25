@@ -1519,10 +1519,14 @@ class Parser {
       this.advance();
       if (!this.expectKw('rate')) return null;
       metric = { kind: 'errorRate' };
+    } else if (this.isKw(metricTok, 'resend')) {
+      this.advance();
+      if (!this.expectKw('rate')) return null;
+      metric = { kind: 'resendRate' };
     } else {
       this.error(
         Codes.UNEXPECTED_TOKEN,
-        `expected a threshold metric (\`p50 duration\`, \`p90 duration\`, \`p95 duration\`, \`p99 duration\`, or \`error rate\`), found ${describeToken(metricTok)}`,
+        `expected a threshold metric (\`p50 duration\`, \`p90 duration\`, \`p95 duration\`, \`p99 duration\`, \`error rate\`, or \`resend rate\`), found ${describeToken(metricTok)}`,
         metricTok.span,
       );
       return null;
@@ -1555,7 +1559,7 @@ class Parser {
       if (ms === null) return null;
       value = ms;
     } else {
-      const num = this.expect('number', 'a percentage, e.g. `threshold error rate is less than 1%`');
+      const num = this.expect('number', `a percentage, e.g. \`threshold ${metric.kind === 'errorRate' ? 'error' : 'resend'} rate is less than 1%\``);
       if (!num) return null;
       if (!this.expect('percent', 'a `%` sign after the number, e.g. `1%`')) return null;
       value = Number(num.value) / 100;

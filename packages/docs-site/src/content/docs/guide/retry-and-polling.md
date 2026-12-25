@@ -89,6 +89,8 @@ re-issues the identical request — up to `N` extra attempts. If the header is a
 unparseable, the step behaves exactly as if the clause weren't there (one attempt, no wait) —
 guessing a wait time is worse than not retrying at all. A retried step's report line shows a visible
 "retried Nx honoring Retry-After (waited Xms total)" suffix — retry evidence is never hidden.
+In a load test there is no step line to read, so the retries are counted instead: see
+[`resend rate`](/guide/load-results#resend-rate).
 
 `up to 0` is legal here too, and means something different from omitting the clause entirely:
 honour the header, then do not re-issue. A position, not a mistake.

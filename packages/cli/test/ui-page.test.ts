@@ -858,6 +858,8 @@ const STATS: Record<string, (m: LoadMetrics) => string> = {
   iterations: (m) => String(m.iterations),
   failures: (m) => String(m.failures),
   errorRate: (m) => pct(m.errorRate),
+  resent: (m) => (m.requests ? String(m.requests.resent) : '—'),
+  resendRate: (m) => (m.requests ? pct(m.requests.sent > 0 ? m.requests.resent / m.requests.sent : 0) : '—'),
   assertions: (m) => (m.assertions === null ? '—' : String(m.assertions)),
   min: (m) => dur(m.durations.min),
   avg: (m) => dur(m.durations.avg),
@@ -1074,6 +1076,11 @@ test('two report directories side by side: the compared run\'s figures in every 
       assert.equal((await row.locator('[data-value]').textContent())?.trim(), read(t.metrics), `${key}: this run`);
       assert.equal((await row.locator('[data-other]').textContent())?.trim(), read(o.metrics), `${key}: the compared run`);
       const delta = (await row.locator('[data-delta]').textContent())!.trim();
+      // A run from before 0.6.0 counted no requests, and a difference against a figure nobody took is none.
+      if (read(t.metrics) === '—' || read(o.metrics) === '—') {
+        assert.equal(delta, '—', `${key}: nothing to subtract`);
+        continue;
+      }
       assert.match(delta, /^[+−±]/, `${key}: a signed difference`);
       if (!delta.startsWith('±')) deltasSeen += 1;
     }

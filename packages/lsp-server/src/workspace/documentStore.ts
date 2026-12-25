@@ -30,7 +30,7 @@ import {
   type Program,
   type SymbolTable,
 } from '@tflw/lang';
-import { ConfigError, selectEnv, resolveConfig, resolveImportedActions, resolveMissingFiles } from '@tflw/runtime';
+import { ConfigError, selectEnv, resolveConfig, resolveEmptyTables, resolveImportedActions, resolveMissingFiles } from '@tflw/runtime';
 import { findProjectRoot } from './project.js';
 import { loadProjectConfig } from './configResolution.js';
 
@@ -229,10 +229,12 @@ export class DocumentStore {
     // is the whole point of resolving through the shared function: the gap M60 closed was the
     // editor knowing less than the CLI, and a fix landing in only one of them would have reopened
     // it on the day it shipped.
-    const imports = doc.absPath === undefined ? undefined : await resolveImportedActions(doc.absPath, parsed.program, async (absPath) => {
+    const readOpen = async (absPath: string): Promise<string> => {
       const open = [...this.docs.values()].find((d) => d.absPath === absPath);
       return open ? open.text : readFile(absPath, 'utf8');
-    });
+    };
+    const imports = doc.absPath === undefined ? undefined : await resolveImportedActions(doc.absPath, parsed.program, readOpen);
+    const emptyTables = doc.absPath === undefined ? undefined : await resolveEmptyTables(doc.absPath, parsed.program, readOpen);
     // `TF043` (M97c, D144) — same shape, same reason, and the same open-buffer rule: a file the
     // author created in another tab and has not saved yet exists as far as this editor session is
     // concerned, and squiggling `import "./shared/orders.tflw"` red while that very file sits open
@@ -261,6 +263,7 @@ export class DocumentStore {
         ...(imports?.elements === undefined ? {} : { importedElements: imports.elements }),
         ...(imports === undefined ? {} : { importsWithErrors: imports.unparseable }),
         ...(missingFiles === undefined ? {} : { missingFiles }),
+        ...(emptyTables === undefined ? {} : { emptyTables }),
         ...(envBaseUrls ? { envBaseUrls } : {}),
         ...(envTimeouts ? { envTimeouts } : {}),
         ...(envAllowHosts ? { envAllowHosts } : {}),

@@ -83,9 +83,14 @@ function materialise(block, source, startLine) {
   // `TF039`: a fragment teaching `expect body …` or `capture …` is *about* a response, and the
   // request that produced it is exactly the enclosing context the page omits on purpose. Supplied
   // unconditionally rather than behind a directive — every fragment is checked as steps inside a
-  // real test, and a real test made a request before it asserted on one.
+  // real test, and a real test made a request before it asserted on one. The first request is there
+  // to be judged: a fragment that sends one and leaves the answer to the page's prose would be
+  // `TF098` (`M277`). It is a request of its own, because `expect request connects` and
+  // `expect status …` cannot share one.
   const preamble = [
     'test "docs fragment"',
+    '  api GET /docs-fixture',
+    '  expect status is less than 500',
     '  api GET /docs-fixture',
     ...block.binds.map((name) => `  let ${name} = "docs-fixture"`),
   ];

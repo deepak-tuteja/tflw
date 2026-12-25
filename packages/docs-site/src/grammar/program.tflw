@@ -4,6 +4,7 @@ element cartBadge = css "[data-test=cart-count]"
 
 action create order(name, qty)
   api POST /orders body { name: {name}, qty: {qty} }
+  expect status equals 201
 
 before file
   log "once, before the first test in this file"

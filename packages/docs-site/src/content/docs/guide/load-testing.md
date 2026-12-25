@@ -267,6 +267,7 @@ A workload-bearing test can opt into a session exactly like a functional one doe
 test "checkout under load" as customer
   ramp to 50 users over 30s
   api POST /cart/checkout body { productId: "widget-1" }
+  expect status equals 201
   threshold p95 duration is less than 800ms
   threshold error rate is less than 1%
 ```

@@ -69,14 +69,17 @@ test('the Diagnostics filter narrows the page to what matches, and says how many
   });
 });
 
-test('the Changelog rail lists the newest entries, then the two folds', async () => {
+test('the Changelog rail lists the newest release\'s entries, and each older release as one line', async () => {
   await withBrowser(async (browser, base) => {
     const page = await open(browser, `${base}changelog`);
     const items = (await rail(page)).map(([, text]) => text);
     const record = readFileSync(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8');
-    const newest = [...record.matchAll(/^### (.+)$/gm)].slice(0, OPEN).map((m) => m[1].replace(/`/g, ''));
-    const release = /^## (.+)$/m.exec(record)[1];
-    assert.deepEqual(items, ['Overview', release, ...newest, 'Earlier changes', ...items.slice(-1)]);
+    // Read per release: the newest may hold more entries than the page opens, or only a few.
+    const [newest, ...older] = record.split(/^## /m).slice(1);
+    const entries = [...newest.matchAll(/^### (.+)$/gm)].map((m) => m[1].replace(/`/g, ''));
+    const name = (release) => release.split('\n')[0];
+    const earlier = entries.length > OPEN ? ['Earlier changes'] : [];
+    assert.deepEqual(items, ['Overview', name(newest), ...entries.slice(0, OPEN), ...earlier, ...older.map(name)]);
     assert.match(items.at(-1), /^\[0\.1\.0\]/);
     assert.equal(await page.$$eval('details.tflw-fold', (ds) => ds.filter((d) => d.open).length), 0, 'the folds start closed');
   });

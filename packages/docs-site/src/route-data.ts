@@ -25,7 +25,7 @@ export const onRequest = defineRouteMiddleware(({ locals, site }) => {
     next: (at >= 0 && at < flat.length - 1 ? flat[at + 1] : undefined) as typeof route.pagination.next,
   };
   route.head = withAddress(route.head, path, site);
-  if (route.toc !== undefined) route.toc = { ...route.toc, items: openOnly(route.toc.items) };
+  if (route.toc !== undefined) route.toc = { ...route.toc, items: path === '/changelog' ? openOnly(route.toc.items) : route.toc.items };
 });
 
 type TocItem = { slug: string; text: string; depth: number; children: TocItem[] };
@@ -33,16 +33,16 @@ type TocItem = { slug: string; text: string; depth: number; children: TocItem[] 
 /**
  * The rail lists what the page shows open (`M270`, `D-M270-6`). On the Changelog the entries after
  * the newest few sit in a fold (`src/lib/changelog.mjs`): they keep their headings and ids, so a link
- * still lands, but listing all 90 on the rail is what made it useless. So under the release that
- * holds the *Earlier changes* heading the rail stops there, and a release after it lists no entries.
- * Every other page has no such heading and its rail is untouched.
+ * still lands, but listing all 90 on the rail is what made it useless. So the newest release's list
+ * stops at its *Earlier changes* heading, and a release after it lists no entries. A newest release
+ * short enough to need no fold has no such heading (`M277`); the older ones are folded all the same.
  */
 export function openOnly<T extends TocItem>(items: T[]): T[] {
-  const at = items.findIndex((i) => i.children.some((c) => c.slug === EARLIER));
-  if (at === -1) return items;
+  const at = items.findIndex((i) => i.children.length > 0);
   return items.map((item, i) => {
     if (i < at) return item;
-    if (i === at) return { ...item, children: item.children.slice(0, item.children.findIndex((c) => c.slug === EARLIER) + 1) };
+    const fold = item.children.findIndex((c) => c.slug === EARLIER);
+    if (i === at) return fold === -1 ? item : { ...item, children: item.children.slice(0, fold + 1) };
     return { ...item, children: [] };
   });
 }

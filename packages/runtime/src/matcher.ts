@@ -29,8 +29,16 @@ export function truncate(s: string, max: number = MAX_DIFF_CHARS): string {
 
 export function evalMatcher(subjectLabel: string, actual: unknown, matcher: Matcher, ctx: EvalCtx): MatchOutcome {
   const raw = rawMatch(actual, matcher, ctx);
-  const ok = matcher.negated ? !raw.ok : raw.ok;
   const not = matcher.negated ? 'not ' : '';
+  // `M277` (`D1493`) — `undefined` is a field, header or cookie the response did not carry, never a
+  // value it did (JSON `null` is one, and is compared as one). Nothing was read, so nothing can be
+  // said about it: `expect body.typo not equals "x"` used to pass on the misspelling, and `matches`
+  // tested its pattern against the literal text "undefined". Asked after `rawMatch`, so a matcher
+  // that already refuses a missing subject keeps its own message.
+  if (actual === undefined) {
+    return { ok: false, message: `expected ${subjectLabel} ${not}${raw.phrase}${raw.expected ? ' ' + truncate(raw.expected) : ''}, but there is no ${subjectLabel} to compare — it is missing` };
+  }
+  const ok = matcher.negated ? !raw.ok : raw.ok;
   const expectation = `${subjectLabel} ${not}${raw.phrase}${raw.expected ? ' ' + truncate(raw.expected) : ''}`;
   const message = ok ? expectation : `expected ${expectation}, but got ${truncate(raw.gotOverride ?? repr(actual))}`;
   return { ok, message };

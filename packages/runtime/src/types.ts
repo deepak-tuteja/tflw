@@ -940,6 +940,11 @@ export interface LoadMetrics {
   readonly assertions: number | null;
   /** `failures / iterations`, `0` when `iterations === 0`. */
   readonly errorRate: number;
+  /** `M277` (`D1495`) — requests this scope sent, and how many of them were **resent**: a `401` that
+   * signed the session in again, or a `retry honoring "Retry-After"`. Both hide a refusal inside an
+   * iteration that then succeeds, so `errorRate` cannot show it. Absent in a report written before
+   * 0.6.0, which did not count them. */
+  readonly requests?: { readonly sent: number; readonly resent: number };
   /** Active (pause-excluded) iteration duration, ms — see `LoadIterationResult.durationMs`. */
   readonly durations: LoadDurationStats;
   /** M32 (R4) — this metric's own duration distribution, bucketed (not raw samples) — small enough
@@ -1008,10 +1013,10 @@ export interface LoadMetrics {
  * channels, no contradiction — which is what a correct split looks like from the inside.
  */
 export interface LoadThresholdResult {
-  /** Human-readable label, e.g. `p95 duration` / `error rate`, for console/report display. */
+  /** Human-readable label, e.g. `p95 duration` / `error rate` / `resend rate`, for console/report display. */
   readonly label: string;
   readonly op: 'lessThan' | 'greaterThan';
-  /** ms for a duration threshold, a 0-1 fraction for an error-rate threshold — same units as `actual`. */
+  /** ms for a duration threshold, a 0-1 fraction for a rate threshold — same units as `actual`. */
   readonly target: number;
   /** M89a (D-M89-1) — `null` when a **duration** threshold had **no successful iterations** to
    * measure: there is no percentile, and saying so is the only honest answer. Such a threshold is
@@ -1221,6 +1226,7 @@ export interface LoadShardScenarioResult {
   readonly workload: LoadScenarioReport['workload'];
   readonly iterations: number;
   readonly failures: number;
+  readonly requests: { readonly sent: number; readonly resent: number };
   /** `M146b` (`B3-17`) — this shard's own assertion count, summed parent-side like `failures`.
    *
    * It has to cross the IPC boundary for the reason `successful` below spells out: the parent
@@ -1265,6 +1271,7 @@ export interface LoadShardScenarioResult {
     readonly identity: string;
     readonly iterations: number;
     readonly failures: number;
+    readonly requests: { readonly sent: number; readonly resent: number };
     readonly sum: number;
     readonly min: number;
     readonly max: number;

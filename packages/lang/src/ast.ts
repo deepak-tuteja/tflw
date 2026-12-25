@@ -471,14 +471,16 @@ export interface PerVuIterationsWorkload extends Node {
 
 export type ThresholdMetric =
   | { readonly kind: 'duration'; readonly percentile: number }
-  | { readonly kind: 'errorRate' };
+  | { readonly kind: 'errorRate' }
+  /** `resend rate` (`M277`, `D1501`) — requests refused and then sent again ÷ requests sent. */
+  | { readonly kind: 'resendRate' };
 
 /** Reuses the existing `is less than`/`is greater than` comparator vocabulary (SPEC §6.2) rather
  * than inventing symbolic operators — house style keeps the grammar spelled-out. */
 export type ThresholdOp = 'lessThan' | 'greaterThan';
 
 /** `threshold p95 duration is less than 800ms` / `threshold error rate is less than 1%` (D24a).
- * `value` is milliseconds for a `duration` metric, a 0-1 fraction for `errorRate` (`1%` parses to
+ * `value` is milliseconds for a `duration` metric, a 0-1 fraction for the two rates (`1%` parses to
  * `0.01`). Evaluated once, after the whole run, against accumulated metrics — never mid-run. */
 export interface ThresholdDecl extends Node {
   readonly type: 'ThresholdDecl';

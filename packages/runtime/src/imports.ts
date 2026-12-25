@@ -20,6 +20,7 @@
 
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { readTableRows } from './dataTable.js';
 import { collectConfigFileReferences, collectFileReferences, parseSource, type ConfigFile, type Diagnostic, type FileReference, type KnownAction, type KnownElement, type Program, Codes } from '@tflw/lang';
 
 /** Reads a file's text, given an absolute path. Injectable so the language server can answer from
@@ -159,6 +160,23 @@ export async function resolveMissingFiles(filePath: string, program: Program, ex
     }),
   );
   return missing;
+}
+
+/**
+ * The I/O half of `TF099` (`M277`, `D1498`): which of this file's `with each from` tables are there
+ * and hold no rows. A file that is missing, malformed or of the wrong type is another diagnostic's
+ * (`TF043`, `TF056`) or the run's own error, so any failure to read one says nothing here.
+ */
+export async function resolveEmptyTables(filePath: string, program: Program, readText: ReadText = readFromDisk): Promise<Set<string>> {
+  const empty = new Set<string>();
+  await Promise.all(
+    program.tests.map(async ({ table }) => {
+      if (table?.type !== 'FileDataTable' || table.path.parts.some((p) => p.kind !== 'text')) return;
+      const rows = await readTableRows(table, dirname(filePath), readText).catch(() => undefined);
+      if (rows?.length === 0) empty.add(table.path.value);
+    }),
+  );
+  return empty;
 }
 
 /**

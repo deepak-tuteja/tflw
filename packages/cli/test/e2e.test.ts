@@ -1728,7 +1728,7 @@ test('B5-05, code half: `tflw migrate` now rewrites the removed keyword a user w
   try {
     await writeFile(join(dir, 'tflw.config'), 'env local default\n  api "http://127.0.0.1:1"\n', 'utf8');
     const source =
-      'test "burst"\n  ramp to 1 users over 1s\n  threshold p95 duration is less than 1s\n  threshold error rate is less than 1%\n  think 2s\n  api GET /x\n';
+      'test "burst"\n  ramp to 1 users over 1s\n  threshold p95 duration is less than 1s\n  threshold error rate is less than 1%\n  think 2s\n  api GET /x\n  expect status equals 200\n';
     await writeFile(join(dir, 'old.tflw'), source, 'utf8');
 
     const { stdout } = await execFileAsync('node', [cliEntry, 'migrate', '--no-color'], { cwd: dir });
@@ -1756,7 +1756,7 @@ test('migrate keeps going until nothing is left: a `think` hidden inside a `scen
   try {
     await writeFile(join(dir, 'tflw.config'), 'env local default\n  api "http://127.0.0.1:1"\n', 'utf8');
     const source =
-      'scenario "burst"\n  ramp to 10 users over 5s\n  threshold p95 duration is less than 1s\n  threshold error rate is less than 1%\n  think 2s\n  api GET /x\n';
+      'scenario "burst"\n  ramp to 10 users over 5s\n  threshold p95 duration is less than 1s\n  threshold error rate is less than 1%\n  think 2s\n  api GET /x\n  expect status equals 200\n';
     await writeFile(join(dir, 'old.tflw'), source, 'utf8');
 
     const { stdout } = await execFileAsync('node', [cliEntry, 'migrate', '--no-color'], { cwd: dir });
@@ -1953,7 +1953,7 @@ test('a runtime crash in one file still writes a report covering every file that
       // check time, so it would never reach a run and this test would assert nothing. Same
       // `buildRegistry` phase either way.
       await writeFile(join(dir, 'broken-helper.ts'), 'export function boom() {}\nthis is not valid typescript(((\n', 'utf8');
-      await writeFile(join(dir, 'a-crashes.tflw'), `use "./broken-helper.ts"\ntest "never runs"\n  api GET /health\n`, 'utf8');
+      await writeFile(join(dir, 'a-crashes.tflw'), `use "./broken-helper.ts"\ntest "never runs"\n  api GET /health\n  expect status equals 200\n`, 'utf8');
       await writeFile(join(dir, 'b-fine.tflw'), `test "runs fine"\n  api GET /health\n  expect status equals 200\n`, 'utf8');
 
       await assert.rejects(
@@ -3641,7 +3641,7 @@ test('C4/B3-07: a workload-bearing test is counted by `run:start`, not announced
       // final report counted 1: a progress consumer rendered "0 tests" and then got a result.
       await writeFile(
         join(dir, 'load.tflw'),
-        'test "burst"\n  ramp to 1 users over 100ms\n  threshold error rate is less than 100%\n  api GET /health\n',
+        'test "burst"\n  ramp to 1 users over 100ms\n  threshold error rate is less than 100%\n  api GET /health\n  expect status equals 200\n',
         'utf8',
       );
 
@@ -3665,7 +3665,7 @@ test('C4/B3-11: a workload-bearing test emits its own `test:start`/`test:end` pa
       // between. The entire stream for this file used to be `run:start` then `run:end`.
       await writeFile(
         join(dir, 'load.tflw'),
-        'test "burst"\n  ramp to 1 users over 100ms\n  threshold error rate is less than 100%\n  api GET /health\n',
+        'test "burst"\n  ramp to 1 users over 100ms\n  threshold error rate is less than 100%\n  api GET /health\n  expect status equals 200\n',
         'utf8',
       );
 
@@ -3707,7 +3707,7 @@ test('C4/B3-11: a file mixing a functional and a workload test emits exactly one
       await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
       await writeFile(
         join(dir, 'mixed.tflw'),
-        'test "functional"\n  api GET /health\n  expect status equals 200\n\ntest "burst"\n  ramp to 1 users over 100ms\n  threshold error rate is less than 100%\n  api GET /health\n',
+        'test "functional"\n  api GET /health\n  expect status equals 200\n\ntest "burst"\n  ramp to 1 users over 100ms\n  threshold error rate is less than 100%\n  api GET /health\n  expect status equals 200\n',
         'utf8',
       );
 
@@ -6014,6 +6014,7 @@ async function uniqueDrawsAtWorkers(n: number): Promise<{ ids: unknown[]; tags: 
         'test "unique under shards"\n' +
           '  ramp to 4 users over 600ms\n' +
           '  api POST /rec body { id: unique number, tag: unique("ORD") }\n' +
+          '  expect status is less than 500\n' +
           '  threshold error rate is less than 100%\n',
         'utf8',
       );
@@ -6257,3 +6258,40 @@ test('`M242` `F` (`D1331`): `tflw export otlp` sends a finished run to a collect
   }
 });
 
+
+// ---- M277: a run that checked nothing is refused ------------------------------------------------
+
+test('a request with no assertion, an empty data file and a file with no test each stop at exit 2, in `check` and `run`', async () => {
+  await withFixtureServer(async (baseUrl) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-nothing-checked-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`);
+      await writeFile(join(dir, 'rows.csv'), 'n\n');
+      await writeFile(join(dir, 'silent.tflw'), 'test "silent"\n  api GET /missing\n');
+      await writeFile(join(dir, 'rows.tflw'), 'with each from "./rows.csv"\ntest "row {n}"\n  api GET /health\n  expect status equals 200\n');
+      await writeFile(join(dir, 'actions.tflw'), 'action ping()\n  api GET /health\n');
+      const refused = async (args: string[], pattern: RegExp): Promise<void> => {
+        await assert.rejects(
+          execFileAsync(process.execPath, [cliEntry, ...args, '--no-color'], { cwd: dir }),
+          (e: unknown) => {
+            const { code, stdout, stderr } = e as { code?: number; stdout: string; stderr: string };
+            assert.equal(code, 2, `${args.join(' ')}: exit ${code}`);
+            assert.match(stdout + stderr, pattern);
+            assert.doesNotMatch(stdout, /passed/);
+            return true;
+          },
+        );
+      };
+      for (const command of ['check', 'run']) {
+        await refused([command, 'silent.tflw'], /TF098[^\n]*test "silent" sends a request and asserts nothing/);
+        await refused([command, 'rows.tflw'], /TF099[^\n]*"\.\/rows\.csv" has no rows/);
+      }
+      await refused(['run', 'actions.tflw'], /nothing to run: this file has no test/);
+      // The page's Send writes this file, assertions removed, to show a response nobody has judged yet.
+      await writeFile(join(dir, '.scratch.tflw'), 'test "scratch"\n  api GET /health\n');
+      await execFileAsync(process.execPath, [cliEntry, 'run', '.scratch.tflw', '--no-color'], { cwd: dir });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

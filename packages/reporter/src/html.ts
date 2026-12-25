@@ -24,7 +24,7 @@ import { grantedProbeClauses } from './probe-clauses.js';
 import { renderFindings, renderScanCoverage } from './findings.js';
 import { describeWorkload } from './workload-format.js';
 import { CHART_STYLE, renderErrorRateChart, renderHistogramChart, renderLatencyOverTimeChart, renderThroughputChart } from './load-charts.js';
-import { formatThresholdActual, formatThresholdTarget } from './threshold-format.js';
+import { formatResent, formatThresholdActual, formatThresholdTarget } from './threshold-format.js';
 import { runBadgeText } from './run-verdict.js';
 
 /** A test's slot in the sidebar tree + `<main>`'s panel list — computed once, shared by both. */
@@ -338,11 +338,13 @@ function renderGeneratorLine(d: SelfDiagnosis): string {
  * endpoint with no workload description of its own. */
 function renderMetricsSection(workload: LoadScenarioReport['workload'] | undefined, metrics: LoadMetrics, thresholds: readonly LoadThresholdResult[], backOff?: BackOffDiagnosis): string {
   const d = metrics.durations;
+  const resent = formatResent(metrics);
   return `<div class="metrics-block">
   ${workload ? `<p class="workload">${esc(describeWorkload(workload))}</p>` : ''}
   <table class="stats">
     <tr><th>iterations</th><td>${metrics.iterations}</td><th>failures</th><td>${metrics.failures}</td><th>error rate</th><td>${(metrics.errorRate * 100).toFixed(2)}%</td></tr>
     ${metrics.assertions === null ? '' : `<tr><th>assertions</th><td colspan="5">${metrics.assertions}${metrics.assertions === 0 ? ' — this workload asserted nothing, so every figure above describes tflw sending requests rather than the target answering correctly' : ''}</td></tr>`}
+    ${resent === null ? '' : `<tr><th>refused, then sent again</th><td colspan="5">${resent}</td></tr>`}
     <tr><th>min</th><td>${d.min}ms</td><th>avg</th><td>${d.avg}ms</td><th>max</th><td>${d.max}ms</td></tr>
     <tr><th>p50</th><td>${d.p50}ms</td><th>p90</th><td>${d.p90}ms</td><th>p95</th><td>${d.p95}ms</td><th>p99</th><td>${d.p99}ms</td></tr>
   </table>

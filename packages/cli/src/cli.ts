@@ -72,6 +72,7 @@ import {
   type ScanRuleCensus,
   type ScanSink,
   resolveImportedActions,
+  resolveEmptyTables,
   resolveMissingFiles,
   type ReadText,
   type PathExists,
@@ -1633,6 +1634,13 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
     err('none of the previously-failed tests were found in the current suite — did the files change since the last run?');
     return EXIT_USAGE;
   }
+  // `M277` (`D1503`) — the same rule with no filter to blame: files that hold only actions ran as
+  // `PASS 0/0`, exit 0. A shard is the exception, because one of `n` holding no file is ordinary
+  // when there are fewer files than shards, and the line above has already said `0 of N files`.
+  if (args.shardRaw === undefined && runnable.every((f) => f.program.tests.length === 0 && (f.program.crawls ?? []).length === 0)) {
+    err(args.skipWorkload ? 'nothing to run: `--skip-workload` leaves no test in these files.' : `nothing to run: ${runnable.length === 1 ? 'this file has' : 'these files have'} no test.`);
+    return EXIT_USAGE;
+  }
 
   // Precompute each file's test-index offset from this (sorted) file order *before* running any
   // of them — required so per-test `random` sub-seeds are stable regardless of worker concurrency
@@ -2989,6 +2997,7 @@ async function checkPendingRewrite(pending: ReadonlyMap<string, string>, loaded:
         ...(imports.elements === undefined ? {} : { importedElements: imports.elements }),
         importsWithErrors: imports.unparseable,
         missingFiles: await resolveMissingFiles(abs, parsed.program, existsPending),
+        emptyTables: await resolveEmptyTables(abs, parsed.program, readPending),
       }),
     ].filter((d) => d.severity === 'error');
     if (diagnostics.length === 0) continue;

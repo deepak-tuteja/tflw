@@ -280,6 +280,14 @@ export const RUNTIME_RULES: readonly RuntimeRule[] = [
     note: 'M124/D233 — the extension of a literal path is pure string inspection, no I/O at all. Its own code rather than `TF043`: `TF043` is `MISSING_FILE`, and here the file is very likely there, which is what leaves the extension as the only thing wrong. Different tiers too — a missing file may be created by an earlier step (D147, warning), an extension cannot change between check and run (error)',
   },
   {
+    id: 'data-table-no-rows',
+    file: 'dataTable.ts',
+    excerpt: 'has no rows, so its test would never run',
+    decidable: 'needs-io',
+    checkerCode: 'TF099',
+    note: '`M277`/`D1498` — needs the file contents, which `tflw check`, `tflw run` and the editor read and hand to the checker as `emptyTables`',
+  },
+  {
     id: 'data-table-invalid-json',
     file: 'dataTable.ts',
     excerpt: 'is not valid JSON',

@@ -358,7 +358,9 @@ test('every printable node in the corpus re-parses to the node it was printed fr
   // `M260-01`: `checkout.tflw`'s two idempotency keys are minted per run, one `let` each. 618 -> 620.
   // `M270`: the Grammar page's ten glances, written to show every form a section admits, so they are
   // dense in nodes by design. 620 -> 795.
-  const EXPECTED_NODES = 795;
+  // `M277`: nine of the glances' tests sent a request and asserted nothing, which is now `TF098`; each
+  // gained one `expect`, and a load glance the two rate thresholds. 795 -> 806.
+  const EXPECTED_NODES = 806;
   // `M270`: the Grammar page's ten glances (`packages/docs-site/src/grammar/*.tflw`), written to be
   // whole files so that this corpus, the editor and a reader's paste all read them as one: 28 -> 38.
   const EXPECTED_FILES = 38;

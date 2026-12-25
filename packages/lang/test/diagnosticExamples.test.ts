@@ -84,6 +84,7 @@ function runProbe(probe: DiagnosticProbe): readonly Diagnostic[] {
       ...(probe.needs?.signers ? { knownSigners: probe.needs.signers } : {}),
       ...(probe.needs?.envs ? { knownEnvs: probe.needs.envs } : {}),
       ...(probe.needs?.missingFiles ? { missingFiles: new Set(probe.needs.missingFiles) } : {}),
+      ...(probe.needs?.emptyTables ? { emptyTables: new Set(probe.needs.emptyTables) } : {}),
       ...(probe.needs?.importsWithErrors ? { importsWithErrors: new Set(probe.needs.importsWithErrors) } : {}),
       ...(probe.needs?.importedActions
         ? { importedActions: probe.needs.importedActions.map((a) => ({ ...a, from: a.from })) }

@@ -909,10 +909,10 @@ function printStage(s: Stage, host: 'step' | 'spike'): string {
 }
 
 function printThreshold(t: ThresholdDecl): string {
-  const metric = t.metric.kind === 'duration' ? `p${t.metric.percentile} duration` : 'error rate';
+  const metric = t.metric.kind === 'duration' ? `p${t.metric.percentile} duration` : t.metric.kind === 'errorRate' ? 'error rate' : 'resend rate';
   const scope = t.scope ? ` for ${printString(t.scope)}` : '';
   const op = t.op === 'lessThan' ? 'is less than' : 'is greater than';
-  // An error-rate threshold is only ever written as a percentage and stored as a fraction
+  // A rate threshold is only ever written as a percentage and stored as a fraction
   // (`parser.ts` `parseThresholdDecl`), so the bound has to be multiplied back up — and a naive
   // `value * 100` reintroduces binary floating point into text a person reads (`0.029 * 100` is
   // `2.9000000000000004`). `percent()` is what keeps the printed bound the one that was parsed.

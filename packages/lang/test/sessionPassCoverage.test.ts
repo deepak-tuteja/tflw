@@ -222,6 +222,7 @@ const PASSES: Readonly<Record<string, PassVerdict>> = {
     reason:
       'M97d/D141. Both halves of the pass are unreachable from a session: it walks `program.actions`, which the config dialect never declares, and its edges are calls, which a session body can never make at all — `runSession` builds an empty registry by construction, so `checkCalls` inverted (`unknown call` is *always* right there) is the rule that applies, and it already does. A cycle needs two frames; a session body cannot get to one',
   },
+  checkNothingAsserted: { verdict: 'n/a', reason: '`M277`/`D1491`. The rule is about a test\'s verdict, and a session has none: a sign-in that answers with an error is caught by the `capture` of its token, or by the first request that uses it' },
   checkWorkloadTests: { verdict: 'n/a', reason: 'reasons about `workload`/`threshold` on a `test`; a session has neither' },
   checkImportsParse: {
     verdict: 'n/a',
