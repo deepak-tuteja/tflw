@@ -378,15 +378,25 @@ export interface TraceAsset {
   readonly path?: string;
 }
 
+/** A line of a file. `file` is absent for the test's own file, the rule `StepResult.file` follows. */
+export interface StepPlace {
+  readonly file?: string;
+  readonly line: number;
+}
+
 export interface StepResult {
   readonly kind: StepKind;
   /** The original source line, for the report timeline (mirrors source, SPEC §13). */
   readonly source: string;
   readonly line: number;
   /** `M240-03` — the file `line` is a line of, present only when that is not the test's own file: a
-   * step of an action imported from another file. Relative to the run's cwd with `/` separators, as
+   * step of an action imported from another file, or a step of a `session` in `tflw.config`. Relative to the run's cwd with `/` separators, as
    * `TestResult.file` is. */
   readonly file?: string;
+  /** Set on a failed step whose failure happened elsewhere (`M277`, `D1496`): the line of the check
+   * or request that failed inside the `action` this step called, or inside the session body it had
+   * to run again. `line` stays this step's own line, which is where the call was written. */
+  readonly failedAt?: StepPlace;
   readonly ok: boolean;
   /** Whole milliseconds — deliberately still rounded (`D807`). A single step really can be
    * sub-millisecond, which makes this the one arguable site in that split; it stays rounded
@@ -479,6 +489,8 @@ export interface TestResult {
    * against `TestResult` (unit tests across `runtime`/`reporter`) keeps compiling unchanged; a
    * report with no `file` groups every test under one untitled group. */
   readonly file?: string;
+  /** The line this entry is declared on, in `file` (`M277`). */
+  readonly line?: number;
   /** `M249` `A` (`D1362`) — a hash of the source of the file this test came from, stamped beside
    * `file`. History reads it to tell *flaky* (the verdict changed and the file did not) from *changed*
    * (someone edited it). The file, not the test: a row-expanded name cannot be mapped back to its
@@ -528,6 +540,8 @@ export interface TestResult {
 export interface WorkloadTestResult extends LoadScenarioReport {
   readonly kind: 'workload';
   readonly file?: string;
+  /** The line this entry is declared on, in `file` (`M277`). */
+  readonly line?: number;
   /** `M249` `A` (`D1362`) — a hash of the source of the file this test came from, stamped beside
    * `file`. History reads it to tell *flaky* (the verdict changed and the file did not) from *changed*
    * (someone edited it). The file, not the test: a row-expanded name cannot be mapped back to its
@@ -554,6 +568,8 @@ export interface CrawlResult {
   readonly durationMs: number;
   readonly steps: readonly StepResult[];
   readonly file?: string;
+  /** The line this entry is declared on, in `file` (`M277`). */
+  readonly line?: number;
   /** `M249` `A` (`D1362`) — a hash of the source of the file this test came from, stamped beside
    * `file`. History reads it to tell *flaky* (the verdict changed and the file did not) from *changed*
    * (someone edited it). The file, not the test: a row-expanded name cannot be mapped back to its
@@ -1030,6 +1046,8 @@ export interface LoadThresholdResult {
    * has a genuine, defined error rate of 0. */
   readonly actual: number | null;
   readonly ok: boolean;
+  /** The line of the `threshold` in the test's own file. */
+  readonly line?: number;
 }
 
 /** D17's back-off / coordinated-omission diagnostic (M34, acceptance milestone — designed and

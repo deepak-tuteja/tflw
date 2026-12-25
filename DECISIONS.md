@@ -10525,6 +10525,22 @@ therefore still holds the shipped copy to "every statement" with no second corpu
 |---|---|
 | D1495 | **Refused-then-resent requests get their own count and their own threshold.** `error rate` still means iterations that failed. |
 
+### D1496
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1496 | **The failing check comes first, then the call**: `at shared/a.tflw:3, called from tests/e.tflw:12`. Same in the terminal, the report and VS Code. |
+
+### D1497
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1497 | **The terminal adds `file:line` only**, no excerpt. |
+
 ### D1498
 
 <sub>cited from SPEC.md, tflw-tests/scripts/verify-check-diagnostics.mjs, tflw-tests/tests/.checkonly/empty-data-table.tflw · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
@@ -10548,6 +10564,14 @@ therefore still holds the shipped copy to "every statement" with no second corpu
 | id | decision |
 |---|---|
 | D1501 | The new threshold is `threshold resend rate is less than 5%`: resent requests ÷ requests sent. Final wording is checked against the grammar first. |
+
+### D1502
+
+<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+
+| id | decision |
+|---|---|
+| D1502 | JUnit: `file` and `line` on `testcase`, naming **the test's own file** (the call, for an action), with the full location in the failure text. GitLab shows `file` as the test's file and `mikepenz/action-junit-report` annotates at `file`/`line`; both come from search summaries on 2026-12-25, so confirm at the source. Jenkins' xUnit v2 schema does not allow them on `testcase`: test it, and if it rejects the file, keep the location in the text and make the attributes opt-in. |
 
 ### M0
 

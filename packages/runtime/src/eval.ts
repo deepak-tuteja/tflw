@@ -10,7 +10,7 @@ import type { BrowserManager, BrowserPageState, LocatorScope } from './browser.j
 import type { SessionRef } from './interpreter.js';
 import type { Finding } from './finding.js';
 import type { Observation } from './securityRules.js';
-import type { StepResult } from './types.js';
+import type { StepPlace, StepResult } from './types.js';
 
 /** This test attempt's browser state (M3a) — present whenever the run was given a
  * `BrowserManager` (SPEC §9), regardless of whether this particular test ends up using a browser
@@ -33,12 +33,16 @@ export class RuntimeError extends Error {
   /** The failure's own message, with no action framing around it — what `renderActionFailure`
    * re-renders against `actionPath` one frame up. Equal to `message` when `actionPath` is empty. */
   readonly rootMessage: string;
+  /** Where the step that failed is, when it is inside an `action` the reporting step called
+   * (`M277`, `D1496`). `file` is absent for the test's own file, as on a `StepResult`. */
+  readonly at?: StepPlace;
 
-  constructor(message: string, actionPath: readonly string[] = [], rootMessage: string = message) {
+  constructor(message: string, actionPath: readonly string[] = [], rootMessage: string = message, at?: StepPlace) {
     super(message);
     this.name = 'RuntimeError';
     this.actionPath = actionPath;
     this.rootMessage = rootMessage;
+    if (at) this.at = at;
   }
 }
 

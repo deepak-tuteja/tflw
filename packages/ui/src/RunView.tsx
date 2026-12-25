@@ -356,7 +356,7 @@ function TestDetail({ item, context, line, onCompose, onRerun }: { readonly item
         <h3>
           <span className="dot running" /> {item.name} <span className="muted">running · step {steps.length + 1}</span>
         </h3>
-        <Steps steps={steps} other={null} />
+        <Steps steps={steps} other={null} file={item.file} />
       </section>
     );
   }
@@ -427,7 +427,7 @@ function Functional({ test, context, actions }: { readonly test: TestResult; rea
         </p>
       ) : null}
       {prior.map((a) => (
-        <Attempt attempt={a} context={context} key={a.attempt} />
+        <Attempt attempt={a} context={context} file={test.file} key={a.attempt} />
       ))}
       {test.attempts ? (
         <p className="attempt-final" data-attempts={test.attempts.length}>
@@ -435,12 +435,12 @@ function Functional({ test, context, actions }: { readonly test: TestResult; rea
         </p>
       ) : null}
       {test.trace ? <TraceLink trace={test.trace} context={context} /> : null}
-      <Steps steps={test.steps} other={other?.steps ?? null} />
+      <Steps steps={test.steps} other={other?.steps ?? null} file={test.file} />
     </section>
   );
 }
 
-function Attempt({ attempt, context }: { readonly attempt: AttemptResult; readonly context: DetailContext }) {
+function Attempt({ attempt, context, file }: { readonly file: string | undefined; readonly attempt: AttemptResult; readonly context: DetailContext }) {
   return (
     <details className="attempt" data-attempt={attempt.attempt}>
       <summary>
@@ -448,7 +448,7 @@ function Attempt({ attempt, context }: { readonly attempt: AttemptResult; readon
         {attempt.error ? <span className="muted"> {attempt.error}</span> : null}
       </summary>
       {attempt.trace ? <TraceLink trace={attempt.trace} context={context} /> : null}
-      <Steps steps={attempt.steps} other={null} />
+      <Steps steps={attempt.steps} other={null} file={file} />
     </details>
   );
 }
@@ -507,14 +507,14 @@ function openAtRest(steps: readonly StepResult[]): ReadonlySet<number> {
   return out;
 }
 
-function Steps({ steps, other }: { readonly steps: readonly StepResult[]; readonly other: readonly StepResult[] | null }) {
+function Steps({ steps, other, file }: { readonly file: string | undefined; readonly steps: readonly StepResult[]; readonly other: readonly StepResult[] | null }) {
   const open = openAtRest(steps);
   return (
     <ol className="steps">
       {steps.map((s, i) => {
         const twin = other === null ? undefined : other.find((o) => o.line === s.line && o.source === s.source) ?? (other[i]?.source === s.source ? other[i] : undefined);
         return (
-          <StepRow step={s} key={`${s.line}-${i}`} open={open.has(i)}>
+          <StepRow step={s} key={`${s.line}-${i}`} open={open.has(i)} file={file}>
             {other === null ? null : (
               <div className={`compare-step${twin === undefined ? ' none' : twin.ok ? '' : ' bad'}`} data-compare-step={twin === undefined ? 'none' : String(twin.ok)}>
                 {twin === undefined ? 'compared run: not in that run' : `compared run: ${twin.ok ? '✓' : '✗'} ${twin.detail ?? twin.source} · ${ms(twin.durationMs)}`}
@@ -540,7 +540,7 @@ function Crawl({ test, actions, other }: { readonly test: CrawlResult; readonly 
         {test.surface.discovered} discovered · {test.surface.sent} sent · {test.surface.reached} reached · {test.surface.withheld} withheld
       </p>
       {test.error ? <p className="error">{test.error}</p> : null}
-      <Steps steps={test.steps} other={other?.steps ?? null} />
+      <Steps steps={test.steps} other={other?.steps ?? null} file={test.file} />
     </section>
   );
 }

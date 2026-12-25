@@ -90,14 +90,15 @@ npx tflw run tests/wrong.tflw || echo "tflw exited $?"
 ```text runbook-output
 09:31:02.310 ✗ the catalogue holds what the shop sells
 09:31:02.310     expected body.items to have count 4, but got [{"id":1,"name":"Filter coffee, 1kg","price":1400},{"id":2,"name":"Espresso blend, 250g","price":850},{"id":3,"name":"Decaf, 250g","price":900}]
+09:31:02.310     at tests/wrong.tflw:4
 …
 09:31:02.312 FAIL 0/1 passed, 1 failed · env local · seed 51406 · now 2026-10-01T09:31:02.000Z · 41 ms
 …
 tflw exited 1
 ```
 
-The failure prints as it happens, with what the step expected and what it got, then again in the
-summary under the step that failed. The same text is in `report.html`, beside the response the assertion read.
+The failure prints as it happens, with what the step expected, what it got, and the file and line it
+is on, then again in the summary under the step that failed. The same text is in `report.html`, beside the response the assertion read.
 
 | exit | means |
 |---|---|

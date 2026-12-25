@@ -16,6 +16,7 @@
 
 import { exhaustiveEntry, type CrawlResult, type LoadThresholdResult, type ReportEntry, type RunReport, type TestResult, type WorkloadTestResult } from '@tflw/runtime';
 import { fileOf, groupByFile } from './group-by-file.js';
+import { linePlaceText, stepPlaceText } from './place.js';
 import { formatThresholdActual, formatThresholdTarget } from './threshold-format.js';
 import { noVerdictMessage, noVerdictReason, type NoVerdictReason } from './run-verdict.js';
 
@@ -162,9 +163,30 @@ function renderEntry(entry: ReportEntry, file: string, report: RunReport, noVerd
  * Java-style package: a `.tflw` path is a path, and inventing a package name from it would produce
  * an identifier that appears nowhere else in the tool, in the output, or on disk. Playwright's own
  * JUnit reporter makes the same call. */
+/** `M277` (`D1502`) — `file` and `line` on a `<testcase>`: what GitLab shows beside a test and what the
+ * GitHub report actions annotate. Always the test's **own** file, because that is the file `file`
+ * means to those readers: a failure inside an action or a session is placed at the call or at the
+ * test, and the failure text carries the full place. */
+function placeAttrs(entry: ReportEntry, line: number | undefined): string {
+  return `${entry.file === undefined ? '' : ` file="${esc(entry.file)}"`}${line === undefined ? '' : ` line="${line}"`}`;
+}
+
+/** The line of the first failing step in the test's own file, else the entry's. */
+function lineOf(entry: TestResult | CrawlResult): number | undefined {
+  const failed = entry.ok ? undefined : entry.steps.find((s) => !s.ok && s.file === undefined);
+  return failed?.line ?? entry.line;
+}
+
+/** The failure's text with its place on a line of its own, first failing step first. */
+function withPlace(error: string, entry: TestResult | CrawlResult): string {
+  const failed = entry.steps.find((s) => !s.ok);
+  const where = failed ? stepPlaceText(failed, entry.file) : linePlaceText(entry.line, entry.file);
+  return where === null ? error : `${error}\n${where}`;
+}
+
 function renderTestCase(test: TestResult, file: string): string {
   const time = (test.durationMs / 1000).toFixed(3);
-  const attrs = `name="${esc(test.name)}" classname="${esc(file)}" time="${time}"`;
+  const attrs = `name="${esc(test.name)}" classname="${esc(file)}" time="${time}"${placeAttrs(test, lineOf(test))}`;
   if (test.skipped !== undefined) return `    <testcase ${attrs}>\n      <skipped message="${esc(test.skipped)}"/>\n    </testcase>`;
   if (test.ok) {
     if (!test.flaky) return `    <testcase ${attrs}/>`;
@@ -175,8 +197,8 @@ function renderTestCase(test: TestResult, file: string): string {
         : 'flaky: passed after a retry';
     return `    <testcase ${attrs}>\n      <system-out>${esc(message)}</system-out>\n    </testcase>`;
   }
-  const message = esc(test.error ?? 'test failed');
-  return `    <testcase ${attrs}>\n      <failure message="${message}">${message}</failure>\n    </testcase>`;
+  const error = test.error ?? 'test failed';
+  return `    <testcase ${attrs}>\n      <failure message="${esc(error)}">${esc(withPlace(error, test))}</failure>\n    </testcase>`;
 }
 
 /**
@@ -190,13 +212,13 @@ function renderTestCase(test: TestResult, file: string): string {
  */
 function renderCrawlTestCase(crawl: CrawlResult, file: string): string {
   const time = (crawl.durationMs / 1000).toFixed(3);
-  const attrs = `name="${esc(crawl.name)}" classname="${esc(file)}" time="${time}"`;
+  const attrs = `name="${esc(crawl.name)}" classname="${esc(file)}" time="${time}"${placeAttrs(crawl, lineOf(crawl))}`;
   const { discovered, withheld, sent, reached } = crawl.surface;
   const disclosure = `crawl surface: ${discovered} discovered, ${withheld} withheld, ${sent} sent, ${reached} reached (see \`scanBlindSpot.declines\` in results.json for each withheld route's reason)`;
   const out = `      <system-out>${esc(disclosure)}</system-out>`;
   if (crawl.ok) return `    <testcase ${attrs}>\n${out}\n    </testcase>`;
-  const message = esc(crawl.error ?? 'crawl failed');
-  return `    <testcase ${attrs}>\n      <failure message="${message}">${message}</failure>\n${out}\n    </testcase>`;
+  const error = crawl.error ?? 'crawl failed';
+  return `    <testcase ${attrs}>\n      <failure message="${esc(error)}">${esc(withPlace(error, crawl))}</failure>\n${out}\n    </testcase>`;
 }
 
 /** M56 (Phase 3, D119) — one `<testcase>` per declared `threshold` (named `${test.name} — ${label}
@@ -210,14 +232,14 @@ function renderCrawlTestCase(crawl: CrawlResult, file: string): string {
  * stays — this is a library boundary and a caller can still hand one in — but it is no longer a
  * shape any `.tflw` file run through the CLI produces. */
 function renderWorkloadTestCases(test: WorkloadTestResult, file: string, report: RunReport, noVerdict: NoVerdictReason | null): string[] {
-  if (test.thresholds.length === 0) return [`    <testcase name="${esc(test.name)}" classname="${esc(file)}" time="0.000"/>`];
+  if (test.thresholds.length === 0) return [`    <testcase name="${esc(test.name)}" classname="${esc(file)}" time="0.000"${placeAttrs(test, test.line)}/>`];
   return test.thresholds.map((t) => renderThresholdTestCase(test, t, file, report, noVerdict));
 }
 
 function renderThresholdTestCase(test: WorkloadTestResult, threshold: LoadThresholdResult, file: string, report: RunReport, noVerdict: NoVerdictReason | null): string {
   const cmp = threshold.op === 'lessThan' ? '<' : '>';
   const name = `${test.name} — ${threshold.label} ${cmp} ${threshold.target}`;
-  const attrs = `name="${esc(name)}" classname="${esc(file)}" time="0.000"`;
+  const attrs = `name="${esc(name)}" classname="${esc(file)}" time="0.000"${placeAttrs(test, threshold.line ?? test.line)}`;
   // R11: "an inconclusive run marks them skipped, not passed" — a saturated generator invalidates
   // every threshold's verdict in this run, not just the ones that happened to fail. `M111`
   // (`FU-07`) applies the identical reasoning to an aborted run, whose sample is not the sample the
@@ -230,8 +252,9 @@ function renderThresholdTestCase(test: WorkloadTestResult, threshold: LoadThresh
   // M89a — the same formatter the console and `report.html` use, so all three sinks agree on units
   // and on how "no successful iterations" (D-M89-1's `actual: null`) is worded. Previously this
   // interpolated the raw number, which would have rendered that case as the literal `null`.
-  const message = esc(`threshold breached: actual ${formatThresholdActual(threshold)} ${cmp === '<' ? 'was not less than' : 'was not greater than'} ${formatThresholdTarget(threshold)}`);
-  return `    <testcase ${attrs}>\n      <failure message="${message}">${message}</failure>\n    </testcase>`;
+  const message = `threshold breached: actual ${formatThresholdActual(threshold)} ${cmp === '<' ? 'was not less than' : 'was not greater than'} ${formatThresholdTarget(threshold)}`;
+  const where = linePlaceText(threshold.line, test.file);
+  return `    <testcase ${attrs}>\n      <failure message="${esc(message)}">${esc(where === null ? message : `${message}\n${where}`)}</failure>\n    </testcase>`;
 }
 
 // XML 1.0 forbids every C0 control character other than tab/LF/CR outright — not just the five

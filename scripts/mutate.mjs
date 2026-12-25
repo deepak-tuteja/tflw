@@ -547,8 +547,8 @@ const REGISTRY = [
     pkg: '@tflw/runtime',
     file: 'packages/runtime/src/interpreter.ts',
     what: 'the oauth2 arm goes back to bypassing `sessionCtx` entirely, as it did through all of M97c-03 (`FU-06`)',
-    find: 'if (decl.oauth2) return runOauth2Session(decl.name, decl.oauth2, config, sessionTc);',
-    replace: 'if (decl.oauth2) return runOauth2Session(decl.name, decl.oauth2, config, tc);',
+    find: 'if (decl.oauth2) return placeSessionSteps(await runOauth2Session(decl.name, decl.oauth2, config, sessionTc), decl.oauth2.span, sessionTc);',
+    replace: 'if (decl.oauth2) return placeSessionSteps(await runOauth2Session(decl.name, decl.oauth2, config, tc), decl.oauth2.span, sessionTc);',
   },
   {
     id: 'aborted-badge',

@@ -100,10 +100,24 @@ test('verdictOf: a failure names its failing step, or the fatal error, or says o
   assert.deepEqual(verdictOf({ name: 't', ok: false }), { state: 'failed', message: 'failed' });
 });
 
+test('verdictOf: a failure inside a call opens the check that failed and says who called it (`M277`)', () => {
+  const call = { ok: false, source: 'deep()', detail: 'got 500', line: 12 };
+  assert.deepEqual(verdictOf({ name: 't', ok: false, file: 'tests/e.tflw', steps: [{ ...call, failedAt: { file: 'shared/a.tflw', line: 3 } }] }), {
+    state: 'failed', message: 'deep()\ngot 500\ncalled from tests/e.tflw:12', line: 3, file: 'shared/a.tflw',
+  });
+  assert.deepEqual(verdictOf({ name: 't', ok: false, file: 'tests/e.tflw', steps: [{ ...call, failedAt: { line: 3 } }] }), {
+    state: 'failed', message: 'deep()\ngot 500\ncalled from tests/e.tflw:12', line: 3, file: 'tests/e.tflw',
+  });
+  assert.equal(verdictOf({ name: 't', ok: false, file: 'tests/e.tflw', line: 10, error: 'no such session' }).line, 10, 'no failing step: the declaration');
+  // The stream puts the file beside the result, not in it.
+  const end = parseExplorerEvent(JSON.stringify({ type: 'test:end', file: 'tests/e.tflw', result: { name: 't', ok: false, steps: [{ ...call, failedAt: { file: 'shared/a.tflw', line: 3 } }] } }));
+  assert.ok(end?.kind === 'end' && end.file === 'tests/e.tflw' && end.verdict.file === 'shared/a.tflw' && /tests\/e\.tflw:12$/.test(end.verdict.message ?? ''));
+});
+
 test('parseExplorerEvent reads a start and an end, with the file from either place the stream puts it', () => {
   assert.deepEqual(parseExplorerEvent('{"type":"test:start","name":"t","file":"a.tflw"}'), { kind: 'start', name: 't', file: 'a.tflw' });
   assert.deepEqual(parseExplorerEvent('{"type":"test:start","name":"t"}'), { kind: 'start', name: 't' });
-  assert.deepEqual(parseExplorerEvent('{"type":"test:end","file":"a.tflw","result":{"name":"t","ok":true}}'), { kind: 'end', name: 't', file: 'a.tflw', verdict: { state: 'passed' } });
+  assert.deepEqual(parseExplorerEvent('{"type":"test:end","file":"a.tflw","result":{"name":"t","ok":true}}'), { kind: 'end', name: 't', file: 'a.tflw', verdict: { state: 'passed', file: 'a.tflw' } });
   assert.deepEqual(parseExplorerEvent('{"type":"test:end","result":{"name":"t","ok":true,"file":"b.tflw"}}'), { kind: 'end', name: 't', file: 'b.tflw', verdict: { state: 'passed', file: 'b.tflw' } });
   assert.deepEqual(parseExplorerEvent('{"type":"test:end","result":{"name":"t","ok":true}}'), { kind: 'end', name: 't', verdict: { state: 'passed' } });
 });

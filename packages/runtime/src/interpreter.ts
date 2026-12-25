@@ -142,6 +142,7 @@ import type {
   RunEvent,
   RunReport,
   SelfDiagnosis,
+  StepPlace,
   StepResult,
   RuntimeWarning,
   TestResult,
@@ -551,7 +552,7 @@ async function runProgramInner(program: Program, config: ResolvedConfig, opts: R
           // same test runs under every other env, so a reader of one run's report needs the env to
           // know the skip is not unconditional.
           const skippedText = test.skipOn ? `${test.skip.value} (on env ${config.envName})` : test.skip.value;
-          const result: TestResult = { kind: 'functional', name: test.name.value, ok: true, durationMs: 0, steps: [], skipped: skippedText, ...(test.skipOn ? { skippedOn: config.envName } : {}) };
+          const result: TestResult = { kind: 'functional', name: test.name.value, ok: true, line: test.span.start.line, durationMs: 0, steps: [], skipped: skippedText, ...(test.skipOn ? { skippedOn: config.envName } : {}) };
           skippedResults.set(test, result);
           emit({ type: 'test:start', name: test.name.value });
           emit({ type: 'test:end', result });
@@ -581,7 +582,7 @@ async function runProgramInner(program: Program, config: ResolvedConfig, opts: R
             const scenarioEmit: EventSink = isBatched ? (event) => eventBuffer.push(event) : emit;
             scenarioEmit({ type: 'test:start', name: test.name.value });
             await runScenarioTask(acc, batchScenarioCtx);
-            const result: WorkloadTestResult = { ...finalizeScenario(acc), kind: 'workload', concurrency: test.concurrency };
+            const result: WorkloadTestResult = { ...finalizeScenario(acc), kind: 'workload', line: test.span.start.line, concurrency: test.concurrency };
             workloadResults.set(test, result);
             scenarioEmit({ type: 'test:end', result });
             if (isBatched) for (const event of eventBuffer) emit(event);
@@ -625,7 +626,7 @@ async function runProgramInner(program: Program, config: ResolvedConfig, opts: R
               : undefined;
             let result: TestResult;
             try {
-              result = await runTest(kase.test, config, tc, registry, beforeEach, afterEach, testSeed, kase.cells, sessionOwnership);
+              result = { ...(await runTest(kase.test, config, tc, registry, beforeEach, afterEach, testSeed, kase.cells, sessionOwnership)), line: kase.test.span.start.line };
             } finally {
               // A row that has ended — passed, failed, or thrown — holds no later meeting point.
               rowBarrier?.leave();
@@ -1780,7 +1781,7 @@ function evaluateThresholds(
     // reads as `100 < 100`. That is the honest cost of rounding at the boundary rather than at
     // the measurement, and it is bounded by half a millisecond.
     const ok = actual === null ? false : t.op === 'lessThan' ? actual < t.value : actual > t.value;
-    return { label, op: t.op, target: t.value, actual: actual === null ? null : roundDurationMs(actual), ok };
+    return { label, op: t.op, target: t.value, actual: actual === null ? null : roundDurationMs(actual), ok, line: t.span.start.line };
   });
 }
 
@@ -2241,7 +2242,7 @@ export function spliceLoadReportIntoRunReport(report: RunReport, loadReport: Loa
     if (entry.kind !== 'workload') return entry;
     const merged = loadReport.scenarios[i++];
     if (!merged) return entry;
-    const spliced: WorkloadTestResult = { ...merged, kind: 'workload', ...(entry.file !== undefined ? { file: entry.file } : {}), ...(entry.concurrency !== undefined ? { concurrency: entry.concurrency } : {}) };
+    const spliced: WorkloadTestResult = { ...merged, kind: 'workload', ...(entry.file !== undefined ? { file: entry.file } : {}), ...(entry.line !== undefined ? { line: entry.line } : {}), ...(entry.concurrency !== undefined ? { concurrency: entry.concurrency } : {}) };
     return spliced;
   });
   // `M114` — `inconclusive`/`aborted` arrive *here*, after `runProgram` already stamped this
@@ -2665,8 +2666,8 @@ async function runSession(decl: SessionDecl, config: ResolvedConfig, tc: TestCtx
   // both arms declare their steps in `tflw.config` and both report them, which is the whole reason
   // the rebase exists. Applying it once, above the branch, is what makes that structural.
   const sessionTc = sessionCtx(decl.name, tc);
-  if (decl.oauth2) return runOauth2Session(decl.name, decl.oauth2, config, sessionTc);
-  if (decl.oauth2Code) return runOauth2CodeSession(decl, decl.oauth2Code, config, sessionTc, stale);
+  if (decl.oauth2) return placeSessionSteps(await runOauth2Session(decl.name, decl.oauth2, config, sessionTc), decl.oauth2.span, sessionTc);
+  if (decl.oauth2Code) return placeSessionSteps(await runOauth2CodeSession(decl, decl.oauth2Code, config, sessionTc, stale), decl.oauth2Code.span, sessionTc);
   const headerSink: Record<string, string> = {};
   const csrfSink: Record<string, string> = {};
   const scope = new Map<string, unknown>();
@@ -2685,6 +2686,18 @@ async function runSession(decl: SessionDecl, config: ResolvedConfig, tc: TestCtx
     requestSteps: exec.steps,
     securityFindings: scanSessionObservations(decl.name, securitySink),
   };
+}
+
+/** `M277` — an OAuth session records its steps itself instead of through `execSteps`, so its file is
+ * stamped here. One that failed before its first step (a value that did not resolve, a redirect that
+ * is not loopback) gets a step for the declaration, so the failure still has a line. */
+function placeSessionSteps(outcome: SessionOutcome, span: Span, tc: TestCtx): SessionOutcome {
+  const place = (steps: readonly StepResult[]): StepResult[] => steps.map((s) => inStepFile(tc, s));
+  const steps = place(outcome.steps);
+  if (!outcome.ok && !steps.some((s) => !s.ok)) {
+    steps.push(inStepFile(tc, mkStep('api', (tc.lines[span.start.line - 1] ?? '').trim(), span, false, performance.now(), outcome.error)));
+  }
+  return { ...outcome, steps, requestSteps: place(outcome.requestSteps) };
 }
 
 /**
@@ -2721,7 +2734,7 @@ async function runSession(decl: SessionDecl, config: ResolvedConfig, tc: TestCtx
  * It is visible on failure and wrong on success too, in every report tflw has ever written.
  */
 function sessionCtx(name: string, tc: TestCtx): TestCtx {
-  return { ...tc, lines: tc.configLines, baseDir: tc.configDir, filePath: join(tc.configDir, 'tflw.config'), rng: mulberry32(subSeed(tc.runSeed, hashString(name))), stepFile: undefined, stepsOf: undefined };
+  return { ...tc, lines: tc.configLines, baseDir: tc.configDir, filePath: join(tc.configDir, 'tflw.config'), rng: mulberry32(subSeed(tc.runSeed, hashString(name))), stepFile: 'tflw.config', stepsOf: undefined };
 }
 
 /** `session <name> oauth2 ...` — POSTs the client-credentials grant to `tokenUrl` and turns the
@@ -3033,7 +3046,7 @@ async function refreshSessions(
     const start = performance.now();
     const decl = config.sessions.get(name);
     if (!decl) {
-      steps.push(mkStep('header', src, span, false, start, `401 response → can't re-establish unknown session "${name}"`));
+      steps.push(inStepFile(tc, mkStep('header', src, span, false, start, `401 response → can't re-establish unknown session "${name}"`)));
       return { ok: false, steps };
     }
     const outcome = await tc.sessionCache.reestablish(name, ctx.sessionRefs?.get(name), decl, config, tc);
@@ -3043,7 +3056,10 @@ async function refreshSessions(
     // is the report's trace — see the sink's declaration in `runLoadCore` and `M146-02`.
     if (ctx.metricsSink) ctx.metricsSink.push(...outcome.requestSteps);
     if (!outcome.ok) {
-      steps.push(mkStep('header', src, span, false, start, `401 response → re-establishing session "${name}" failed: ${outcome.error ?? 'a step failed'}`));
+      // `steps` is empty once a session has been shown; `requestSteps` never is.
+      const failed = outcome.requestSteps.find((s) => !s.ok);
+      const step = mkStep('header', src, span, false, start, `401 response → re-establishing session "${name}" failed: ${outcome.error ?? 'a step failed'}`);
+      steps.push(inStepFile(tc, failed ? { ...step, failedAt: placeOfStep(failed) } : step));
       return { ok: false, steps };
     }
     Object.assign(ctx.sessionHeaders as Record<string, string>, outcome.headers);
@@ -3054,7 +3070,7 @@ async function refreshSessions(
     // supposed to fix the problem. Merged rather than replaced, so a same-named header updates.
     if (ctx.sessionCsrfHeaders) Object.assign(ctx.sessionCsrfHeaders as Record<string, string>, outcome.csrfHeaders);
     ctx.cookieJar.mergeFrom(outcome.cookieJar.clone());
-    steps.push(mkStep('header', src, span, true, start, `401 response → session "${name}" re-established, retrying`));
+    steps.push(inStepFile(tc, mkStep('header', src, span, true, start, `401 response → session "${name}" re-established, retrying`)));
   }
   return { ok: true, steps };
 }
@@ -3142,7 +3158,7 @@ async function judgeRows(test: TestDecl, records: readonly RowRecord[], config: 
       if (!check.soft) break;
     }
   }
-  return { kind: 'functional', name, ok, durationMs: Math.round(performance.now() - start), steps, ...(error ? { error } : {}) };
+  return { kind: 'functional', name, ok, line: test.span.start.line, durationMs: Math.round(performance.now() - start), steps, ...(error ? { error } : {}) };
 }
 
 export class RowBarrier {
@@ -3214,7 +3230,7 @@ async function runFileHooks(
     const exec = await execSteps(hook.body, config, ctx, tc, label, registry);
     steps.push(...exec.steps);
     if (!exec.ok) {
-      const result: TestResult = { kind: 'functional', name: label, ok: false, durationMs: Math.round(performance.now() - start), steps, error: exec.error ?? `a \`${label}\` hook failed` };
+      const result: TestResult = { kind: 'functional', name: label, ok: false, line: hook.span.start.line, durationMs: Math.round(performance.now() - start), steps, error: exec.error ?? `a \`${label}\` hook failed` };
       results.push(result);
       emit({ type: 'test:end', result, hook: label });
       return false;
@@ -3565,7 +3581,7 @@ async function runCrawlDecl(crawl: CrawlDecl, config: ResolvedConfig, tc: TestCt
     crawl.body.filter((st) => st.type === 'ExpectStmt').map((st) => [st.span.start.offset, { applied: 0, stoodDown: 0 }]),
   );
   const noSurface = { discovered: 0, withheld: 0, sent: 0, reached: 0, seeds: [] };
-  const fail = (error: string): CrawlResult => ({ kind: 'crawl', name, ok: false, durationMs: Math.round(performance.now() - crawlStart), steps, error, surface: noSurface });
+  const fail = (error: string): CrawlResult => ({ kind: 'crawl', name, ok: false, line: crawl.span.start.line, durationMs: Math.round(performance.now() - crawlStart), steps, error, surface: noSurface });
 
   const sessionHeaders: Record<string, string> = {};
   const sessionCsrfHeaders: Record<string, string> = {};
@@ -3772,6 +3788,7 @@ async function runCrawlDecl(crawl: CrawlDecl, config: ResolvedConfig, tc: TestCt
     kind: 'crawl',
     name,
     ok: outcome.ok && surfaceOk,
+    line: crawl.span.start.line,
     // Whole-crawl wall clock — rounded, see `D807`; a crawl is seconds-to-minutes work.
     durationMs: Math.round(performance.now() - crawlStart),
     steps,
@@ -3823,6 +3840,8 @@ interface StepsExec {
    * growing. Absent when the failure happened directly in this block's own steps: `execCall` then
    * starts the path with itself. */
   readonly failure?: { readonly root: string; readonly path: readonly string[] };
+  /** Where the first step that failed is, however many calls and blocks down (`M277`, `D1496`). */
+  readonly at?: StepPlace;
 }
 
 /** Execute a step sequence — a test's body, or an action's body when it's called. Actions get
@@ -3925,6 +3944,8 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
   let lastConnectionError: string | null = null;
   let giveValue: unknown;
   const softFailures: string[] = [];
+  /** The first soft failure's place; a hard failure returns its own. */
+  let softAt: StepPlace | undefined;
   const requestAssertionApiIndices = findRequestAssertionApiIndices(steps);
 
   for (let stepIndex = 0; stepIndex < steps.length; stepIndex++) {
@@ -3934,6 +3955,7 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
     try {
       let result: StepResult;
       let callSoftError: string | undefined;
+      let innerAt: StepPlace | undefined;
       switch (step.type) {
         case 'ApiStep': {
           const catchConnectionError = requestAssertionApiIndices.has(stepIndex);
@@ -4109,7 +4131,7 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
           // `give` ends the block, like a return — but must not erase any soft `check` failures
           // accumulated before it (decision 55): almost every real action ends in `give`, so this
           // is the common path a soft failure has to survive, not an edge case.
-          if (softFailures.length > 0) return { steps: results, ok: false, soft: true, error: softFailures.join('\n'), giveValue };
+          if (softFailures.length > 0) return { steps: results, ok: false, soft: true, error: softFailures.join('\n'), giveValue, ...(softAt ? { at: softAt } : {}) };
           return { steps: results, ok: true, giveValue };
         }
         case 'HeaderStmt': {
@@ -4239,6 +4261,7 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
           const detail = within.ok ? label : (within.error ?? 'a step inside `within` failed');
           result = mkStep('within', src, step.span, within.ok, stepStart, detail);
           if (within.soft && !within.ok) callSoftError = within.error;
+          innerAt = within.at;
           break;
         }
         case 'SwitchToNewTabBlock': {
@@ -4253,6 +4276,7 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
           const detail = switched.error ? tc.redactor.redact(switched.error) : ok ? 'switched to new tab' : (inner!.error ?? 'a step inside `switch to new tab` failed');
           result = mkStep('switchTab', src, step.span, ok, stepStart, detail);
           if (!ok && !switched.error && inner!.soft) callSoftError = inner!.error;
+          innerAt = inner!.at;
           break;
         }
         case 'SwitchToTabStmt': {
@@ -4283,6 +4307,7 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
             const detail = downloaded.error ? tc.redactor.redact(downloaded.error) : (inner!.error ?? 'a step inside `download` failed');
             result = mkStep('download', src, step.span, false, stepStart, detail);
             if (!downloaded.error && inner!.soft) callSoftError = inner!.error;
+            innerAt = inner!.at;
           }
           break;
         }
@@ -4395,6 +4420,8 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
       results.push(result);
       tc.emit({ type: 'step:end', test: tc.stepsOf ?? testName, step: result });
       if (!result.ok) {
+        const at = result.failedAt ?? innerAt ?? placeOfStep(result);
+        softAt ??= at;
         if (step.type === 'ExpectStmt' && step.soft) {
           // `check` records and continues (P#16) — the test still fails, just not fast.
           softFailures.push(result.detail ?? 'check failed');
@@ -4403,7 +4430,7 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
           // propagate as soft here too, rather than failing fast like a hard error would.
           softFailures.push(callSoftError);
         } else {
-          return { steps: results, ok: false, error: result.detail, giveValue }; // fail fast (P#16)
+          return { steps: results, ok: false, error: result.detail, giveValue, at }; // fail fast (P#16)
         }
       }
     } catch (err) {
@@ -4421,6 +4448,7 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
         const screenshot = await captureFailureScreenshot(ctx.browser.page.currentPageIfAny());
         if (screenshot) failed = { ...failed, screenshot };
       }
+      if (refusalDuring === null && err instanceof RuntimeError && err.at) failed = { ...failed, failedAt: err.at };
       failed = inStepFile(tc, failed);
       results.push(failed);
       tc.emit({ type: 'step:end', test: tc.stepsOf ?? testName, step: failed });
@@ -4430,12 +4458,12 @@ async function execSteps(steps: readonly Step[], config: ResolvedConfig, ctx: Ev
       const failure = refusalDuring === null && err instanceof RuntimeError && err.actionPath.length > 0
         ? { root: tc.redactor.redact(err.rootMessage), path: err.actionPath }
         : undefined;
-      return { steps: results, ok: false, error: redacted, giveValue, ...(failure ? { failure } : {}) };
+      return { steps: results, ok: false, error: redacted, giveValue, at: failed.failedAt ?? placeOfStep(failed), ...(failure ? { failure } : {}) };
     }
   }
 
   if (softFailures.length > 0) {
-    return { steps: results, ok: false, soft: true, error: softFailures.join('\n'), giveValue };
+    return { steps: results, ok: false, soft: true, error: softFailures.join('\n'), giveValue, ...(softAt ? { at: softAt } : {}) };
   }
   return { steps: results, ok: true, giveValue };
 }
@@ -4540,11 +4568,12 @@ async function execCall(call: CallExpr, config: ResolvedConfig, callerCtx: EvalC
       // rendered once, from the root message, at whatever depth it finally surfaces.
       const inner = exec.failure ?? { root: exec.error ?? 'a step failed', path: [] };
       const path = [call.name, ...inner.path];
-      throw new RuntimeError(renderActionFailure(path, inner.root), path, inner.root);
+      throw new RuntimeError(renderActionFailure(path, inner.root), path, inner.root, exec.at);
     }
     const detail = tc.redactor.redact(`${call.name}(${args.map(repr).join(', ')}) = ${repr(exec.giveValue)}`);
+    const result = mkStep('call', src, call.span, exec.ok, start, detail);
     return {
-      result: mkStep('call', src, call.span, exec.ok, start, detail),
+      result: exec.ok || !exec.at ? result : { ...result, failedAt: exec.at },
       value: exec.giveValue,
       subSteps: exec.steps,
       ...(exec.soft && !exec.ok ? { softError: exec.error } : {}),
@@ -4569,6 +4598,11 @@ function actionTc(tc: TestCtx, source: ActionSource | undefined, callerName: str
   const importPath = source?.importPath;
   const stepFile = importPath === undefined ? undefined : posix.normalize(posix.join(posix.dirname(tc.filePath), importPath.split('\\').join('/')));
   return { ...tc, lines: source?.lines ?? tc.lines, stepFile, stepsOf: tc.stepsOf ?? callerName };
+}
+
+/** Where a recorded step is: its own line, in the file it names. */
+function placeOfStep(step: StepResult): StepPlace {
+  return { ...(step.file !== undefined ? { file: step.file } : {}), line: step.line };
 }
 
 function inStepFile(tc: TestCtx, step: StepResult): StepResult {

@@ -49,8 +49,8 @@ test('renderJunitXml produces a <testsuites> root with one <testsuite> per file,
       <property name="seed" value="42"/>
       <property name="now" value="2026-07-05T00:00:00.000Z"/>
     </properties>
-    <testcase name="health check" classname="tests/health.tflw" time="0.012"/>
-    <testcase name="eventually works" classname="tests/health.tflw" time="0.045">
+    <testcase name="health check" classname="tests/health.tflw" time="0.012" file="tests/health.tflw"/>
+    <testcase name="eventually works" classname="tests/health.tflw" time="0.045" file="tests/health.tflw">
       <system-out>flaky: passed after a retry</system-out>
     </testcase>
   </testsuite>
@@ -60,7 +60,7 @@ test('renderJunitXml produces a <testsuites> root with one <testsuite> per file,
       <property name="seed" value="42"/>
       <property name="now" value="2026-07-05T00:00:00.000Z"/>
     </properties>
-    <testcase name="broken &lt;thing&gt; &amp; &quot;stuff&quot;" classname="tests/checkout.tflw" time="0.008">
+    <testcase name="broken &lt;thing&gt; &amp; &quot;stuff&quot;" classname="tests/checkout.tflw" time="0.008" file="tests/checkout.tflw">
       <failure message="expected status to equal 200, but got 500">expected status to equal 200, but got 500</failure>
     </testcase>
   </testsuite>
@@ -216,9 +216,9 @@ test('a workload entry contributes one <testcase> per declared threshold, pass/f
     // `report.html` always have — and, more to the point, the same wording for D-M89-1's
     // `actual: null` ("no successful iterations") instead of the literal `null` a raw
     // interpolation would have produced.
-    /<testcase name="checkout — p95 duration &lt; 800" classname="load\/checkout\.tflw" time="0\.000">\s*<failure message="threshold breached: actual 950ms was not less than 800ms">/,
+    /<testcase name="checkout — p95 duration &lt; 800" classname="load\/checkout\.tflw" time="0\.000" file="load\/checkout\.tflw">\s*<failure message="threshold breached: actual 950ms was not less than 800ms">/,
   );
-  assert.match(xml, /<testcase name="checkout — error rate &lt; 0\.01" classname="load\/checkout\.tflw" time="0\.000"\/>/);
+  assert.match(xml, /<testcase name="checkout — error rate &lt; 0\.01" classname="load\/checkout\.tflw" time="0\.000" file="load\/checkout\.tflw"\/>/);
   // A workload test has no single duration, so its suite sums to nothing — the planned `overMs` is
   // an input, not an outcome, and reporting it as elapsed time would be a guess.
   assert.match(xml, /<testsuite name="load\/checkout\.tflw" tests="2" failures="1" errors="0" time="0\.000"/);
@@ -231,7 +231,7 @@ test('a workload entry with zero thresholds contributes one bare, always-passing
   const noThresholds: WorkloadTestResult = { ...workloadTest, thresholds: [], ok: true };
   const xml = renderJunitXml({ ...report, tests: [noThresholds] });
   assert.match(xml, /tests="1" failures="0"/);
-  assert.match(xml, /<testcase name="checkout" classname="load\/checkout\.tflw" time="0\.000"\/>/);
+  assert.match(xml, /<testcase name="checkout" classname="load\/checkout\.tflw" time="0\.000" file="load\/checkout\.tflw"\/>/);
 });
 
 test('report.inconclusive marks every workload threshold <testcase> skipped, not passed or failed, and counts them skipped on both root and suite', () => {
