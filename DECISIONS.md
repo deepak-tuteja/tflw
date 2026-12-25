@@ -10487,7 +10487,7 @@ therefore still holds the shipped copy to "every statement" with no second corpu
 
 ### D1491
 
-<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+<sub>cited from SPEC.md, tflw-tests/scripts/verify-check-diagnostics.mjs, tflw-tests/tests/.checkonly/nothing-asserted.tflw · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
 
 | id | decision |
 |---|---|
@@ -10527,7 +10527,7 @@ therefore still holds the shipped copy to "every statement" with no second corpu
 
 ### D1498
 
-<sub>cited from SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+<sub>cited from SPEC.md, tflw-tests/scripts/verify-check-diagnostics.mjs, tflw-tests/tests/.checkonly/empty-data-table.tflw · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
 
 | id | decision |
 |---|---|
@@ -15209,7 +15209,7 @@ same way on VitePress (§1). This plan redraws them for reading.
 
 ### M271
 
-<sub>cited from CHANGELOG.md, CONTRIBUTING.md, tflw-tests/.github/dependabot.yml +4 more · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
+<sub>cited from CHANGELOG.md, CONTRIBUTING.md, tflw-tests/.github/dependabot.yml +5 more · lifted from `PLAN_M271_DEPENDENCIES.md`</sub>
 
 **PLAN_M271 — both repositories back to zero, and the watch that went quiet**
 
@@ -15238,7 +15238,7 @@ written towards is now optional and may never happen, so GitHub Releases is buil
 
 ### M277
 
-<sub>cited from CHANGELOG.md, SPEC.md · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
+<sub>cited from CHANGELOG.md, SPEC.md, tflw-tests/scripts/verify-check-diagnostics.mjs +2 more · lifted from `PLAN_M277_TRUST_AND_ARRIVAL.md`</sub>
 
 **PLAN_M277 — no false greens, failures that say where, and pages for people coming from other tools**
 
