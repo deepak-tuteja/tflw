@@ -27,14 +27,30 @@ it fails — you don't have to wait for the whole suite or open the report to se
 ✗ health check
     request failed: GET http://localhost:3001/health — fetch failed — connection refused; is the
     service actually listening at that host:port?
+    at tests/health.tflw:2
 
   ✗ health check (12 ms)
     ✗ api GET /health
       request failed: GET http://localhost:3001/health — fetch failed — connection refused; is the
       service actually listening at that host:port?
+      at tests/health.tflw:2
 
 FAIL 0/1 passed, 1 failed · env local · seed 868036364 · now 2026-07-20T19:09:56.501Z · 13 ms
 ```
+
+The last line of each failure is where it happened. When the check that failed is inside an `action`,
+it comes first and the call that reached it second:
+
+```console
+  ✗ checkout totals the basket (31 ms)
+    ✗ let id = place order(3)
+      action "place order" failed: expected status to equal 201, but got 500
+      at shared/orders.tflw:4, called from tests/checkout.tflw:12
+```
+
+A failing sign-in names its line in `tflw.config`, and a load test's `threshold` names its own.
+`report.html`, the page's **Run** tab and the VS Code extension show the same place; `junit.xml`
+carries it in the failure's text.
 
 Network failures name the likely cause instead of a bare `fetch failed` (see
 [Config & environments](/guide/config#corporate-networks) for the cert/proxy variants of this).

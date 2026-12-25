@@ -140,6 +140,7 @@ prints, and it prints the moment it fails:
   ✗ an order carries the product it was created from (34 ms)
     ✗ expect body.total equals 19.98
       expected body.total to equal 19.98, but got 9.99
+      at tests/orders.tflw:9
 
 FAIL 0/1 passed, 1 failed · env local · seed 868036364 · now 2026-08-23T09:12:44.180Z · 41 ms
 ```

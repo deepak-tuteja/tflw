@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import type { StepResult } from './contract';
 import { ms, pretty } from './format';
+import { stepPlaceText } from '../../reporter/src/place.ts';
 
 /** A screenshot as the report holds it — the PNG bytes, base64, straight into the `img`. Never
  * redacted (the runtime's own note on `ScreenshotAsset`): what the page shows is what a user
@@ -22,7 +23,7 @@ function Screenshot({ base64, label }: { base64: string; label: string }) {
 
 /** `children` is drawn under the step's own line and detail — the Run tree's *compared run* line
  *  (`D1409`), which belongs to the step it is about rather than to a list beside the steps. */
-export function StepRow({ step, children, open }: { step: StepResult; children?: ReactNode; open?: boolean }) {
+export function StepRow({ step, children, open, file }: { step: StepResult; children?: ReactNode; open?: boolean; file?: string | undefined }) {
   if (step.kind === 'log') return <LogRow step={step} />;
   const hasTrace = step.request !== undefined;
   const hasShot = step.screenshot !== undefined || step.snapshotDiff !== undefined;
@@ -42,6 +43,11 @@ export function StepRow({ step, children, open }: { step: StepResult; children?:
           {step.detail}
         </div>
       ) : null}
+      {step.ok ? null : (
+        <div className="place" data-place>
+          {stepPlaceText(step, file)}
+        </div>
+      )}
       {children}
       {hasTrace || hasShot ? (
         <details className="evidence" open={open ?? !step.ok}>

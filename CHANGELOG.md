@@ -39,6 +39,19 @@ what to write instead.
   `retry honoring "Retry-After"`. `error rate` still means iterations that failed.
 - **`threshold resend rate is less than 5%`** gates on them, for the whole test or `for "<label>"`.
 
+### Added — a failure says where it is (M277)
+
+- **Every failure ends with its file and line**, in the terminal, `report.html`, `junit.xml` and the
+  page's Run tab: `at tests/checkout.tflw:12`. A check that failed inside an action is named first and
+  the call second: `at shared/orders.tflw:4, called from tests/checkout.tflw:12`. A load test's failed
+  `threshold` has its line too.
+- **A failing `session` step names `tflw.config`.** It carried that file's line number and no file, so
+  VS Code opened the same line of the test instead.
+- **VS Code opens the check that failed**, inside the action, where it used to open the call.
+- **`junit.xml` testcases carry `file` and `line`**, which GitLab and the GitHub report actions read.
+- `results.json` and the event stream gain `failedAt` on a step whose failure is inside a call, and
+  `line` on tests, crawls, workloads and thresholds.
+
 ## [0.5.0] — 2026-12-24
 
 The first release. tflw is one language for API, browser, load and security tests, with a runner,

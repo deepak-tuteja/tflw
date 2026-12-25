@@ -24,8 +24,9 @@ project first ([Installing tflw](/runbook/install)).
 
 The beaker icon lists every `.tflw` file in the workspace and the tests in it. **Run** on a file
 runs `tflw run <file>`; on a test, `tflw run <file> --only "<name>"`. A test turns green, red or
-grey (skipped, with its reason) as tflw reports it; a failure opens at the step that failed with
-tflw's own message, `expected status to equal 201, but got 500`. The run's output names its
+grey (skipped, with its reason) as tflw reports it; a failure opens at the check that failed,
+inside the action or in `tflw.config` if that is where it is, with tflw's own message, `expected
+status to equal 201, but got 500`. The run's output names its
 `report.html`.
 
 **tflw: Re-run the failing tests** is `tflw run --failed`. The **▶ Run test** and

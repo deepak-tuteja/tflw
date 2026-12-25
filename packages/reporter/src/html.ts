@@ -24,6 +24,7 @@ import { grantedProbeClauses } from './probe-clauses.js';
 import { renderFindings, renderScanCoverage } from './findings.js';
 import { describeWorkload } from './workload-format.js';
 import { CHART_STYLE, renderErrorRateChart, renderHistogramChart, renderLatencyOverTimeChart, renderThroughputChart } from './load-charts.js';
+import { linePlaceText, stepPlaceText } from './place.js';
 import { formatResent, formatThresholdActual, formatThresholdTarget } from './threshold-format.js';
 import { runBadgeText } from './run-verdict.js';
 
@@ -259,7 +260,7 @@ function renderCrawlTest(slot: TestSlot, crawl: CrawlResult, active: boolean, as
   const seeds = crawl.surface.seeds.map((s) => `${s.seed}${s.source ? ` "${s.source}"` : ''} → ${s.discovered}`).join(' · ');
   return `<section class="test ${crawl.ok ? 'ok' : 'fail'}${active ? ' active' : ''}" id="${slot.id}" data-file="${esc(slot.file)}">
   <h2><span class="dot ${crawl.ok ? 'ok' : 'fail'}"></span>${esc(crawl.name)} <span class="tms">crawl · ${crawl.durationMs} ms</span></h2>
-  ${crawl.error ? `<p class="error">${esc(crawl.error)}</p>` : ''}
+  ${crawl.error ? `<p class="error">${esc(crawl.error)}</p>${renderEntryPlace(crawl)}` : ''}
   <div class="metrics-block">
     <table class="stats">
       <tr><th>discovered</th><td>${discovered}</td><th>withheld</th><td>${withheld}</td><th>sent</th><td>${sent}</td><th>reached</th><td>${reached}</td></tr>
@@ -268,7 +269,7 @@ function renderCrawlTest(slot: TestSlot, crawl: CrawlResult, active: boolean, as
     <p class="workload">seeds: ${esc(seeds)}</p>
   </div>
   <ol class="steps">
-${crawl.steps.map((s) => renderStep(s, assetHrefs, logLevelThreshold)).join('\n')}
+${crawl.steps.map((s) => renderStep(s, assetHrefs, logLevelThreshold, crawl.file)).join('\n')}
   </ol>
 </section>`;
 }
@@ -293,6 +294,12 @@ function renderWarnings(warnings: TestResult['warnings']): string {
     .join('\n  ');
 }
 
+/** Only for an entry that failed with no failing step to carry the place. */
+function renderEntryPlace(entry: TestResult | CrawlResult): string {
+  const where = entry.steps.some((s) => !s.ok) ? null : linePlaceText(entry.line, entry.file);
+  return where === null ? '' : `<p class="place">${esc(where)}</p>`;
+}
+
 function renderFunctionalTest(slot: TestSlot, test: TestResult, active: boolean, assetHrefs: ReadonlyMap<string, string>, logLevelThreshold: LogLevel): string {
   const priorAttempts = test.attempts ? test.attempts.slice(0, -1) : [];
   // `D1327`: a skipped test is its own outcome — a grey dot, a `skipped` badge, and the reason where
@@ -300,13 +307,13 @@ function renderFunctionalTest(slot: TestSlot, test: TestResult, active: boolean,
   const outcome = test.skipped !== undefined ? 'skip' : test.ok ? 'ok' : 'fail';
   return `<section class="test ${outcome}${active ? ' active' : ''}" id="${slot.id}" data-file="${esc(slot.file)}">
   <h2><span class="dot ${outcome}"></span>${esc(test.name)}${test.skipped !== undefined ? ' <span class="skipped">skipped</span>' : ''}${test.flaky ? ' <span class="flaky">flaky</span>' : ''}${parallelBadge(test.concurrency)} <span class="tms">${test.durationMs} ms</span></h2>
-  ${test.error ? `<p class="error">${esc(test.error)}</p>` : test.skipped !== undefined ? `<p class="skip-reason">skipped: ${esc(test.skipped)}</p>` : ''}
+  ${test.error ? `<p class="error">${esc(test.error)}</p>${renderEntryPlace(test)}` : test.skipped !== undefined ? `<p class="skip-reason">skipped: ${esc(test.skipped)}</p>` : ''}
   ${renderWarnings(test.warnings)}
-  ${priorAttempts.map((a) => renderAttempt(a, assetHrefs, logLevelThreshold)).join('\n')}
+  ${priorAttempts.map((a) => renderAttempt(a, assetHrefs, logLevelThreshold, test.file)).join('\n')}
   ${test.attempts ? `<p class="attempt-final-label"><span class="attempt-badge ${test.ok ? 'ok' : 'fail'}">attempt ${test.attempts.length} of ${test.attempts.length} — ${test.ok ? 'passed' : 'failed'}</span></p>` : ''}
   ${renderTraceLink(test.trace, assetHrefs)}
   <ol class="steps">
-${test.steps.map((s) => renderStep(s, assetHrefs, logLevelThreshold)).join('\n')}
+${test.steps.map((s) => renderStep(s, assetHrefs, logLevelThreshold, test.file)).join('\n')}
   </ol>
 </section>`;
 }
@@ -322,7 +329,7 @@ function renderWorkloadTest(slot: TestSlot, active: boolean, selfDiagnosis?: Sel
   return `<section class="test ${test.ok ? 'ok' : 'fail'}${active ? ' active' : ''}" id="${slot.id}" data-file="${esc(slot.file)}">
   <h2><span class="dot ${test.ok ? 'ok' : 'fail'}"></span>${esc(test.name)}${parallelBadge(test.concurrency)} <span class="tms">workload</span></h2>
   ${selfDiagnosis ? renderGeneratorLine(selfDiagnosis) : ''}
-  ${renderMetricsSection(test.workload, test.metrics, test.thresholds, test.backOff)}
+  ${renderMetricsSection(test.workload, test.metrics, test.thresholds, test.backOff, test.file)}
   ${renderEndpointsSection(test.endpoints)}
 </section>`;
 }
@@ -336,7 +343,7 @@ function renderGeneratorLine(d: SelfDiagnosis): string {
  * label params `load-report.html` needed for its per-scenario/per-endpoint sections; here the
  * enclosing `<h2>` already names the test, and `renderEndpointsSection` calls this once per
  * endpoint with no workload description of its own. */
-function renderMetricsSection(workload: LoadScenarioReport['workload'] | undefined, metrics: LoadMetrics, thresholds: readonly LoadThresholdResult[], backOff?: BackOffDiagnosis): string {
+function renderMetricsSection(workload: LoadScenarioReport['workload'] | undefined, metrics: LoadMetrics, thresholds: readonly LoadThresholdResult[], backOff?: BackOffDiagnosis, ownFile?: string): string {
   const d = metrics.durations;
   const resent = formatResent(metrics);
   return `<div class="metrics-block">
@@ -349,7 +356,7 @@ function renderMetricsSection(workload: LoadScenarioReport['workload'] | undefin
     <tr><th>p50</th><td>${d.p50}ms</td><th>p90</th><td>${d.p90}ms</td><th>p95</th><td>${d.p95}ms</td><th>p99</th><td>${d.p99}ms</td></tr>
   </table>
   ${backOff?.warning ? `<p class="backoff-warning">⚠ your load backed off — an estimated ${(backOff.ratio * 100).toFixed(0)}% of this scenario's available VU time was lost to the target system slowing down; results understate real latency (coordinated omission, D17)</p>` : ''}
-  ${renderThresholdsTable(thresholds)}
+  ${renderThresholdsTable(thresholds, ownFile)}
   <div class="charts">
     ${renderLatencyOverTimeChart(metrics.timeline)}
     ${renderThroughputChart(metrics.timeline)}
@@ -372,12 +379,13 @@ function renderEndpointsSection(endpoints: WorkloadTestResult['endpoints']): str
   return `<div class="endpoints"><h3>Endpoints</h3>${rows}</div>`;
 }
 
-function renderThresholdsTable(thresholds: readonly LoadThresholdResult[]): string {
+function renderThresholdsTable(thresholds: readonly LoadThresholdResult[], ownFile: string | undefined): string {
   if (thresholds.length === 0) return '';
   const rows = thresholds
     .map((t) => {
       const cmp = t.op === 'lessThan' ? '&lt;' : '&gt;';
-      return `<tr class="${t.ok ? 'ok' : 'fail'}"><td>${t.ok ? '✓' : '✗'}</td><td>${esc(t.label)} ${cmp} ${esc(formatThresholdTarget(t))}</td><td>actual: ${esc(formatThresholdActual(t))}</td></tr>`;
+      const where = t.ok ? null : linePlaceText(t.line, ownFile);
+      return `<tr class="${t.ok ? 'ok' : 'fail'}"><td>${t.ok ? '✓' : '✗'}</td><td>${esc(t.label)} ${cmp} ${esc(formatThresholdTarget(t))}</td><td>actual: ${esc(formatThresholdActual(t))}${where === null ? '' : ` <span class="place">${esc(where)}</span>`}</td></tr>`;
     })
     .join('');
   return `<table class="thresholds">${rows}</table>`;
@@ -386,12 +394,12 @@ function renderThresholdsTable(thresholds: readonly LoadThresholdResult[]): stri
 /** A failed prior `retry` attempt, rendered as a collapsed native `<details>` block above the
  * final (kept) attempt's already-visible steps — no JavaScript, so the report stays self-contained
  * (PLAN decision 86, closing SPEC §4.4's known evidence gap). */
-function renderAttempt(attempt: AttemptResult, assetHrefs: ReadonlyMap<string, string>, logLevelThreshold: LogLevel): string {
+function renderAttempt(attempt: AttemptResult, assetHrefs: ReadonlyMap<string, string>, logLevelThreshold: LogLevel, ownFile: string | undefined): string {
   return `<details class="attempt">
     <summary><span class="attempt-badge fail">attempt ${attempt.attempt} — failed</span>${attempt.error ? ` <span class="attempt-error">${esc(attempt.error)}</span>` : ''}</summary>
     ${renderTraceLink(attempt.trace, assetHrefs)}
     <ol class="steps">
-${attempt.steps.map((s) => renderStep(s, assetHrefs, logLevelThreshold)).join('\n')}
+${attempt.steps.map((s) => renderStep(s, assetHrefs, logLevelThreshold, ownFile)).join('\n')}
     </ol>
   </details>`;
 }
@@ -438,7 +446,7 @@ function renderSnapshotDiff(diff: StepResult['snapshotDiff'], assetHrefs: Readon
   </div>`;
 }
 
-function renderStep(step: StepResult, assetHrefs: ReadonlyMap<string, string>, logLevelThreshold: LogLevel): string {
+function renderStep(step: StepResult, assetHrefs: ReadonlyMap<string, string>, logLevelThreshold: LogLevel, ownFile: string | undefined): string {
   // A `log` step is filtered by *destination* (must include `html`) and *level* (must clear the
   // resolved threshold) rather than rendered like every other step (M27, PLAN_LOG.md decisions
   // 117/119/122) — never by `ok`/`--verbose`, since a log step has neither. A filtered-out step
@@ -451,6 +459,7 @@ function renderStep(step: StepResult, assetHrefs: ReadonlyMap<string, string>, l
   return `<li class="step ${step.ok ? 'ok' : 'fail'} kind-${step.kind}">
     <div class="line"><span class="mark">${step.ok ? '✓' : '✗'}</span><code>${esc(step.source)}</code><span class="sms">${step.durationMs} ms</span></div>
     ${step.detail ? `<div class="detail ${step.ok ? '' : 'baddetail'}">${esc(step.detail)}</div>` : ''}
+    ${step.ok ? '' : `<div class="place">${esc(stepPlaceText(step, ownFile))}</div>`}
     ${renderEvidence(evidence, labels, step.ok)}
   </li>`;
 }
@@ -598,6 +607,8 @@ ol.steps{list-style:none;margin:0;padding:0}
 .mark{width:14px;text-align:center;font-weight:700}.step.ok .mark{color:var(--ok)}.step.fail .mark{color:var(--fail)}
 .detail{color:var(--mut);margin:2px 0 2px 22px;white-space:pre-wrap;overflow-wrap:anywhere}
 .detail.baddetail{color:var(--fail)}
+.place{color:var(--mut);font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
+li.step>.place{margin-left:22px}
 /* D249. Deliberately placed AFTER the .detail rules above: testFlow-tests'
    verify-report-no-overflow.mjs matches the FIRST '.detail{' in this stylesheet and asserts it sets
    overflow-wrap, so any rule whose selector ends in '.detail' must never be hoisted above them. */

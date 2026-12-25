@@ -184,6 +184,10 @@
         "file": {
           "type": "string"
         },
+        "line": {
+          "description": "The line this entry is declared on, in `file` (`M277`).",
+          "type": "number"
+        },
         "sourceHash": {
           "description": "`M249` `A` (`D1362`) — a hash of the source of the file this test came from, stamped beside `file`. History reads it to tell *flaky* (the verdict changed and the file did not) from *changed* (someone edited it). The file, not the test: a row-expanded name cannot be mapped back to its declaration from here, and a coarser hash only ever withholds the word *flaky*, never invents it.",
           "type": "string"
@@ -436,6 +440,10 @@
         },
         "ok": {
           "type": "boolean"
+        },
+        "line": {
+          "description": "The line of the `threshold` in the test's own file.",
+          "type": "number"
         }
       },
       "required": [
@@ -1027,6 +1035,20 @@
         "actual"
       ]
     },
+    "StepPlace": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "line"
+      ]
+    },
     "StepResult": {
       "type": "object",
       "properties": {
@@ -1075,8 +1097,11 @@
           "type": "number"
         },
         "file": {
-          "description": "`M240-03` — the file `line` is a line of, present only when that is not the test's own file: a step of an action imported from another file. Relative to the run's cwd with `/` separators, as `TestResult.file` is.",
+          "description": "`M240-03` — the file `line` is a line of, present only when that is not the test's own file: a step of an action imported from another file, or a step of a `session` in `tflw.config`. Relative to the run's cwd with `/` separators, as `TestResult.file` is.",
           "type": "string"
+        },
+        "failedAt": {
+          "$ref": "#/$defs/StepPlace"
         },
         "ok": {
           "type": "boolean"
@@ -1156,6 +1181,10 @@
         "file": {
           "description": "The `.tflw` file this test came from, relative to the run's cwd — stamped by the CLI once all of a file's tests are back from `runProgram` (report.html groups by this, per-test tabs, TFLW-GAPS.md-adjacent UX ask). Optional so every existing fixture/report built directly against `TestResult` (unit tests across `runtime`/`reporter`) keeps compiling unchanged; a report with no `file` groups every test under one untitled group.",
           "type": "string"
+        },
+        "line": {
+          "description": "The line this entry is declared on, in `file` (`M277`).",
+          "type": "number"
         },
         "sourceHash": {
           "description": "`M249` `A` (`D1362`) — a hash of the source of the file this test came from, stamped beside `file`. History reads it to tell *flaky* (the verdict changed and the file did not) from *changed* (someone edited it). The file, not the test: a row-expanded name cannot be mapped back to its declaration from here, and a coarser hash only ever withholds the word *flaky*, never invents it.",
@@ -1284,6 +1313,10 @@
         },
         "file": {
           "type": "string"
+        },
+        "line": {
+          "description": "The line this entry is declared on, in `file` (`M277`).",
+          "type": "number"
         },
         "sourceHash": {
           "description": "`M249` `A` (`D1362`) — a hash of the source of the file this test came from, stamped beside `file`. History reads it to tell *flaky* (the verdict changed and the file did not) from *changed* (someone edited it). The file, not the test: a row-expanded name cannot be mapped back to its declaration from here, and a coarser hash only ever withholds the word *flaky*, never invents it.",

@@ -58,11 +58,11 @@ test-results view. Its shape mirrors your suite: a `<testsuites>` root, **one `<
       <property name="seed" value="42"/>
       <property name="now" value="…"/>
     </properties>
-    <testcase name="checkout works" classname="tests/smoke.tflw" time="0.012"/>
+    <testcase name="checkout works" classname="tests/smoke.tflw" time="0.012" file="tests/smoke.tflw" line="1"/>
   </testsuite>
   <testsuite name="tests/regression.tflw" tests="1" failures="1" errors="0" time="0.020" timestamp="…">
     …
-    <testcase name="checkout works" classname="tests/regression.tflw" time="0.020">
+    <testcase name="checkout works" classname="tests/regression.tflw" time="0.020" file="tests/regression.tflw" line="7">
       <failure message="expected status to equal 200, but got 500">…</failure>
     </testcase>
   </testsuite>
@@ -73,6 +73,12 @@ Dashboards identify a test by `name` + `classname` and track its history — fla
 failed in", "fixed in" — under that identity. Two files declaring a test with the same name (a
 `smoke.tflw` and a `regression.tflw` both having a `"checkout works"`) therefore stay two distinct
 rows, which is why the file is on every testcase and not only on the suite.
+
+`file` and `line` place each testcase in your repository, for the dashboards that link or annotate from
+them. `file` is always the test's own file. `line` is the step that failed there, or the line that
+declares the test when nothing in that file failed. When the failure is inside an imported action,
+that is the call, and the `<failure>` text ends with both places: `at shared/orders.tflw:4, called
+from tests/checkout.tflw:12`.
 
 Each suite repeats the run's `<properties>` — including the **seed**, so you can reproduce a failed
 CI run locally with `tflw run --seed <n>` straight from the dashboard. They're duplicated because

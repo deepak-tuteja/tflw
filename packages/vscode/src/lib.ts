@@ -98,14 +98,14 @@ export interface Verdict {
   readonly durationMs?: number;
   /** Why it failed: the failing step's source and detail, or the test's fatal error. */
   readonly message?: string;
-  /** 1-based line of the failing step in `file`, when the report carries one. */
+  /** 1-based line in `file` of the check that failed: inside the action, when a call reached one. */
   readonly line?: number;
   readonly file?: string;
 }
 
 interface EntryLike {
-  name?: string; kind?: string; ok?: boolean; skipped?: string; error?: string; durationMs?: number; file?: string;
-  steps?: { ok?: boolean; source?: string; detail?: string; line?: number; file?: string }[];
+  name?: string; kind?: string; ok?: boolean; skipped?: string; error?: string; durationMs?: number; file?: string; line?: number;
+  steps?: { ok?: boolean; source?: string; detail?: string; line?: number; file?: string; failedAt?: { line: number; file?: string } }[];
 }
 
 /** A `ReportEntry` (what `test:end` carries and `results.json`'s `tests` holds) as a verdict. */
@@ -114,8 +114,12 @@ export function verdictOf(entry: EntryLike): Verdict {
   if (entry.skipped !== undefined) return { state: 'skipped', ...base, message: entry.skipped };
   if (entry.ok) return { state: 'passed', ...base };
   const step = entry.steps?.find((s) => s.ok === false);
-  const message = step ? [step.source?.trim(), step.detail].filter(Boolean).join('\n') : (entry.error ?? 'failed');
-  return { state: 'failed', ...base, message, ...(step?.line !== undefined ? { line: step.line } : {}), ...(step?.file !== undefined ? { file: step.file } : {}) };
+  // The editor jumps to the failing check, so the message says which line called it.
+  const calledFrom = step?.failedAt && step.line !== undefined ? `called from ${[step.file ?? entry.file, step.line].filter((x) => x !== undefined).join(':')}` : undefined;
+  const message = step ? [step.source?.trim(), step.detail, calledFrom].filter(Boolean).join('\n') : (entry.error ?? 'failed');
+  const at: { line?: number; file?: string } | undefined = step ? (step.failedAt ?? step) : entry;
+  const file = at?.file ?? entry.file;
+  return { state: 'failed', ...base, message, ...(at?.line !== undefined ? { line: at.line } : {}), ...(file !== undefined ? { file } : {}) };
 }
 
 export function parseExplorerEvent(line: string): ExplorerEvent | null {
@@ -129,7 +133,7 @@ export function parseExplorerEvent(line: string): ExplorerEvent | null {
   if (e.type === 'test:start' && typeof e.name === 'string') return { kind: 'start', name: e.name, ...(e.file !== undefined ? { file: e.file } : {}) };
   if (e.type === 'test:end' && e.result && typeof e.result.name === 'string') {
     const file = e.file ?? e.result.file;
-    return { kind: 'end', name: e.result.name, ...(file !== undefined ? { file } : {}), verdict: verdictOf(e.result) };
+    return { kind: 'end', name: e.result.name, ...(file !== undefined ? { file } : {}), verdict: verdictOf(file === undefined ? e.result : { ...e.result, file }) };
   }
   return null;
 }

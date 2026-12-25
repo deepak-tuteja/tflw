@@ -118,6 +118,7 @@ recursion at the second frame and prints the same path:
 ```console
 ✗ t (1 ms)
     action "a" failed: this call completes a cycle: `a → b → a` — an action that reaches itself never terminates
+    at checkout.tflw:4, called from checkout.tflw:7
 ```
 
 If you were reaching for recursion to repeat work, use `with each` over a data table

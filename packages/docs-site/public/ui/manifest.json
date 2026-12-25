@@ -1,5 +1,5 @@
 {
-  "inputs": "3e5f2fbb13542480c58927e48d2f1851520f0e5d72be11122dd4108d3de66f8a",
+  "inputs": "d1b94f6bcf1d02d3d69dde3e384c564815456f162c6bd2faec6cbfcbed5b017e",
   "inputCount": 114,
   "shots": [
     {
@@ -115,12 +115,12 @@
     {
       "name": "walk-run-terminal.png",
       "width": 2144,
-      "height": 1542
+      "height": 1580
     },
     {
       "name": "walk-run-paper.png",
       "width": 2120,
-      "height": 1562
+      "height": 1582
     },
     {
       "name": "walk-config-terminal.png",
@@ -192,5 +192,5 @@
     }
   },
   "deviceScaleFactor": 2,
-  "cutAt": "2026-12-25T18:56:50.442Z"
+  "cutAt": "2026-12-25T20:37:07.084Z"
 }

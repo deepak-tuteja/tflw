@@ -137,7 +137,9 @@ import {
   mergeRuns,
   copyAssets,
   readHistory,
+  linePlaceText,
   renderCliSummary,
+  stepPlaceText,
   describeWorkload,
 } from '@tflw/reporter';
 import { startServer } from '@tflw/lsp-server';
@@ -3693,7 +3695,7 @@ function formatEvent(ev: RunEvent, color: boolean, verbose: boolean, githubActio
       // ergonomics ask this track exists for).
       const lines = [`${tick(color, false)} ${ev.result.name}${durSuffix}`];
       for (const step of ev.result.steps) {
-        if (!step.ok && step.detail) lines.push(`    ${step.detail}`);
+        if (!step.ok && step.detail) lines.push(`    ${step.detail}`, `    ${stepPlaceText(step, ev.file)}`);
       }
       // `M147c`/`A4-18` — the same rule `failureLines` applies in `renderCliSummary` (`M113-02`):
       // a test that died before any step could fail has nothing to iterate, so the loop above
@@ -3706,6 +3708,8 @@ function formatEvent(ev: RunEvent, color: boolean, verbose: boolean, githubActio
       // rendering would change the live line; sharing the rule is what matters and is what this is.
       if (lines.length === 1 && ev.result.error) {
         for (const line of ev.result.error.split('\n')) lines.push(`    ${line}`);
+        const where = linePlaceText(ev.result.line, ev.file);
+        if (where !== null) lines.push(`    ${where}`);
       }
       return lines.join('\n') + closeGroup;
     }

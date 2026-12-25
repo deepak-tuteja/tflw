@@ -5,6 +5,7 @@ import { exhaustiveEntry, MIN_REDACTABLE_LENGTH, SCAN_KIND_LABEL, WITHHELD_LABEL
 import type { CrawlResult, LoadDurationStats, LoadMetrics, RunReport, SelfDiagnosis, StepResult, TestResult, WorkloadTestResult } from '@tflw/runtime';
 import { grantedProbeClauses } from './probe-clauses.js';
 import { findingsSummaryLine, sortFindings } from './findings.js';
+import { linePlaceText, stepPlaceText } from './place.js';
 import { formatResent, formatThresholdActual, formatThresholdTarget } from './threshold-format.js';
 import { describeWorkload } from './workload-format.js';
 import { noVerdictReason, runBadgeText, type NoVerdictReason } from './run-verdict.js';
@@ -202,12 +203,15 @@ function backOffRelation(report: RunReport, c: typeof C): string {
  * when no failing step did, because a test that failed at a step already says why there; printing
  * both would duplicate the message rather than add to it.
  */
-function failureLines(entry: { readonly ok: boolean; readonly steps: readonly StepResult[]; readonly error?: string }, c: typeof C): string[] {
+function failureLines(entry: { readonly ok: boolean; readonly steps: readonly StepResult[]; readonly error?: string; readonly file?: string; readonly line?: number }, c: typeof C): string[] {
   const lines: string[] = [];
   for (const step of entry.steps) {
-    if (!step.ok) lines.push(`    ${c.red}✗ ${step.source}${c.reset}`, ...indentedBlock(step.detail, c));
+    if (!step.ok) lines.push(`    ${c.red}✗ ${step.source}${c.reset}`, ...indentedBlock(step.detail, c), `      ${c.dim}${stepPlaceText(step, entry.file)}${c.reset}`);
   }
-  if (!entry.ok && lines.length === 0) lines.push(...indentedBlock(entry.error, c));
+  if (!entry.ok && lines.length === 0) {
+    const where = linePlaceText(entry.line, entry.file);
+    lines.push(...indentedBlock(entry.error, c), ...(where === null ? [] : [`      ${c.dim}${where}${c.reset}`]));
+  }
   return lines;
 }
 
@@ -307,6 +311,8 @@ function workloadLines(test: WorkloadTestResult, c: typeof C, noVerdict: NoVerdi
     const tickMark = noVerdict !== null ? `${c.dim}–${c.reset}` : t.ok ? `${c.green}✓${c.reset}` : `${c.red}✗${c.reset}`;
     const suffix = noVerdict !== null ? ` ${c.dim}— no verdict, run ${noVerdict}${c.reset}` : '';
     lines.push(`      ${tickMark} ${t.label} ${cmp} ${formatThresholdTarget(t)} ${c.dim}(actual: ${formatThresholdActual(t)})${c.reset}${suffix}`);
+    const where = noVerdict !== null || t.ok ? null : linePlaceText(t.line, test.file);
+    if (where !== null) lines.push(`        ${c.dim}${where}${c.reset}`);
   }
   if (test.backOff?.warning) {
     const pct = (test.backOff.ratio * 100).toFixed(0);

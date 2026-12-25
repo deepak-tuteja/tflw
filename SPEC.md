@@ -4145,6 +4145,18 @@ different files are byte-identical to a dashboard, which merges them into one ro
 each one's failures to the other. A workload test's per-`threshold` `<testcase>`s carry the same
 `classname`.
 
+**Where a failure is (`M277`, `D1496`, `D1497`, `D1502`).** Every failed step carries its place, and every
+sink words it the same way: `at tests/e.tflw:12`, or, when the check that failed is inside an `action`
+however many calls down, the check first and the test's call second: `at shared/a.tflw:3, called from
+tests/e.tflw:12`. In `results.json` a step's `line` is its own, `file` is present when that is not the
+test's file (an imported action's step, or a `session`'s, whose file is `tflw.config`), and `failedAt`
+is the place of the check inside the call. A test, a crawl and a workload carry the `line` they are
+declared on, and a workload's threshold the line of its `threshold`; a failure with no failing step
+is placed at the declaration. The console prints the place as the failure's last line, with no
+excerpt. A `<testcase>` carries `file` and `line`: `file` is always the test's own, `line` the first
+failing step in that file, else the declaration, and the `<failure>` text ends with the full place.
+Runtime failures carry no `TF` code.
+
 Counts are per level: each `<testsuite>` reports its own file's `tests`/`failures`/`skipped`, the
 root reports the run's. `time` differs by level too — a suite's is the sum of its own testcases'
 durations, the root's is the run's wall clock, because files run concurrently and summing the
