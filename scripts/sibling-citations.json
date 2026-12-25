@@ -1,9 +1,9 @@
 {
   "comment": "Every identifier testFlow-tests cites — in tracked prose and, since M169d3, in tracked code — and which of its files cite it, read from the ref below (D709/D710/D864). The code half is what that repository does NOT claim in its own scripts/own-identifiers.json, plus whatever a site qualifies as `tflw <id>`. Never hand-edit — refresh with `node scripts/refresh-sibling-citations.mjs --pr <N>`, and note that the sibling's own `verify:provenance` is what fails when this goes stale. `checkFixtures` is a different kind of fact and is documented where it is read, in scripts/verify-check-coverage.mjs (M172e).",
   "repo": "deepak-tuteja/tflw-tests",
-  "ref": "refs/pull/154/head",
-  "sha": "91422e3746e5a099c6e92488083f01e7e8791973",
-  "source": "https://github.com/deepak-tuteja/tflw-tests/tree/91422e3746e5a099c6e92488083f01e7e8791973",
+  "ref": "refs/pull/167/head",
+  "sha": "1e27f73820d938ff97014d3788887dae65b192f1",
+  "source": "https://github.com/deepak-tuteja/tflw-tests/tree/1e27f73820d938ff97014d3788887dae65b192f1",
   "files": [
     "CONSTRUCTS.md",
     "CONTRIBUTING.md",
@@ -24,7 +24,7 @@
     "tflw-acceptance/perf/profile/FINDINGS_M36_SESSION_REFRESH.md",
     "tflw-acceptance/scan-door/README.md"
   ],
-  "codeFiles": 962,
+  "codeFiles": 965,
   "checkFixtures": [
     "TF001",
     "TF002",
@@ -110,7 +110,9 @@
     "TF094",
     "TF095",
     "TF096",
-    "TF097"
+    "TF097",
+    "TF098",
+    "TF099"
   ],
   "citations": {
     "D10": [
@@ -3114,6 +3116,14 @@
       "tests/.checkonly/service-with-absolute-url.tflw",
       "tests/api/orders/order-receipts.tflw"
     ],
+    "D1491": [
+      "scripts/verify-check-diagnostics.mjs",
+      "tests/.checkonly/nothing-asserted.tflw"
+    ],
+    "D1498": [
+      "scripts/verify-check-diagnostics.mjs",
+      "tests/.checkonly/empty-data-table.tflw"
+    ],
     "D15": [
       "scripts/verify-notation-parity.mjs"
     ],
@@ -4165,8 +4175,14 @@
       ".github/dependabot.yml",
       ".github/workflows/deps-weekly.yml",
       "scripts/verify-contributing.mjs",
+      "scripts/verify-grader-reachability.mjs",
       "scripts/verify-watch.mjs",
       "scripts/weekly-issue.mjs"
+    ],
+    "M277": [
+      "scripts/verify-check-diagnostics.mjs",
+      "tests/.checkonly/empty-data-table.tflw",
+      "tests/.checkonly/nothing-asserted.tflw"
     ],
     "M4b": [
       "tests/mixed/storefront.tflw"
