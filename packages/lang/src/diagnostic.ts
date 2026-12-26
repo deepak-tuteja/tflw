@@ -341,7 +341,7 @@ export const Codes = {
   // caret should be. The one place in this grammar that recurses per token rather than looping is
   // unary minus, and it is the only reachable path: `+`/`-`/`*`/`/` chains iterate, `within` nesting
   // is bounded by the lexer's indent handling, and a JSON body is parsed by `JSON.parse` rather than
-  // by descent. Measured on fedora-box, the throw appears between 3 200 and 6 400 minuses; the limit
+  // by descent. Measured on Linux, the throw appears between 3 200 and 6 400 minuses; the limit
   // is set an order of magnitude below the nearer of those, because the number that matters is not
   // this machine's stack but the smallest one the parser might run on — the LSP worker, a different
   // Node, a container with a smaller thread stack.

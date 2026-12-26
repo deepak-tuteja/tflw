@@ -9,7 +9,7 @@ from being an `action`.
 Download the `.vsix` from [the release](https://github.com/deepak-tuteja/tflw/releases) with the same version as your tflw, then:
 
 ```sh
-code --install-extension tflw-vscode-0.5.0.vsix
+code --install-extension tflw-vscode-0.6.0.vsix
 ```
 
 or **Extensions: Install from VSIX…** in the command palette. It is not on a marketplace, so an

@@ -2262,7 +2262,7 @@ export function spliceLoadReportIntoRunReport(report: RunReport, loadReport: Loa
  * `unique` values are "distinct across tests/**workers** within a run (run/worker-seeded)", but
  * under `--workers N>1` the CLI forks one `--internal-load-worker` child per worker and each child
  * built its own counter from `0` — so every shard emitted the identical `0, 1, 2, …` and every
- * `unique` draw collided N ways. Measured on `fedora-box` 2026-08-29 at `--workers 2`: 167 draws,
+ * `unique` draw collided N ways. Measured on Linux 2026-08-29 at `--workers 2`: 167 draws,
  * 84 distinct. The target sees the duplicates as its own duplicate-key errors, which is why this
  * survived — the failure misattributes itself to the system under test.
  *

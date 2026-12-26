@@ -656,10 +656,14 @@ export function App() {
   useEffect(() => {
     if (selected?.kind !== 'report') return;
     const id = selected.id;
+    // A reply for a run the reader has left is dropped: held, it would not match `selected` and the
+    // pane would draw nothing until the next pick.
+    let live = true;
     setCompareId(null);
     getResults(id)
-      .then((data) => setReport({ id, data }))
-      .catch((e: unknown) => notify(e instanceof Error ? e.message : String(e)));
+      .then((data) => { if (live) setReport({ id, data }); })
+      .catch((e: unknown) => { if (live) notify(e instanceof Error ? e.message : String(e)); });
+    return () => { live = false; };
   }, [selected]);
 
   useEffect(() => {
@@ -681,9 +685,11 @@ export function App() {
       return;
     }
     const id = compareId;
+    let live = true;
     getResults(id)
-      .then((data) => setCompare({ id, data }))
-      .catch((e: unknown) => notify(e instanceof Error ? e.message : String(e)));
+      .then((data) => { if (live) setCompare({ id, data }); })
+      .catch((e: unknown) => { if (live) notify(e instanceof Error ? e.message : String(e)); });
+    return () => { live = false; };
   }, [compareId]);
 
   const watch = useCallback(

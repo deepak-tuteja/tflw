@@ -1,6 +1,6 @@
 {
   "name": "@tflw/docs-site",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "tflw documentation site (Astro Starlight) — deployed to GitHub Pages.",
   "type": "module",

@@ -4,7 +4,7 @@
 // level that can observe the two properties that matter most here: that the speculative line
 // arrives *during* the wait, and that adding it did not move any deadline.
 //
-// Every measurement below was taken on the Fedora box before a line of the fix was written
+// Every measurement below was taken on Linux before a line of the fix was written
 // (`M125c` probe). The numbers in the comments are from that run, not from the plan.
 
 import { test, before, after } from 'node:test';

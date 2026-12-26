@@ -20,7 +20,7 @@ more, live as you type.
 In a project with Node 22 or newer:
 
 ```sh
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-0.6.0.tgz
 ```
 
 That is the file from tflw's [GitHub release](https://github.com/deepak-tuteja/tflw/releases), and

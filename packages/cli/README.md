@@ -1,9 +1,9 @@
 # tflw
 
-A testing-only DSL for API tests — reports first, syntax second. API testing, browser testing (real
-Playwright automation) and load testing (ramp/hold/step/spike, thresholds, validated against k6 on
-real contended workloads) are all built; security/pen-test testing is next. Pre-1.0, not yet
-published to npm.
+A testing-only DSL for API tests — reports first, syntax second. API, browser (real Playwright
+automation), load (ramp/hold/step/spike, thresholds, validated against k6 on real contended workloads)
+and security testing (hygiene, authorization, input handling, an active crawl) share one grammar.
+Before `1.0.0` a release may still change syntax.
 
 This file cites decisions as `P#n`, `D<n>` and `M<n>` — blocks in design records the repository does
 not publish. Each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tflw/blob/main/DECISIONS.md).
@@ -18,7 +18,7 @@ Three things tflw does that a general-purpose language + an HTTP client doesn't 
   Nothing to wire up.
 - **Teaching-quality diagnostics.** Source line + caret + "did you mean", stable `TF0xx` codes, a
   conservative unknown-variable checker pass — errors read like a compiler's, not a stack trace.
-- **One language for API, browser and load testing** (security testing is next)**.** UI steps share
+- **One language for API, browser, load and security testing.** UI steps share
   the same grammar as API steps, so a login → seed-via-API → drive-UI → assert-backend-state test
   stays one readable file instead of gluing two tools together — and a load test is the same `test`
   block with a `ramp to …` line in it, not a separate tool with its own script format.
@@ -35,7 +35,7 @@ full DSL.
 In any project with Node 22 or newer and an API you want to test:
 
 ```sh
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-0.6.0.tgz
 ```
 
 That installs the file from the project's [GitHub release](https://github.com/deepak-tuteja/tflw/releases),
@@ -144,9 +144,9 @@ test "reuses an action and a JS helper"
   expect body.description contains "widget"
 ```
 
-A JS helper's return value isn't itself an assertion subject — route it through a request `body`/
-`header` field and assert on that. `action`/`use` calls don't work inside `session` blocks in
-`v0.1` (empty call registry there) — keep session bodies to plain `api` steps.
+A JS helper's return value is an ordinary bound value: assert on it with `expect {label} contains
+"widget"`. `action`/`use` calls don't work inside `session` blocks
+(empty call registry there) — keep session bodies to plain `api` steps.
 
 `wait until api` polls a request until its `expect`-only block passes or the wait timeout elapses:
 

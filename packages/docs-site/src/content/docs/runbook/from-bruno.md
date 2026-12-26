@@ -206,7 +206,7 @@ need **Node 22 or newer**. Every command below is run on every change to tflw, a
 ```sh runbook
 mkdir moving-to-tflw && cd moving-to-tflw
 npm init -y
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-0.6.0.tgz
 npx tflw init --example
 ```
 

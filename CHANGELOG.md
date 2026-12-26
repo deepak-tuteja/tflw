@@ -11,7 +11,24 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
-## [Unreleased]
+## [0.6.0] — unreleased
+
+Three things: tests that checked nothing no longer pass, every failure says which file and line it is
+on, and there are pages for people coming from Postman and Bruno.
+
+- **Some green tests will turn red.** They passed without checking anything. Run `npx tflw check` after
+  upgrading, then the suite. Each message says what to write instead, and the changelog lists every case
+  with its fix. No syntax changed.
+- **A failure ends with its place**, such as
+  `at shared/orders.tflw:4, called from tests/checkout.tflw:12`, in the terminal, the report,
+  `junit.xml`, the page and VS Code.
+- **Load tests count the requests that were refused and sent again**, and
+  `threshold resend rate is less than 5%` gates on them.
+- **Moving from another tool:** [Coming from Postman](https://deepak-tuteja.github.io/tflw/runbook/from-postman)
+  and [Coming from Bruno](https://deepak-tuteja.github.io/tflw/runbook/from-bruno).
+- **To upgrade from 0.5.0:** `npx tflw upgrade --latest`. Plain `tflw upgrade` takes only fixes, and this
+  release is more than that. The VS Code extension and the GitHub Action name their own version, so move
+  those too.
 
 ### Changed — a check that looked at nothing does not pass (M277)
 
@@ -23,14 +40,17 @@ what to write instead.
   until`, a `rows` block, a browser step, a `capture` of a header or a body field, a JS helper. Calls
   into actions are followed. For a test that asks only whether the server is up, write `expect status
   is less than 500`.
-- **`expect all …` over an empty list fails** and says so. `all … not …` passes, with a note in the
+- **`expect all …` over an empty list fails** and says so. If the list should be empty, write `has
+  count 0`; if it should not, the test has found something. `all … not …` passes, with a note in the
   report.
 - **A missing field or header fails every matcher**, `not equals` and `not matches` included. So does
   `not is enabled`, `not is disabled`, `not is checked` or `not has value` on an element that is not
-  on the page.
-- **A `with each from` file with no rows is an error** (`TF099`) that names the file.
-- **`tflw run` over files with no test exits 2** instead of printing `PASS 0/0`. An empty shard of
-  `--shard` still passes.
+  on the page. Correct the name; to say that a word is nowhere in the answer, write `expect body text
+  not contains "password"`.
+- **A `with each from` file with no rows is an error** (`TF099`) that names the file. Add a
+  row, or remove the test.
+- **`tflw run` over files with no test exits 2** instead of printing `PASS 0/0`. Check the path
+  you gave it. An empty shard of `--shard` still passes.
 
 ### Added — the requests a load test's error rate hides (M277)
 
@@ -58,6 +78,11 @@ what to write instead.
 - **`junit.xml` testcases carry `file` and `line`**, which GitLab and the GitHub report actions read.
 - `results.json` and the event stream gain `failedAt` on a step whose failure is inside a call, and
   `line` on tests, crawls, workloads and thresholds.
+
+### Fixed (M277)
+
+- **`tflw ui`: the Run tab no longer goes blank when you pick a run quickly.** A slow reply for the run
+  the tab opened on could arrive after your pick and clear the pane until you picked again.
 
 ## [0.5.0] — 2026-12-24
 

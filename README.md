@@ -68,7 +68,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 In any project with Node 22 or newer and an API you want to test:
 
 ```sh
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-0.6.0.tgz
 ```
 
 ```sh
