@@ -32,7 +32,7 @@ wait until button "Submit" is enabled    # like `expect`, but polls `timeout wai
                                           # that can legitimately outlast the ordinary UI-expect
                                           # budget. Always hard-fails; no soft/`check` form.
 wait until text "Error" is not visible for 2s   # must hold *continuously* for 2s
-wait until list "Results" has count 50 timeout wait 5m
+wait until css "#results li" has count 50 timeout wait 5m
                                           # this step polls for five minutes; every other wait
                                           # in the suite keeps the configured `timeout wait`
 ```

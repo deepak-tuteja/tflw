@@ -26,4 +26,6 @@ export const WALKTHROUGH = [
 export const COMING_FROM = [
   { text: 'Coming from Postman', link: '/runbook/from-postman' },
   { text: 'Coming from Bruno', link: '/runbook/from-bruno' },
+  { text: 'Coming from Playwright', link: '/runbook/from-playwright' },
+  { text: 'Coming from k6', link: '/runbook/from-k6' },
 ];
