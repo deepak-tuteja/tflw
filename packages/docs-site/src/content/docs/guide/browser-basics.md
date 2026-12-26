@@ -225,7 +225,7 @@ assertion subjects too, using the state/value/count matchers from the
 ```tflw fragment
 expect button "Pay" is enabled
 expect field "Email" has value "a@b.c"
-expect list "Cart items" has count 3
+expect css "#cart li" has count 3
 expect button "Loading spinner" is not visible
 ```
 

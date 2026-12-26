@@ -32,7 +32,7 @@ export const DECLARED_UNCHECKED = new Map([
   ['console', 'output the tool prints — verifying it means running the tool'],
   ['text', 'metasyntax, notation, or a file tree — not source'],
   ['sh', 'shell invocation — `tflw …` commands are checked against CLI_FLAGS'],
-  ['ts', 'TypeScript helper source for the JS escape hatch'],
+  ['ts', "TypeScript helper source for the JS escape hatch, or another tool's test shown beside the tflw that replaces it"],
   ['json', 'a JSON artifact the tool reads or writes'],
   ['js', "another tool's test script, shown beside the tflw that replaces it"],
   ['yaml', "CI configuration, or another tool's request file"],

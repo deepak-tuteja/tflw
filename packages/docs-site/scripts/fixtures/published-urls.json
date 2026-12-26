@@ -484,6 +484,34 @@
    "move-one-test-today",
    "where-to-read-next"
   ],
+  "runbook/from-k6.html": [
+   "coming-from-k6",
+   "when-to-stay-with-k6",
+   "the-same-test-side-by-side",
+   "three-differences-that-change-your-numbers",
+   "what-each-part-becomes",
+   "how-much-load",
+   "what-must-hold",
+   "the-script",
+   "runs-and-results",
+   "what-works-differently",
+   "move-one-test-today",
+   "where-to-read-next"
+  ],
+  "runbook/from-playwright.html": [
+   "coming-from-playwright",
+   "when-to-stay-with-playwright",
+   "the-same-test-side-by-side",
+   "what-each-part-becomes",
+   "finding-things",
+   "doing-things",
+   "checking-things",
+   "the-network",
+   "the-suite",
+   "what-works-differently",
+   "move-one-test-today",
+   "where-to-read-next"
+  ],
   "runbook/from-postman.html": [
    "coming-from-postman",
    "when-to-stay-with-postman",

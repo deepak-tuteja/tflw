@@ -27,15 +27,34 @@ export function tableSpans(text) {
 }
 
 /** Spans that name a thing rather than show a line of it: a word of the language, a command, a tag. */
-const NAMES = /^(?:before|after|action|header|stub|as|let|contains|env|init|wait until api|report\/|tflw\.config|\.env|@\w+|\{id\}|--[\w-]+(?: [!\w]+)?|npx tflw run(?: --\w+ \w+)?)$/;
+const NAMES = /^(?:before(?: file)?|after(?: file)?|action|header|stub|as|let|contains|env|init|open|check|within|mask|skip|import|parallel|users|rps|viewport|p95 duration|spike (?:users|rps)|wait until api|report\/[\w.]*|tflw\.config|\.env|@\w+|\{id\}|id|\/orders\/\{id\}|--[\w-]+(?: (?:[!\w]+|\d+\/\d+))?|npx tflw (?:run(?: --\w+ \w+)?|ui|(?:record|pick) \/\w+))$/;
+
+const STEP = /^(?:click|double click|fill|select|tick|untick|press|hover|scroll to|drag|drop file|accept dialog|open|stub|pause)(?: |$)/;
+const LOCATOR = /^(?:button|field|text|list|css|xpath) "/;
 
 /** One span as a whole `.tflw` file or config, or `null` for a name. */
 export function asProgram(code) {
   const about = (l) => `test "t"\n  api GET /x\n  ${l}\n`;
   const value = (v) => `test "t"\n  let v = ${v}\n  api POST /x body { v: {v} }\n  expect status equals 200\n`;
+  const page = (l) => `test "t"\n  open "/"\n  ${l}\n  expect text "x" is visible\n`;
+  const load = (workload, extra) => `test "t"\n  ${workload}\n  threshold error rate is less than 1%\n${extra}  api POST /orders body { v: 1 }\n  expect status equals 200\n`;
   const c = code.replaceAll('{ … }', '{ id: 1 }').replaceAll('"…"', '"abc"');
   if (NAMES.test(code)) return null;
-  if (/^expect /.test(c)) return { test: about(c) };
+  if (/^(?:expect|check) (?:text|button|field|list|css|page) /.test(c) || /^(?:wait until (?:request|status)|within|switch to|download as|element) ?/.test(c)) {
+    if (/^(?:within|switch to|download as) ?/.test(c)) return { test: `test "t"\n  open "/"\n  ${c}\n    click text "x"\n  expect text "x" is visible\n` };
+    if (/^element /.test(c)) return { test: `${c}\n\n${page(`click ${c.split(' ')[1]}`)}` };
+    return { test: page(c) };
+  }
+  if (/^is (?:enabled|disabled|checked)$/.test(c)) return { test: page(`expect button "x" ${c}`) };
+  if (LOCATOR.test(c)) return { test: page(`click ${c}`) };
+  if (/^wait until api /.test(c)) return { test: `test "t"\n  ${c}\n    expect status equals 200\n` };
+  if (/^(?:hold|ramp|run) /.test(c)) return { test: /^hold \d+ for/.test(c) ? load(`spike users\n    ${c}`, '') : load(c, '') };
+  if (/^to \d/.test(c)) return { test: load(`spike users\n    ${c}`, '') };
+  if (/^threshold /.test(c)) return { test: /^threshold error rate/.test(c) ? load('hold 2 rps for 1s', '').replace('threshold error rate is less than 1%', c) : load('hold 2 rps for 1s', `  ${c}\n`) };
+  if (/^pause /.test(c)) return { test: load('hold 2 rps for 1s', `  ${c}\n`) };
+  if (STEP.test(c)) return { test: page(c) };
+  if (/^retry \d+$/.test(c)) return { test: about('expect status equals 200').replace('"t"', `"t" ${c}`) };
+  if (/^(?:expect|check) /.test(c)) return { test: about(c) };
   if (/^(?:is|matches|has) /.test(c)) return { test: about(`expect body.v ${c}`) };
   if (/^capture /.test(c)) return { test: about(`expect status equals 200\n  ${c}`) };
   if (/^let /.test(c)) return { test: `test "t"\n  ${c}\n  api GET /x\n    header "X" is "{cred}"\n  expect status equals 200\n` };
@@ -53,7 +72,7 @@ function check({ test: source, config }) {
     mkdirSync(join(dir, 'data'));
     writeFileSync(join(dir, 'data', 'orders.csv'), 'sku,qty\nMUG-1,2\n');
     writeFileSync(join(dir, 'a.pdf'), '%PDF-1.4\n');
-    writeFileSync(join(dir, 'tflw.config'), `require env API_KEY\n${config ?? 'env local default\n  api "http://127.0.0.1:4720"\n'}`);
+    writeFileSync(join(dir, 'tflw.config'), `require env API_KEY\n${config ?? 'env local default\n  api "http://127.0.0.1:4720"\n  web "http://127.0.0.1:4720"\n'}`);
     writeFileSync(join(dir, 't.tflw'), source ?? 'test "t"\n  api GET /x\n  expect status equals 200\n');
     const r = spawnSync(process.execPath, [CLI, 'check', '--no-color'], { cwd: dir, encoding: 'utf8' });
     return { ok: r.status === 0, output: r.stdout + r.stderr };

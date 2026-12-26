@@ -30,6 +30,8 @@ test moved and passing.
 
 - [Coming from Postman](/runbook/from-postman)
 - [Coming from Bruno](/runbook/from-bruno)
+- [Coming from Playwright](/runbook/from-playwright)
+- [Coming from k6](/runbook/from-k6)
 
 ## How-tos, by topic
 

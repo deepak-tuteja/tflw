@@ -3074,7 +3074,7 @@ wait until button "Submit" is enabled    # like `expect`, but polls `timeout wai
 wait until text "Error" is hidden for 2s  # must hold *continuously* for 2s, not merely be true on
                                           # one poll — the only way to assert a sustained condition
 
-wait until list "Results" has count 50 timeout wait 5m
+wait until css "#results li" has count 50 timeout wait 5m
                                           # this step polls for five minutes; every other wait in
                                           # the suite keeps the env's `timeout wait` (M147d, D640)
 
