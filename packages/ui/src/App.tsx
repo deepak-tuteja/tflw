@@ -164,6 +164,8 @@ export function App() {
   /** `M249` `B` — the kept runs joined by test; `null` until read, or when the read failed. */
   const [history, setHistory] = useState<HistoryView | null>(null);
   const [selected, setSelected] = useState<Selection>(null);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [report, setReport] = useState<{ id: string; data: RunReport } | null>(null);
   // U4 — a second directory opened beside the selected one (§2 q6). Chosen per selection: it
   // is dropped when the selection changes, so a comparison is always between two named runs.
@@ -702,15 +704,18 @@ export function App() {
         end: (end) => {
           setLive((l) => (l && l.id === id ? { ...l, end } : l));
           void refreshLists();
-          if (end.kept) setSelected({ kind: 'report', id: reportIdOf(end.kept) });
+          // The pane moves from the run to its report only for a reader still on that run; one who
+          // picked another run meanwhile keeps it, and is told below.
+          const onIt = selectedRef.current?.kind === 'run' && selectedRef.current.id === id;
+          if (end.kept) { if (onIt) setSelected({ kind: 'report', id: reportIdOf(end.kept) }); }
           else getStderr(id).then((stderr) => setLive((l) => (l && l.id === id ? { ...l, stderr } : l)));
           /* **A followed run that ends while another tab is open says so** — `M240` `F`
              (`M239-08`). The Run tab draws the verdict itself; anywhere else the only mark was the
              tab's `runMark` going quiet. One notice, naming the verdict (`M239-06`'s layer). */
           const verdict = end.status === 'cancelled' ? 'cancelled' : end.exitCode === 0 ? 'passed' : end.exitCode === 1 ? 'failed' : `ended with exit ${end.exitCode}`;
           announce(`the run ${verdict}`);
-          if (tabRef.current !== 'run') {
-            notify(`the run ${verdict}${end.kept ? ` — its report is on the Run tab` : ''}`, 'info');
+          if (tabRef.current !== 'run' || !onIt) {
+            notify(`the run ${verdict}${end.kept ? (onIt ? ' — its report is on the Run tab' : ' — pick it on the Run tab to read its report') : ''}`, 'info');
           }
         },
       });

@@ -83,6 +83,8 @@ what to write instead.
 
 - **`tflw ui`: the Run tab no longer goes blank when you pick a run quickly.** A slow reply for the run
   the tab opened on could arrive after your pick and clear the pane until you picked again.
+- **`tflw ui`: a run that ends no longer replaces the report you are reading.** If you opened another run
+  while it ran, that one stays, and a notice says how the new run ended.
 
 ## [0.5.0] — 2026-12-24
 

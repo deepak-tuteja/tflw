@@ -3279,6 +3279,42 @@ test('`M240` `F` (`M239-08`): a run started outside the page is followed without
   }
 });
 
+test('a run that ends while the reader has another run open leaves that one on the page, and says it ended', async () => {
+  const view = await fullProject();
+  // The load file, against a target that answers: the one run here that lasts seconds (`M271`).
+  const target = view.files.find((f) => f.path.endsWith('load.tflw'))!.path;
+  const fixtureServer = (await import(pathToFileURL(join(root, 'server.mjs')).href)) as { startFixtureServer: (port: number) => Promise<Server> };
+  const shop = await fixtureServer.startFixtureServer(fixturePort);
+  const fresh = await newPage();
+  try {
+    const res = await api(`${baseUrl}/api/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ files: [target] }) }); // one-shot: a write, not a read
+    assert.equal(res.status, 202, `POST /api/run answered ${res.status}`);
+    const { id } = (await res.json()) as { id: string };
+    await fresh.goto(`${pageUrl}${API_RUN}`);
+    await fresh.locator(`[data-live="${id}"][data-live-status="running"]`).waitFor();
+    await pickRun('[data-report-row="full"]', fresh);
+    const picked = fresh.locator('[data-report="full"]');
+    await picked.waitFor();
+    // one-shot: it asks whether the pick came before the end, and a later answer is another question
+    const runs = (await (await api(`${baseUrl}/api/runs`)).json()) as { id: string; status: string }[];
+    assert.equal(runs.find((r) => r.id === id)?.status, 'running', 'the run ended before the pick, so nothing here was asked');
+    // Until the run ends the unfixed page keeps the pick too, so the wait spans the end.
+    const notice = fresh.locator('[data-notice][data-notice-tone="info"]').first();
+    const first = await Promise.race([
+      picked.waitFor({ state: 'detached', timeout: 60_000 }).then(() => 'taken', () => 'kept'),
+      notice.waitFor({ timeout: 60_000 }).then(() => 'told', () => 'silent'),
+    ]);
+    assert.equal(first, 'told', 'the run that ended replaced the report the reader had open');
+    assert.match((await notice.textContent())!, /^the run (passed|failed) — pick it on the Run tab to read its report/);
+    const lost = await picked.waitFor({ state: 'detached', timeout: 1_500 }).then(() => true, () => false);
+    assert.equal(lost, false, 'the report the reader had open left the page after the run ended');
+  } finally {
+    await fresh.close();
+    shop.closeAllConnections();
+    await new Promise<void>((resolve) => shop.close(() => resolve()));
+  }
+});
+
 test('`M240` `F` (`M239-10`): the header names which tflw this is, and links the docs in a new tab', async () => {
   const view = (await (await api(`${baseUrl}/api/project`)).json()) as { version: { version: string; source: string } }; // one-shot: the build stamp is a constant of this process, read once as the oracle for the corner
   assert.match(view.version.version, /^\d+\.\d+\.\d+/, `the wire carries no version: ${JSON.stringify(view.version)}`);
