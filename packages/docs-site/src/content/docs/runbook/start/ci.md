@@ -74,7 +74,7 @@ annotates each failing test on the pull request:
 
 ```yaml
       - run: npm run shop &
-      - uses: deepak-tuteja/tflw/.github/action@v0.5.0
+      - uses: deepak-tuteja/tflw/.github/action@v0.6.0
         with:
           args: run --tag functional --forbid-insecure
 ```

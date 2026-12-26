@@ -180,7 +180,7 @@ test('Ctrl+C while the page is still navigating stops cleanly and leaks no brows
       // forever at zero CPU instead of failing. Both reasons it might not ask are real: the launch
       // can fail (`pick` then exits 2 and nothing will ever resolve this promise), or the box can
       // be too contended to get a headed Chromium up inside the window. Unbounded, either one held
-      // fedora-box's whole-box lock until something outside killed it — 61 and 41 minutes, twice,
+      // a shared machine's lock until something outside killed it — 61 and 41 minutes, twice,
       // before a per-gate `timeout` bounded it from the outside and told us nothing about why.
       // The diagnosis belongs here, where the two causes are still distinguishable.
       let navTimer: NodeJS.Timeout | undefined;

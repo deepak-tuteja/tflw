@@ -76,8 +76,7 @@ export function createDemoServer(): Server {
  *
  * The channel is the lifetime. If the parent is killed — `Ctrl-C`, a crash, `kill -9` — the IPC
  * channel closes and this process exits on its own, so a demo server can never outlive the run that
- * wanted it. Same reasoning the `--internal-load-worker` fork (M31/D19) is built on, and the same
- * reason the Fedora box lock is held by an SSH channel rather than a lock file with a timeout.
+ * wanted it. Same reasoning the `--internal-load-worker` fork (M31/D19) is built on.
  */
 export function demoServiceChild(): Promise<number> {
   return new Promise((resolvePromise) => {

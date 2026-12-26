@@ -57,7 +57,7 @@ test "a customer can check out"
 The extension drives your project's own CLI, so a `.tflw` file needs one installed:
 
 ```sh
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-0.6.0.tgz
 ```
 
 It resolves `node_modules/.bin/tflw` from the nearest directory containing a `tflw.config`, falling

@@ -41,6 +41,10 @@ file). Where tflw *isn't* the right pick: if you already have **Karate** working
 Java/Gherkin ecosystem and maturity are a real reason to stay; **Hurl**'s single-file, no-runtime
 `.hurl` scripts are a better fit for simple curl-replacement smoke checks than a full DSL.
 
+Already have tests in another tool? [Coming from Postman](https://deepak-tuteja.github.io/tflw/runbook/from-postman)
+and [Coming from Bruno](https://deepak-tuteja.github.io/tflw/runbook/from-bruno) show what each part
+becomes, and what has no equivalent.
+
 ## Project layout
 
 An npm workspaces monorepo. The only thing most users need is `packages/cli` (the `tflw` binary);
@@ -64,7 +68,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 In any project with Node 22 or newer and an API you want to test:
 
 ```sh
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-0.6.0.tgz
 ```
 
 ```sh

@@ -52,7 +52,7 @@ export function releaseNotes({ version, summary }) {
 npm install -D ${DOWNLOADS}/v${version}/tflw-${version}.tgz
 \`\`\`
 
-Already on a release: \`npx tflw upgrade\`. The VS Code extension is \`tflw-vscode-${version}.vsix\` below.
+Already on a release: \`npx tflw upgrade --latest\`. The VS Code extension is \`tflw-vscode-${version}.vsix\` below.
 Every change is in [CHANGELOG.md](https://github.com/${SLUG}/blob/v${version}/CHANGELOG.md).
 
 ## Installed and run before release

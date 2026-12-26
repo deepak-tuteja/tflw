@@ -10,8 +10,8 @@ The extension is the `.vsix` file on tflw's GitHub release, beside the package. 
 it, and open the project:
 
 ```sh runbook-manual
-curl -LO https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-vscode-0.5.0.vsix
-code --install-extension tflw-vscode-0.5.0.vsix
+curl -LO https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-vscode-0.6.0.vsix
+code --install-extension tflw-vscode-0.6.0.vsix
 code .
 ```
 

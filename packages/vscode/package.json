@@ -2,7 +2,7 @@
   "name": "tflw-vscode",
   "displayName": "tflw",
   "description": "The tflw testing language in VS Code: highlighting, diagnostics, completion, an outline, refactors, and your tests in the Test Explorer.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "publisher": "deepak-tuteja",
   "type": "module",

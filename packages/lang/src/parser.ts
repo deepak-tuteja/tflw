@@ -5675,7 +5675,7 @@ class Parser {
   /**
    * `M147e`/`A3-14`, D643. How many nested unary minuses `parseAtom` will descend through before it
    * refuses. 256 rather than something nearer the measured cliff (the throw appears between 3 200
-   * and 6 400 on fedora-box) because the stack that matters is not this machine's: the same parser
+   * and 6 400 on Linux) because the stack that matters is not this machine's: the same parser
    * runs in the LSP worker and in whatever container someone puts `tflw check` in, and a limit
    * tuned to the roomiest stack is a limit that still crashes on the smallest. Nothing written by
    * hand comes within two orders of magnitude of it.

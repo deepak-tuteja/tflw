@@ -92,7 +92,7 @@ export async function runA11yScan(page: PWPage): Promise<Finding[]> {
     //
     // `page.evaluate(source)` runs the same bytes in the same main world through CDP's
     // `Runtime.evaluate`, which is not a page resource and so is outside the policy. Measured on
-    // `fedora-box` against `script-src 'self'`: `addScriptTag` raises with *"Executing inline
+    // Linux against `script-src 'self'`: `addScriptTag` raises with *"Executing inline
     // script violates the following Content Security Policy directive"*, this line injects with
     // **0 CSP console errors** and `axe.run()` returns its violations normally. Wrapping the
     // source in an IIFE was measured identical and is not used — the file is already one call

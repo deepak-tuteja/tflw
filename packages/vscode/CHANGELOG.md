@@ -4,7 +4,14 @@ The extension's own changes. tflw's are in the repository's
 [`CHANGELOG.md`](https://github.com/deepak-tuteja/tflw/blob/main/CHANGELOG.md); the extension
 starts the `tflw lsp` your project installs, so most of what it can do arrives there.
 
-## 0.5.0 — unreleased
+## 0.6.0 — unreleased
+
+- **A failure opens the check that failed.** When that check is inside an action, it used to open the
+  line that called it. The message now names the call too.
+- **A failing sign-in opens `tflw.config`**, where the session is written, and not the same line number
+  of the test.
+
+## 0.5.0 — 2026-12-24
 
 The first release, installed from the `.vsix` on tflw's
 [GitHub release](https://github.com/deepak-tuteja/tflw/releases) of the same version.

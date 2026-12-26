@@ -65,7 +65,7 @@ function stateOf(child: ChildProcess): ChildState {
  * healthy run on a slow box.
  *
  * That is pick.test.ts:169's defect in a second file, and it carries the same cost: this suite
- * runs on fedora-box under the whole-box lock, where an unbounded wait holds the machine until
+ * may run on a shared machine under a lock, where an unbounded wait holds the machine until
  * something outside kills it and then reports the kill rather than the cause. So each branch below
  * names its own, and every one of them reports what actually arrived — "nothing at all" and "a
  * partial frame" are different bugs, and only the second implicates the framing. */

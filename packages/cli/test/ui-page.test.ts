@@ -261,7 +261,7 @@ const setup = stagedSetup(async () => {
   // written into the config once and then bound and released by a dozen tests across the whole file,
   // so it sits free for minutes at a time. A port from `listen(0)` comes out of the kernel's ephemeral
   // range (Linux 32768-60999, macOS 49152-65535), the same pool every other process's implicit binds
-  // and outbound connections draw from, and on `fedora-box`'s 8-tree sweep one of them took
+  // and outbound connections draw from, and in a sweep of 8 trees at once one of them took
   // `127.0.0.1:41181` between two tests (`EADDRINUSE`, 1 of 296). Below the range the kernel never
   // hands a port out by itself, so only an explicit bind can collide, and the probe skips any port
   // already held when the file starts.
@@ -534,6 +534,39 @@ test('the run list is the report directories, each row carrying its own results.
     await row.waitFor();
     assert.equal(await row.getAttribute('data-ok'), String(oracle[id]!.ok));
     assert.equal((await row.locator('[data-row-counts]').textContent())?.trim(), `${oracle[id]!.passed}/${oracle[id]!.total}`);
+  }
+});
+
+// The Run tab opens on the newest run and starts reading it before the reader has chosen. When that
+// read answers after the reader's own pick, the pick must stand. Found by the sibling's page suite: red
+// once in a sweep, where the newest run was a whole-project report and the box was busy.
+test('a late reply for the run the page opened on does not take the run the reader picked off the page', async () => {
+  // one-shot: it lists directories on disk before any page is open, and nothing is running to add one
+  const listed = (await (await api(`${baseUrl}/api/reports`)).json()) as ReportEntry[];
+  const newest = listed[0]!.id;
+  const picked = ['full', 'headers'].find((id) => id !== newest)!;
+  const fresh = await newPage();
+  let release!: () => void;
+  const released = new Promise<void>((r) => (release = r));
+  try {
+    await fresh.route(`**/api/reports/${newest}/results.json`, async (route) => {
+      await released;
+      await route.continue();
+    });
+    const asked = fresh.waitForRequest(`**/api/reports/${newest}/results.json`);
+    const answered = fresh.waitForResponse(`**/api/reports/${newest}/results.json`);
+    await fresh.goto(`${pageUrl}${API_RUN}`);
+    await asked;
+    await pickRun(`[data-report-row="${picked}"]`, fresh);
+    await fresh.locator(`[data-report="${picked}"]`).waitFor();
+    release();
+    await (await answered).finished();
+    // The unfixed page drew nothing here, for good: the late report was held, and it was not the picked one.
+    const lost = await fresh.locator(`[data-report="${picked}"]`).waitFor({ state: 'detached', timeout: 1_500 }).then(() => true, () => false);
+    assert.equal(lost, false, `the late reply for ${newest} took ${picked}, which the reader picked, off the page`);
+  } finally {
+    release();
+    await fresh.close();
   }
 });
 

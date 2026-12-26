@@ -1,6 +1,6 @@
 {
   "name": "@tflw/reporter",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "testFlow reporter \u2014 consumes the run report/event stream into a self-contained report.html, a CLI summary, and junit.xml.",
   "type": "module",
