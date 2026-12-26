@@ -585,7 +585,7 @@ function randomUuidV4(rng: () => number): string {
  * `M154g-07` — this used to build a local RNG from `mulberry32(subSeed(runSeed, counter))` and fill
  * the pattern from it, which consumed the counter as a *seed* and then discarded it. That left
  * `unique like` the one member of the family whose distinctness was probabilistic while §7.2
- * promised the family was guaranteed: ten draws of `ORD-##` measured on `fedora-box` at `--seed
+ * promised the family was guaranteed: ten draws of `ORD-##` measured on Linux at `--seed
  * 4242` produced `ORD-85` three times. It also put the counter into `subSeed`'s *other* namespace —
  * `subSeed(runSeed, testIndex)` is how a test's own `rng` is keyed — so `unique like`'s k-th draw
  * rendered test k's `random` stream verbatim (`M154g-15`). Neither hazard can arise here: no RNG is

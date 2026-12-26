@@ -58,8 +58,8 @@ const commit = gitOutput(['rev-parse', '--short', 'HEAD']);
 // bundle whose sha does not describe it, wherever the edit was.
 //
 // `null`, not `false`, when there is no commit to be dirty relative to. Written as `false` first and
-// caught immediately by `e2e.test.ts` running on a tree with no `.git` (the Fedora offload rsyncs
-// without it): `false` there is a claim that the working tree was clean, and nobody looked. The
+// caught immediately by `e2e.test.ts` running on a tree with no `.git` (a copied tree has
+// none): `false` there is a claim that the working tree was clean, and nobody looked. The
 // three-valued answer is the honest one — clean, dirty, or unknown.
 const dirty = commit === '' ? null : gitOutput(['status', '--porcelain']) !== '';
 const epoch = process.env.SOURCE_DATE_EPOCH;

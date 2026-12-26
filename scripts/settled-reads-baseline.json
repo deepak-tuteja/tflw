@@ -1,12 +1,12 @@
 {
   "note": "Recorded by `npm run verify:settled-reads:update`. See scripts/verify-settled-reads.mjs. An equality, not a ceiling (`M201`): a repair updates this file, and the diff is the record.",
   "totals": {
-    "reads": 955,
+    "reads": 956,
     "atRisk": 862,
     "high": 310,
     "medium": 63,
     "low": 489,
-    "declared": 84,
+    "declared": 87,
     "inPage": 106,
     "inRetry": 49
   },

@@ -67,7 +67,7 @@ npx tflw doctor
 ```
 
 ```text runbook-output
-tflw 0.5.0 · Node v22.11.0
+tflw 0.6.0 · Node v22.11.0
 config    tflw.config · env local
 services  api http://127.0.0.1:4720
 web       http://127.0.0.1:4720

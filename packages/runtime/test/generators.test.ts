@@ -227,7 +227,7 @@ test('`unique like` renders the pattern and stays distinct across calls', async 
 // cannot tell a guarantee from a coin-flip. This one draws a small pattern's **entire** value space
 // and asserts every value is distinct, which is the guarantee itself rather than a sample of it —
 // under the old implementation ten draws of `ORD-##` already produced `ORD-85` three times
-// (measured on `fedora-box`, `--seed 4242`), so a hundred is not a probabilistic argument.
+// (measured on Linux, `--seed 4242`), so a hundred is not a probabilistic argument.
 test('`unique like` fills its whole value space without a collision, then refuses to overflow it', async () => {
   const server = await startFixtureServer({ '/health': (_req, res) => res.writeHead(200).end('ok') });
 

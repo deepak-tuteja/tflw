@@ -1,7 +1,7 @@
 # `M252` `C` (`D1378`) — run a tflw suite in GitHub Actions.
 #
 # Used from this repository at a release's tag (`D1480`):
-#   uses: deepak-tuteja/tflw/.github/action@v0.5.0
+#   uses: deepak-tuteja/tflw/.github/action@v0.6.0
 # It installs that release's file. tflw is not on npm, and a package called `tflw` there is not this
 # project, so nothing here resolves the name on a registry. `ci.yml`'s `action-dry-run` job runs it
 # against `examples/storefront` from this tree's own packed CLI.
@@ -19,7 +19,7 @@ branding:
 inputs:
   version:
     description: The tflw release to install, without the `v`.
-    default: '0.5.0'
+    default: '0.6.0'
   package:
     description: >-
       An npm install spec used instead of the release's file — a tarball or a path. The

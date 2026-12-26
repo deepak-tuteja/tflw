@@ -23,7 +23,7 @@ npm init -y
 ```
 
 ```sh runbook
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-0.6.0.tgz
 ```
 
 That is the one line the check does not run letter for letter: the release it names is built from

@@ -11,7 +11,7 @@ node --version   # v22.x or later
 ## 2. The package, and the browser if you need one
 
 ```sh
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.5.0/tflw-0.5.0.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.0/tflw-0.6.0.tgz
 npm install -D playwright     # only if a test opens a page
 npx tflw install-browsers     # downloads Chromium into that playwright
 ```
@@ -36,7 +36,7 @@ npx tflw doctor
 ```
 
 ```text
-tflw 0.5.0 · Node v22.11.0
+tflw 0.6.0 · Node v22.11.0
 config    tflw.config · env local (of local, staging)
 services  api http://localhost:4001/v1
           api inventory http://localhost:4002
@@ -92,7 +92,7 @@ clean working tree, so the diff it leaves is the migration and nothing else.
 `tflw upgrade` moves the package and nothing else. Two things name a version of their own:
 
 - **the VS Code extension** — install the new release's `.vsix` ([Working in the editor](/runbook/editor));
-- **the GitHub Action** — change the tag in `uses: deepak-tuteja/tflw/.github/action@v0.5.0`.
+- **the GitHub Action** — change the tag in `uses: deepak-tuteja/tflw/.github/action@v0.6.0`.
 
 `npm update` and Dependabot do not propose tflw releases. They ask a package registry, and tflw is not
 on one. `npx tflw upgrade --check` is how to find out.
@@ -105,7 +105,7 @@ restoring `package.json` and the lockfile and running `npm ci` does the same.
 Download the `.tgz` where GitHub can be reached, put it in the project, and install it from there:
 
 ```sh
-npm install -D ./vendor/tflw-0.5.0.tgz
+npm install -D ./vendor/tflw-0.6.0.tgz
 ```
 
 Commit the file: `package.json` now names that path, and `npm ci` reads it from there. `tflw upgrade`

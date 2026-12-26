@@ -1,6 +1,6 @@
 {
   "name": "@tflw/ui",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "The page for a .tflw project \u2014 served by `tflw ui`, a projection of the file and its report directories.",
   "type": "module",

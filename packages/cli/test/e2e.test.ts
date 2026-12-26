@@ -639,7 +639,7 @@ test('the build stamp is what a stale vendored copy gets caught by (M153b-01)', 
   assert.ok(!Number.isNaN(Date.parse(build.builtAt)), `builtAt must parse as a date: ${build.builtAt}`);
 
   // `commit` is deliberately nullable and NOT asserted non-null: this suite runs on a machine with
-  // no `.git` (the Fedora offload rsyncs the tree without it) as well as in CI, where there is one.
+  // no `.git` (a copied tree has none) as well as in CI, where there is one.
   // What is asserted is that it is never *invented* — either a real short sha or nothing, because a
   // fabricated one would be believed. `dirty` follows it: a commit means a known cleanliness.
   if (build.commit !== null) {
@@ -3997,7 +3997,7 @@ test('`tflw run --browser firefox` runs a real UI test end-to-end and stamps the
 
 // `M252` `B` (`D1374`) — WebKit, once. `--browser webkit` was documented and never launched by
 // anything. It runs where CI installs it — the Node 24 Linux job, which sets `TFLW_E2E_WEBKIT` beside the
-// install — and is skipped by name elsewhere: the box is Fedora, where Playwright ships no WebKit.
+// install — and is skipped by name elsewhere: Playwright ships no WebKit for some Linux distributions.
 // Gated on the variable, not on finding the browser, so a failed install is a red job, not a skip.
 const WEBKIT_HERE = process.env.TFLW_E2E_WEBKIT === '1' ? false : 'M252 B: WebKit runs on the Node 24 Linux CI job only (TFLW_E2E_WEBKIT=1)';
 
