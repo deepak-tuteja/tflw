@@ -2064,6 +2064,10 @@ export function checkActionCycles(program: Program, opts: ProgramCheckOptions = 
  * `request to "…"` network observations away from the response path entirely (`execSteps`'s
  * `ExpectStmt` case), so those are legal with no `api` step anywhere in sight. */
 function readsResponse(subject: Subject): boolean {
+  // `M279` — `status of request to "…"` reads a request the page made, not the last `api` step's
+  // response, and the interpreter routes it to `execNetworkExpect` before it looks for one. The
+  // clause decides, not the keyword, and it is tested by presence for `pollable()`'s reason.
+  if ('of' in subject && subject.of !== null) return false;
   switch (subject.type) {
     case 'StatusSubject':
     case 'DurationSubject':
