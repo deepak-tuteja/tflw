@@ -4,6 +4,11 @@ The extension's own changes. tflw's are in the repository's
 [`CHANGELOG.md`](https://github.com/deepak-tuteja/tflw/blob/main/CHANGELOG.md); the extension
 starts the `tflw lsp` your project installs, so most of what it can do arrives there.
 
+## 0.6.1 — unreleased
+
+No change to the extension itself. With tflw 0.6.1 it no longer underlines `… of request to "…"` in a
+browser test that has no `api` step.
+
 ## 0.6.0 — 2026-12-26
 
 - **A failure opens the check that failed.** When that check is inside an action, it used to open the

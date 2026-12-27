@@ -8,8 +8,8 @@ each release changed.
 
 | File | What it is |
 |---|---|
-| `tflw-0.6.0.tgz` | the package a project installs: the CLI, the runner, the page and the language server |
-| `tflw-vscode-0.6.0.vsix` | the VS Code extension |
+| `tflw-0.6.1.tgz` | the package a project installs: the CLI, the runner, the page and the language server |
+| `tflw-vscode-0.6.1.vsix` | the VS Code extension |
 | `sbom.cdx.json` | every third-party package compiled into those two, as a CycloneDX list |
 | `SHA256SUMS` | the checksum of each file above |
 
@@ -42,8 +42,8 @@ That proves the file arrived whole. To prove where it came from, use the
 [GitHub CLI](https://cli.github.com/):
 
 ```sh
-gh attestation verify tflw-0.6.0.tgz --repo deepak-tuteja/tflw
-gh release verify-asset v0.6.0 tflw-0.6.0.tgz --repo deepak-tuteja/tflw
+gh attestation verify tflw-0.6.1.tgz --repo deepak-tuteja/tflw
+gh release verify-asset v0.6.1 tflw-0.6.1.tgz --repo deepak-tuteja/tflw
 ```
 
 The first checks the signed record of the build: this file was built by this repository's release
