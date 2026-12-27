@@ -11,6 +11,26 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
+## [0.6.1] — 2026-12-27
+
+One fix to `tflw check`, and pages for people coming from Playwright and k6.
+
+- **A browser test can check a request its page made without an `api` step.**
+  `expect status of request to "/orders" equals 201` was refused with `TF039` unless the test also had
+  an `api` step. The same goes for `header`, `body` and `body text`.
+- **Moving from another tool:** [Coming from Playwright](https://deepak-tuteja.github.io/tflw/runbook/from-playwright)
+  and [Coming from k6](https://deepak-tuteja.github.io/tflw/runbook/from-k6).
+- **To upgrade from 0.6.0:** `npx tflw upgrade`. The VS Code extension and the GitHub Action name their own
+  version, so move those too.
+
+### Fixed
+
+- **`TF039` no longer fires on `… of request to "…"`**. That clause reads a request the page made,
+  not the last `api` step's response. It still does not stand in for an `api` step: a plain `expect status`
+  after it needs one.
+- **Three documented examples counted lists, not items**. `list "Basket" has count 2` counts the
+  lists with that name; the examples now name the items.
+
 ## [0.6.0] — 2026-12-26
 
 Three things: tests that checked nothing no longer pass, every failure says which file and line it is
