@@ -215,6 +215,21 @@ test('TF039: a UI subject needs no response — the interpreter never routes it 
   assert.deepEqual(responseDiags('test "t"\n  open "/"\n  expect button "Go" is visible\n'), []);
 });
 
+// `M279`: `of request to "…"` reads a request the PAGE made, so no `api` step is involved. The rule
+// asked only for the subject's kind, and refused SPEC §9.7's own example in a browser-only test.
+for (const subject of ['status', 'header "content-type"', 'body.total', 'body text']) {
+  test(`TF039: \`${subject} of request to\` needs no \`api\` step, and \`${subject}\` alone still does`, () => {
+    const src = (s: string) => `test "t"\n  open "/order"\n  expect ${s} contains "2"\n  check ${s} contains "2"\n`;
+    assert.deepEqual(responseDiags(src(`${subject} of request to "/orders"`)), []);
+    assert.deepEqual(responseDiags(src(subject)).map((d) => d.code), ['TF039', 'TF039']);
+  });
+}
+
+test('TF039: a read of the page\'s request does not stand in for an `api` step', () => {
+  const diags = responseDiags('test "t"\n  open "/order"\n  expect status of request to "/orders" equals 201\n  expect status equals 200\n');
+  assert.deepEqual(diags.map((d) => [d.code, d.span.start.line]), [['TF039', 4]]);
+});
+
 test('TF039: calling an action does not publish its response to the caller (FU-12)', () => {
   const src = 'action do it()\n  api GET /a\n  expect status equals 200\n\ntest "t"\n  do it()\n  expect status equals 200\n';
   const diags = responseDiags(src);
