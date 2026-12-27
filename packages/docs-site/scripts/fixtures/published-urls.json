@@ -112,6 +112,7 @@
   ],
   "getting-started.html": [
    "getting-started",
+   "start-with-claude",
    "prerequisites",
    "installing-tflw",
    "quickstart",
@@ -692,6 +693,13 @@
    "the-page",
    "a-helper-an-import-or-a-path",
    "still-stuck"
+  ],
+  "runbook/with-claude.html": [
+   "working-with-claude",
+   "start-with-this-prompt",
+   "in-a-project-that-already-uses-tflw",
+   "before-you-trust-the-result",
+   "where-to-read-next"
   ],
   "ui/a-run.html": [
    "reading-a-run",

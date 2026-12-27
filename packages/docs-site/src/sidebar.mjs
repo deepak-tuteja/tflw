@@ -165,6 +165,7 @@ export const SIDEBARS = {
         { text: 'Releases', link: '/runbook/releases' },
         { text: 'Setting up a project', link: '/runbook/project' },
         { text: 'Running a suite', link: '/runbook/running' },
+        { text: 'Working with Claude', link: '/runbook/with-claude' },
         { text: 'Working on the page', link: '/runbook/page' },
         { text: 'Working in the editor', link: '/runbook/editor' },
         { text: 'Troubleshooting', link: '/runbook/troubleshoot' },

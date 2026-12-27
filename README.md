@@ -64,6 +64,33 @@ the rest is the implementation and the evidence behind the numbers above.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
+## Start with Claude
+
+Using Claude Code or another assistant that can run commands? Open it in your project and paste this
+([what to expect](https://deepak-tuteja.github.io/tflw/runbook/with-claude)):
+
+```text
+Set up tflw in this project and write its first real test.
+
+tflw is a small language for API, browser, load and security
+tests. It is not on npm, so do not run "npm install tflw". Read
+https://deepak-tuteja.github.io/tflw/llms.txt first: it says how
+to install it and how to look up its syntax.
+
+1. Find out how my service starts and at which address. If the
+   project does not say, ask me.
+2. Install tflw and point tflw.config at my service.
+3. Choose one thing this service must never get wrong and write a
+   test of it. Check the result, not only the status code.
+4. Run "npx tflw check", then the test. Tell me what it proves,
+   and what it would miss.
+
+Ask me before a load test, a security scan, or any run against an
+address that is not this machine. If a test fails because the
+service is wrong, tell me; do not loosen the test. Keep passwords
+and tokens out of the test files.
+```
+
 ## Install & quickstart (< 5 minutes, no browser install)
 
 In any project with Node 22 or newer and an API you want to test:
