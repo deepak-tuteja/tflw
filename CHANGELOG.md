@@ -11,7 +11,7 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
-## [0.6.1] — unreleased
+## [0.6.1] — 2026-12-27
 
 One fix to `tflw check`, and pages for people coming from Playwright and k6.
 
