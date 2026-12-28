@@ -1,0 +1,64 @@
+# tflw
+
+> tflw (testFlow) is a small language and command-line tool for tests of APIs, web pages, load and
+> security. Tests are `.tflw` files; the project's settings are in `tflw.config`. It is not
+> JavaScript, YAML or Gherkin: look the syntax up, do not guess it.
+
+## Install
+
+Needs Node 22 or newer. tflw is not on npm; if a package called `tflw` ever appears there, it is
+not this project.
+In a project that is not a Node project, give the tests a folder of their own and run `npm init -y`
+in it first. Then:
+
+    npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.1/tflw-0.6.1.tgz
+    npx tflw init
+
+`tflw init` writes `tflw.config` and an example. The config's address, `tflw://demo`, is a demo:
+replace it with the address of the service under test, such as `api "http://localhost:3000"`, and
+add `web "http://localhost:5173"` if web pages are tested too.
+
+Only for tests of web pages; the second line downloads a browser, so ask first:
+
+    npm install -D playwright
+    npx tflw install-browsers
+
+## Look the syntax up
+
+The installed tool prints its documentation offline, for the version that is installed:
+
+    npx tflw docs                 every topic
+    npx tflw docs first-test      start here: requests, checks, captured values
+    npx tflw docs config          addresses, environments, secrets
+    npx tflw docs sessions        signing in
+    npx tflw docs assertions      what a check can say
+    npx tflw docs data-and-hooks  test data, tables, cleaning up
+    npx tflw docs browser-basics  web pages
+    npx tflw docs load-testing    load
+    npx tflw docs security        security scans
+    npx tflw docs patterns        what to write instead of an `if`, a loop or a sleep
+
+## Work in this order
+
+1. Read the topic for the job.
+2. Write the test. Check the result, not only the status code. Remove what the test created.
+3. `npx tflw check` runs nothing and says what to write instead. Repeat until it is clean.
+4. `npx tflw run <file>` against a running service. A failure names the file, the line, what was
+   expected and what came back.
+
+## Rules
+
+- Ask before a load test, a security scan, or a run against an address that is not this machine.
+  `npx tflw run --skip-workload` leaves the load tests out.
+- If the service is wrong, say so and leave the test red. Do not remove or loosen a check, add
+  `retry` or use `skip` without asking.
+- Secrets are read with `env(NAME)` and named under `require env` in `tflw.config`. Their values go
+  in `.env`, which git must ignore.
+
+## Pages
+
+- [Getting started](https://deepak-tuteja.github.io/tflw/getting-started): install and quickstart
+- [Setting up a project](https://deepak-tuteja.github.io/tflw/runbook/project): config, environments, sessions, secrets
+- [Running a suite](https://deepak-tuteja.github.io/tflw/runbook/running): locally and in CI
+- [Command line](https://deepak-tuteja.github.io/tflw/reference/cli): every command and flag
+- [Language specification](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md)

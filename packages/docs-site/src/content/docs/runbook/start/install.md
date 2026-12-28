@@ -27,8 +27,8 @@ npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.1/tf
 ```
 
 That is the one line the check does not run letter for letter: the release it names is built from
-the tree being checked, so the check installs that build in its place. tflw is not on npm, and a
-package called `tflw` there is not this project.
+the tree being checked, so the check installs that build in its place. tflw is not on npm; if a
+package called `tflw` ever appears there, it is not ours.
 
 
 ## The browser

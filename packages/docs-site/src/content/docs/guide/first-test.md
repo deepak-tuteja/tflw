@@ -82,6 +82,20 @@ checking that it answered *correctly*. And `{productId}` is used twice — once 
 once as an expected value — because a captured name is an ordinary value and not a special
 request-building thing.
 
+### A header on one request
+
+A header goes on a line of its own, indented under the request it belongs to. Only that request
+sends it. Here `{token}` was captured from an earlier sign-in:
+
+```tflw fragment binds=token
+api GET /me
+  header "Authorization" is "Bearer {token}"
+expect status equals 200
+expect body.email equals "ana@example.com"
+```
+
+When most of a file needs the same sign-in, use a [session](/guide/sessions) instead.
+
 ### Capturing part of a value
 
 When the value you want is inside a string — the id at the end of a `location` header, say — add

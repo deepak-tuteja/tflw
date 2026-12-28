@@ -5,6 +5,33 @@ Install & quickstart takes under 5 minutes — no browser install needed for an 
 Writing tests in VS Code? See [Editor support](/editor) for diagnostics, autocomplete, rename, and
 more, live as you type.
 
+## Start with Claude
+
+Using Claude Code or another assistant that can run commands? Open it in your project and paste this.
+[Working with Claude](/runbook/with-claude) says what to expect and what to look at afterwards.
+
+```text
+Set up tflw in this project and write its first real test.
+
+tflw is a small language for API, browser, load and security
+tests. It is not on npm, so do not run "npm install tflw". Read
+https://deepak-tuteja.github.io/tflw/llms.txt first: it says how
+to install it and how to look up its syntax.
+
+1. Find out how my service starts and at which address. If the
+   project does not say, ask me.
+2. Install tflw and point tflw.config at my service.
+3. Choose one thing this service must never get wrong and write a
+   test of it. Check the result, not only the status code.
+4. Run "npx tflw check", then the test. Tell me what it proves,
+   and what it would miss.
+
+Ask me before a load test, a security scan, or any run against an
+address that is not this machine. If a test fails because the
+service is wrong, tell me; do not loosen the test. Keep passwords
+and tokens out of the test files.
+```
+
 ## Prerequisites
 
 - **Node ≥ 22** — check with `node -v`. tflw ships zero runtime dependencies but does need a
@@ -25,8 +52,8 @@ npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.1/tf
 
 That is the file from tflw's [GitHub release](https://github.com/deepak-tuteja/tflw/releases), and
 `package.json` records it, so a teammate or a CI runner gets the same one from `npm ci`. tflw is not
-on npm: a package called `tflw` there is not this project. Before `1.0.0` a release may change
-syntax, and [upgrading](/runbook/install#_4-upgrading) says how to take one.
+on npm; if a package called `tflw` ever appears there, it is not ours. Before `1.0.0` a release may
+change syntax, and [upgrading](/runbook/install#_4-upgrading) says how to take one.
 
 
 ## Quickstart

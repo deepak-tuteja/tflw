@@ -17,8 +17,8 @@ npx tflw install-browsers     # downloads Chromium into that playwright
 ```
 
 The first line installs one exact release, from the project's
-[releases page](https://github.com/deepak-tuteja/tflw/releases), and `package.json` records it. tflw is not on npm: a package
-called `tflw` there is not this project, so in CI write `npx --no-install tflw`, which fails when
+[releases page](https://github.com/deepak-tuteja/tflw/releases), and `package.json` records it. tflw is not on npm; if a
+package called `tflw` ever appears there, it is not ours. So in CI write `npx --no-install tflw`, which fails when
 tflw is missing instead of downloading that name. With pnpm that is `pnpm exec tflw`, and with yarn
 `yarn tflw`; both run only what the project has.
 

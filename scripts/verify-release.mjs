@@ -85,7 +85,7 @@ function readTree() {
   // The Action installs its own version's file unless told otherwise.
   versions['.github/action/action.yml (default version)'] = /^  version:\n(?:    .*\n)*?    default: '([^']+)'$/m.exec(readFileSync(join(REPO, '.github', 'action', 'action.yml'), 'utf8'))?.[1];
   // The decision record quotes old links on purpose; the changelog's older entries do too, so only its top entry is read.
-  const files = execFileSync('git', ['ls-files', '*.md', '*.mdx', '*.yml', ':!DECISIONS.md', ':!CHANGELOG.md'], { cwd: REPO, encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(join(REPO, f)));
+  const files = execFileSync('git', ['ls-files', '*.md', '*.mdx', '*.yml', '*/llms.txt', ':!DECISIONS.md', ':!CHANGELOG.md'], { cwd: REPO, encoding: 'utf8' }).split('\n').filter((f) => f && existsSync(join(REPO, f)));
   const texts = Object.fromEntries(files.map((f) => [f, readFileSync(join(REPO, f), 'utf8')]));
   const changelog = readFileSync(join(REPO, 'CHANGELOG.md'), 'utf8');
   texts['CHANGELOG.md (newest entry)'] = topEntry(changelog)?.summary ?? '';

@@ -43,6 +43,7 @@ For when you know what you want to do and need the page for it.
 | When a new version is out | [Releases](/runbook/releases): what one contains, what its number promises, checking a file |
 | Once per project | [Setting up a project](/runbook/project): `tflw.config`, envs, sessions, secrets |
 | Every change | [Running a suite](/runbook/running): locally, sharded, in CI, and what the report holds |
+| Writing tests | [Working with Claude](/runbook/with-claude): a prompt to start with, and what to look at afterwards |
 | Writing tests | [Working on the page](/runbook/page): `tflw ui`, Compose and Source, a run followed live |
 | Writing tests | [Working in the editor](/runbook/editor): diagnostics, the Test Explorer, refactors |
 | When it refuses | [Troubleshooting](/runbook/troubleshoot): by what you see, not by error code |
