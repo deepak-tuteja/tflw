@@ -154,6 +154,7 @@ const view = stage({
       label.style.top = `${y}px`;
     }
     $('.visited').textContent = visited;
+    $('.pages').textContent = visited === 1 ? 'page' : 'pages';
   },
 });
 view.scene.fog = new Fog('#0a0a0b', 13, 25);

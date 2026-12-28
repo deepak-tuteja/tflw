@@ -93,6 +93,7 @@ slider.addEventListener('input', () => {
 });
 
 const mark = $('.limit');
+const panel = $('.panel');
 const point = new Vector3();
 const view = stage({
   fov: 42,
@@ -122,7 +123,8 @@ const view = stage({
     camera.lookAt(0, 4.4, -8);
     const [, y] = view.onPage(point.set(WIDTH * 0.31, LIMIT_AT, -1));
     mark.style.left = `${canvas.clientWidth - 20}px`;
-    mark.style.top = `${y}px`;
+    // The panel covers the hills on a low screen; the label stays above it.
+    mark.style.top = `${Math.min(y, panel.offsetTop - mark.offsetHeight / 2 - 6)}px`;
   },
 });
 view.scene.fog = new Fog('#0a0a0b', 17, 44);
