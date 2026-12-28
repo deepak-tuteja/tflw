@@ -94,13 +94,15 @@ check body.total equals 3600
 - `matches "<pattern>"` looks for a [regular expression](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions)
   anywhere in a text, so `matches "json"` accepts `application/json; charset=utf-8`. Use `^` and `$` to
   fix the ends.
-- `has count 3`, `has count at least 1` and `has count at most 5` count a list, or bytes.
+- `has count 3`, `has count at least 1` and `has count at most 5` count a list, bytes, or the
+  matching elements on a web page.
 - `is empty` and `is not empty` work on a text, a list or an object.
 - `is greater than` and `is less than` compare numbers and durations.
 
 `is` is optional and changes nothing: `is not visible`, `not is visible` and `not visible` mean the
 same. The [list of matchers](/reference/matchers) has them all, with examples. It is a fixed list. For a
-rule of your own, [call a helper in JavaScript](/guide/actions).
+rule of your own, [call a helper in JavaScript](/guide/actions). Every rule in full is in
+[SPEC.md §6](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#6-assertions-p1316-).
 
 ### Field names with spaces, dashes or numbers {#keys-that-are-not-bare-words}
 
@@ -177,6 +179,8 @@ expect status equals 201
 
 expect {receipt} matches file "./receipt.png"
 ```
+
+`matches file` is one of the few comparisons that work on a value you kept.
 
 ### A request that should not get through {#connection-failure-assertions}
 
