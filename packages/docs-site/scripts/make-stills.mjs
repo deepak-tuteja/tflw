@@ -14,7 +14,7 @@ import { serveDist } from './serve-dist.mjs';
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), '../public');
 /** Each scene, its page, when it shows what its words say, and where the words beside it end. */
 const SCENES = [
-  ['home', '', () => parseFloat(document.querySelector('.kinds button').style.getPropertyValue('--p')) > 0.6, 0.36],
+  ['home', '', () => parseFloat(document.querySelector('.kinds a').style.getPropertyValue('--p')) > 0.6, 0.36],
   ['api', 'guide/functional', () => document.querySelector('.says').textContent.startsWith('3 checks'), 0.4],
   ['browser', 'guide/browser', () => !document.querySelector('.code div:not(.ok)'), 0.4],
   ['load', 'guide/performance', () => Number(document.querySelector('.users').textContent) > 45, 0],

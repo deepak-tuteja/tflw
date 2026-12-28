@@ -116,7 +116,7 @@ test('the controls answer the keyboard', async () => {
     await page.close();
   };
   await Promise.all([
-    press('home', '.kind:nth-child(3) button', 'Enter', () => document.querySelector('.kind:nth-child(3) button').ariaPressed === 'true'),
+    press('home', '.kinds a:nth-child(3)', 'Enter', () => document.querySelector('.kinds a:nth-child(3)').classList.contains('chosen')),
     press('api', '.do', 'Enter', () => /expected body\.\w+ to equal 2800, but got 1400/.test(document.querySelector('.says').textContent)),
     press('browser', '.do', 'Space', () => document.querySelector('.do').textContent === 'Put it back'),
     press('load', '#crowd', 'End', () => document.querySelector('.top').classList.contains('over') && document.querySelector('.people').textContent === '100'),
@@ -186,8 +186,29 @@ test('the words can be read: enough contrast in the dark version and in the ligh
 test('the home page leads to every other main page, from the opening and from the row under it', async () => {
   const { page } = await open('', { reducedMotion: 'reduce' });
   const pages = Object.values(TOPS).filter(Boolean).sort();
-  for (const row of ['.kind a', '.kinds-row a']) {
+  for (const row of ['.kinds a', '.kinds-row a']) {
     assert.deepEqual((await page.locator(row).evaluateAll((all) => all.map((a) => a.pathname.replace('/tflw/', '')))).sort(), pages, row);
   }
   await page.close();
+});
+
+test('on the home page the first click picks a window and the second opens its page; with no scene, one click opens it', async () => {
+  const { page } = await open('');
+  await isLive(page);
+  // The row already in front counts as unpicked until the reader picks it.
+  for (const [n, path] of [[1, TOPS.api], [3, TOPS.load]]) {
+    await page.goto(site.base);
+    await isLive(page);
+    const row = page.locator(`.kinds a:nth-child(${n})`);
+    await row.click();
+    assert.equal(page.url(), site.base, 'still on the home page');
+    assert.ok(await row.locator('.open').isVisible(), 'and the row says what the next click does');
+    await row.click();
+    await page.waitForURL(site.base + path);
+  }
+  await page.close();
+  const calm = await open('', { reducedMotion: 'reduce' });
+  await calm.page.locator('.kinds a:nth-child(4)').click();
+  await calm.page.waitForURL(site.base + TOPS.security);
+  await calm.page.close();
 });

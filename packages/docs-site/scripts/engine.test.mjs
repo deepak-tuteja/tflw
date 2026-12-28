@@ -33,7 +33,7 @@ crawl "every page a visitor can reach"
 `;
 
 /** What a run said, without its times and without the port the shop was on. */
-const said = (report) => report.tests.map((t) => [t.name, t.ok, ...(t.steps ?? []).map((s) => `${s.ok ? '✓' : '✗'} ${s.source} :: ${s.detail.replace(/\(?[\d.]+ ?ms\)?/g, '').replace(/127\.0\.0\.1:\d+/g, 'shop')}`)]);
+const said = (report) => report.tests.map((t) => [t.name, t.ok, ...(t.steps ?? []).map((s) => `${s.ok ? '✓' : '✗'} ${s.source} :: ${s.detail.replace(/\(?[\d.]+ ?ms\)?/g, '')}`.replace(/127\.0\.0\.1:\d+/g, 'shop'))]);
 
 let site;
 let expected;

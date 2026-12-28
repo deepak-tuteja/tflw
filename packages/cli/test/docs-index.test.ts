@@ -29,13 +29,13 @@ test('every topic appears exactly once, and nothing else appears', () => {
 test('the list is grouped the way the site\'s sidebar is, in its order', () => {
   // The order a caller passes is ignored: `docsCommand` passes the slugs sorted, and the listing is
   // still the sidebar's, which is written to be read from the top.
-  assert.deepEqual(groups, ['Start here', 'Functional testing', 'Performance testing', 'Security & vulnerability testing', 'Running & reporting', 'Reference']);
+  assert.deepEqual(groups, ['Start here', 'API', 'Browser', 'Load', 'Security', 'Reports and CI', 'Your project', 'Reference']);
   assert.deepEqual(listedSlugs, slugs);
 });
 
 test('a topic line carries the sidebar\'s name for the page', () => {
   assert.match(rendered, /^ {2}matchers\s+Matchers$/m);
-  assert.match(rendered, /^ {2}security-scanning\s+Hygiene scanning$/m);
+  assert.match(rendered, /^ {2}security-scanning\s+Unsafe answers$/m);
 });
 
 test('a group\'s overview page does not repeat the group heading beside itself', () => {
@@ -43,7 +43,7 @@ test('a group\'s overview page does not repeat the group heading beside itself',
   const lines = rendered.split('\n');
   const at = lines.findIndex((l) => l.trim() === 'functional');
   assert.ok(at > 0, 'expected `functional` on a line of its own');
-  assert.equal(lines[at - 1], 'Functional testing');
+  assert.equal(lines[at - 1], 'API');
 });
 
 test('column alignment is per group, not across the whole list', () => {

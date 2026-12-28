@@ -360,10 +360,12 @@ test('every printable node in the corpus re-parses to the node it was printed fr
   // dense in nodes by design. 620 -> 795.
   // `M277`: nine of the glances' tests sent a request and asserted nothing, which is now `TF098`; each
   // gained one `expect`, and a load glance the two rate thresholds. 795 -> 806.
-  const EXPECTED_NODES = 806;
+  // The docs site's example project, eight tests and a crawl. 806 -> 886.
+  const EXPECTED_NODES = 886;
   // `M270`: the Grammar page's ten glances (`packages/docs-site/src/grammar/*.tflw`), written to be
   // whole files so that this corpus, the editor and a reader's paste all read them as one: 28 -> 38.
-  const EXPECTED_FILES = 38;
+  // The docs site's example project (`packages/docs-site/example/`): 38 -> 43.
+  const EXPECTED_FILES = 43;
   assert.equal(filesRead, EXPECTED_FILES, `the corpus read ${filesRead} files, expected ${EXPECTED_FILES} — a fixture was added or lost`);
   assert.equal(total, EXPECTED_NODES, `the corpus round-tripped ${total} nodes, expected ${EXPECTED_NODES} — move the number in the change that moved the corpus`);
   assert.deepEqual(mismatches, [], `\n${mismatches.slice(0, 10).join('\n\n')}\n`);
@@ -486,7 +488,8 @@ test('every clean file in the corpus round-trips through the printer whole', () 
   // `M234` `C` — the example's seven new files, every one of which round-trips whole: 19 -> 26.
   // `M240` `A` — the same two files, both round-tripping whole: 26 -> 28.
   // `M270` — the Grammar page's ten glances, every one round-tripping whole: 28 -> 38.
-  const EXPECTED_CORPUS_FILES = 38;
+  // The docs site's example project, every file round-tripping whole: 38 -> 43.
+  const EXPECTED_CORPUS_FILES = 43;
   assert.equal(
     corpusRoundTripped,
     EXPECTED_CORPUS_FILES,

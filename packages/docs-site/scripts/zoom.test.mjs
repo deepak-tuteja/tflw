@@ -41,6 +41,8 @@ const serve = async () => {
 };
 
 const openOnAShot = async (page, base) => {
+  // The first picture of each pair is the light one, and the site opens dark.
+  await page.addInitScript(() => localStorage.setItem('starlight-theme', 'light'));
   await page.goto(`${base}/ui/`);
   const shot = page.locator('.sl-markdown-content img').first();
   await shot.waitFor({ state: 'attached' });

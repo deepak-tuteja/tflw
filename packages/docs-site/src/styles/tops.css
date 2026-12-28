@@ -250,7 +250,7 @@ main:has(.top) > .content-panel {
   margin: 24px 0 30px;
 }
 
-.top .kinds button {
+.top .kinds a {
   all: unset;
   box-sizing: border-box;
   position: relative;
@@ -260,8 +260,8 @@ main:has(.top) > .content-panel {
   transition: color 0.25s;
 }
 
-.top .kinds button::before,
-.top .kinds button::after {
+.top .kinds a::before,
+.top .kinds a::after {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
@@ -269,37 +269,31 @@ main:has(.top) > .content-panel {
   background: var(--line);
 }
 
-.top .kinds button::after {
+.top .kinds a::after {
   background: var(--sl-color-accent);
   transform: scaleY(0);
   transform-origin: top;
 }
 
-.top .kinds button[aria-pressed='true']::after {
+.top .kinds a[aria-current='true']::after {
   transform: scaleY(var(--p, 0));
 }
 
-.top .kind {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.top .kind button {
-  flex: 1;
-}
-
-.top .kind a {
-  padding: 8px 4px;
+.top .kinds .open {
+  position: absolute;
+  top: 50%;
+  right: 0;
   color: var(--sl-color-accent);
   font-size: 0.875rem;
-  text-decoration: none;
-  white-space: nowrap;
+  font-style: normal;
+  transform: translateY(-50%);
+  visibility: hidden;
 }
 
-.top .kind a:hover {
-  text-decoration: underline;
+/* The next click opens the page: a row picked by the reader, or any row while nothing moves. */
+.top .kinds a.chosen .open,
+.top[data-still] .kinds a:hover .open {
+  visibility: visible;
 }
 
 .top .kinds b {
@@ -315,19 +309,16 @@ main:has(.top) > .content-panel {
   line-height: 1.45;
 }
 
-.top .kinds button:is(:hover, [aria-pressed='true'] span) {
+.top .kinds a:is(:hover, [aria-current='true'] span) {
   color: var(--sl-color-gray-2);
 }
 
-.top .kinds button:is([aria-pressed='true'], :disabled) {
+.top .kinds a[aria-current='true'],
+.top[data-still] .kinds a {
   color: var(--sl-color-white);
 }
 
-.top .kinds button:disabled {
-  cursor: default;
-}
-
-.top :is(.kinds, .find) button:focus-visible {
+.top :is(.kinds a, .find button):focus-visible {
   outline: 2px solid var(--sl-color-accent);
   outline-offset: 3px;
   border-radius: 4px;
@@ -760,18 +751,23 @@ main:has(.top) > .content-panel {
     margin: 18px 0 20px;
   }
 
-  .top .kinds button {
+  .top .kinds a {
     padding: 4px 0 4px 12px;
   }
 
-  /* The row of links under the opening does this on a phone. */
-  .top .kind a,
   .top .kinds span {
     display: none;
   }
 
   .top .kinds b {
     font-size: 0.94rem;
+  }
+
+  .top .kinds .open {
+    position: static;
+    display: block;
+    font-size: 0.75rem;
+    transform: none;
   }
 
   .top.load .split {

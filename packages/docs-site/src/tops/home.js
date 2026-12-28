@@ -304,7 +304,8 @@ windows.forEach((w) => w.paint(99));
 
 const HOLD = 6.6; // seconds a window stays in front
 const LIGHT = [1, 0.42, 0.24, 0.13, 0.06]; // how bright each place in the row is
-const buttons = $$('.kinds button');
+const rows = $$('.kinds a');
+const CHOSEN = 20; // seconds a window the reader picked stays in front
 let front = 0;
 let clock = 0;
 let chosen = false;
@@ -314,12 +315,22 @@ function show(i, byReader = false) {
   front = i;
   clock = 0;
   chosen = byReader;
-  buttons.forEach((b, j) => {
-    b.setAttribute('aria-pressed', String(j === i));
-    b.style.setProperty('--p', 0);
+  rows.forEach((row, j) => {
+    row.setAttribute('aria-current', String(j === i));
+    row.classList.toggle('chosen', byReader && j === i);
+    row.style.setProperty('--p', byReader ? 1 : 0);
   });
 }
-buttons.forEach((b, i) => b.addEventListener('click', () => show(i, true)));
+/** The first press brings a window to the front; a press on the one the reader picked opens its page. */
+const opens = (i) => chosen && i === front;
+rows.forEach((row, i) =>
+  row.addEventListener('click', (e) => {
+    const newTab = e.metaKey || e.ctrlKey || e.shiftKey;
+    if (newTab || opens(i) || row.closest('[data-still]')) return;
+    e.preventDefault();
+    show(i, true);
+  }),
+);
 
 const view = stage({
   fov: 32,
@@ -327,9 +338,9 @@ const view = stage({
   frame({ t, dt, camera, pointer }) {
     if (over !== front || clock < HOLD - 0.3) clock += dt;
     if (clock > HOLD && !chosen) show((front + 1) % count);
-    if (clock > 9) chosen = false;
+    if (chosen && clock > CHOSEN) show((front + 1) % count);
     windows[front].paint(clock);
-    buttons[front].style.setProperty('--p', chosen ? 1 : Math.min(1, clock / HOLD));
+    rows[front].style.setProperty('--p', chosen ? 1 : Math.min(1, clock / HOLD));
     windows.forEach((w, i) => {
       const place = (i - front + count) % count;
       const lifted = i === over && place > 0;
@@ -349,5 +360,5 @@ const view = stage({
   },
 });
 view.scene.add(group);
-pointAt(view, windows.map((w) => w.mesh), { over: (i) => (over = i), press: (i) => show(i === front ? (i + 1) % count : i, true) });
+pointAt(view, windows.map((w) => w.mesh), { over: (i) => (over = i), press: (i) => (opens(i) ? rows[i].click() : show(i, true)) });
 show(0);

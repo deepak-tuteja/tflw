@@ -27,7 +27,7 @@ const chapters = chaptersOf(pathOf(entry.id));
 
 <section class:list={['top', top, 'not-content']} data-top={top} data-still>
   {/* The id this page's old title had (`PageTitle.astro`), so a link to it still lands. */}
-  <span id={vitepressSlug(entry.data.title)}></span>
+  <span id={vitepressSlug(entry.data.title)} style="position: absolute"></span>
   <canvas aria-hidden="true" data-pictures={pictures && JSON.stringify(pictures)}></canvas>
   {/* Before the picture, so a page that will draw its scene never fetches it. */}
   <script is:inline>
@@ -53,7 +53,7 @@ const chapters = chaptersOf(pathOf(entry.id));
     report: () => import('../tops/report.js'),
   };
   const top = document.querySelector<HTMLElement>('.top')!;
-  const usable = (yes: boolean): void => top.querySelectorAll<HTMLButtonElement>('.kinds button, .find button').forEach((b) => (b.disabled = !yes));
+  const usable = (yes: boolean): void => top.querySelectorAll<HTMLButtonElement>('.find button').forEach((b) => (b.disabled = !yes));
   const still = (): void => {
     top.dataset.still = '';
     delete top.dataset.live;

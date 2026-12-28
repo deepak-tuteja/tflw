@@ -2990,8 +2990,8 @@ test('`tflw docs` with no topic lists every page under the site\'s own groups', 
   // `M263` made the topics the site's pages and the groups its sidebar's.
   const { stdout } = await execFileAsync('node', [cliEntry, 'docs']);
   assert.match(stdout, /Topics:/);
-  assert.match(stdout, /^Functional testing$/m);
-  assert.match(stdout, /^ {2}assertions\s+Assertions in depth$/m);
+  assert.match(stdout, /^API$/m);
+  assert.match(stdout, /^ {2}assertions\s+Check the answer$/m);
   // A group's overview page is named by the heading right above it, so it stays bare.
   assert.match(stdout, /^ {2}functional$/m);
   assert.match(stdout, /^Reference$/m);

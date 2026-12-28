@@ -159,10 +159,10 @@ npx tflw docs
 tflw docs <topic> [section] — print a page of tflw's documentation. Topics:
 …
 Reference
+  cli          Commands
   matchers     Matchers
   generators   Generators
-  cli          CLI flags
-  diagnostics  Diagnostic codes
+  diagnostics  Error codes
 
 run `tflw docs <topic>` to read one, e.g. `tflw docs matchers`, or `tflw docs <topic> <section>` for one part, e.g. `tflw docs cli run`.
 the same pages, with pictures, are at https://deepak-tuteja.github.io/tflw.

@@ -182,7 +182,9 @@ test('every test in the corpus classifies, and a third of them land in more than
   // `M270`: the Grammar page's glances (`packages/docs-site/src/grammar/`), ten whole `.tflw` files
   // a reader can paste — twelve tests in the six that were files from the start, and one each in the
   // four step glances, which are wrapped in a `test` so that they are files too. 93 -> 109.
-  const EXPECTED_TESTS = 109;
+  // The docs site's example project (`packages/docs-site/example/`), five files its main pages are
+  // drawn from: eight tests, and a crawl. 109 -> 117.
+  const EXPECTED_TESTS = 117;
   assert.equal(mine.total, EXPECTED_TESTS,
     `the corpus classified ${mine.total} tests, expected ${EXPECTED_TESTS} — move the number in the change that moved the corpus`);
 
