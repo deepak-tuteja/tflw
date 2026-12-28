@@ -1,10 +1,27 @@
 {
  "//": "Every page the docs site publishes and every heading id on it — `verify-url-parity.mjs` (M269, D1441). Recorded from the last VitePress build (vitepress 1.6.4) before the move to Starlight; refresh with `node scripts/verify-url-parity.mjs --write` only when a page or heading is meant to go or arrive.",
  "pages": {
-  "404.html": [],
+  "404.html": [
+   "there-is-no-page-here"
+  ],
   "changelog.html": [
    "changelog",
    "changelog-1",
+   "_0-6-1-—-2026-12-27",
+   "fixed",
+   "_0-6-0-—-2026-12-26",
+   "changed-—-a-check-that-looked-at-nothing-does-not-pass-m277",
+   "added-—-the-requests-a-load-test-s-error-rate-hides-m277",
+   "added-—-pages-for-people-coming-from-postman-and-bruno-m277",
+   "added-—-a-failure-says-where-it-is-m277",
+   "fixed-m277",
+   "_0-5-0-—-2026-12-24",
+   "added-—-releases-on-github-and-tflw-upgrade-m274",
+   "changed-—-snapshot-comparison-measures-colour-closer-to-the-eye-m273",
+   "changed-—-dependencies-back-to-no-high-advisory-and-a-watch-that-reports-itself-m271",
+   "changed-—-the-docs-site-s-long-pages-are-read-by-their-rail-m270",
+   "fixed-—-the-docs-site-s-layout-after-the-move-m269b",
+   "changed-—-the-docs-site-runs-on-starlight-m269",
    "changed-—-tflw-doctor-s-✓-means-the-run-starts-m267",
    "added-—-an-env-block-may-require-its-own-secrets-m266",
    "removed-—-report-last-run-json-m265",
@@ -95,7 +112,7 @@
    "changed-—-the-page-s-first-five-minutes-m240",
    "_0-1-0-—-2026-07-06",
    "added",
-   "fixed"
+   "fixed-1"
   ],
   "editor.html": [
    "editor-support",
@@ -112,15 +129,16 @@
   ],
   "getting-started.html": [
    "getting-started",
-   "start-with-claude",
    "prerequisites",
    "installing-tflw",
    "quickstart",
-   "your-first-test"
+   "your-first-test",
+   "prefer-a-page-to-a-terminal",
+   "start-with-claude",
+   "where-to-go-next"
   ],
   "grammar.html": [
    "grammar",
-   "testflow-grammar",
    "lexical",
    "program-structure",
    "tests-structure-§4",
@@ -194,6 +212,10 @@
    "element",
    "waiting-ui-state-assertions",
    "waiting-on-purpose-—-pause"
+  ],
+  "guide/browser.html": [
+   "set-it-up-once",
+   "mix-it-with-api-steps"
   ],
   "guide/ci-and-reporting.html": [
    "ci-reporting-safety",
@@ -290,6 +312,7 @@
    "writing-your-first-test",
    "capturing-values",
    "chaining-a-captured-value-forward",
+   "a-header-on-one-request",
    "capturing-part-of-a-value",
    "a-graphql-request",
    "files-in-a-multipart-request",
@@ -299,7 +322,6 @@
    "worked-examples"
   ],
   "guide/functional.html": [
-   "functional-testing",
    "what-each-chapter-answers",
    "one-file-both-halves",
    "where-to-go-next",
@@ -322,6 +344,7 @@
   "guide/load-results.html": [
    "thresholds-results-validation",
    "thresholds-—-the-pass-fail-gate",
+   "resend-rate",
    "the-generator-diagnoses-itself",
    "four-exit-codes-not-two",
    "validated-against-k6-and-artillery",
@@ -355,11 +378,14 @@
    "a-call-your-app-makes-outward"
   ],
   "guide/performance.html": [
-   "performance-testing",
    "what-each-chapter-answers",
    "the-two-models-live-in-one-file",
    "where-to-go-next",
    "the-same-work-in-the-page"
+  ],
+  "guide/reports.html": [
+   "run-it-and-read-it",
+   "secrets-stay-out"
   ],
   "guide/retry-and-polling.html": [
    "retry-polling-flaky-handling",
@@ -385,7 +411,6 @@
    "related"
   ],
   "guide/security.html": [
-   "security-vulnerability-testing",
    "what-each-chapter-answers",
    "three-questions-one-response",
    "what-a-green-scan-does-not-claim",
@@ -424,10 +449,14 @@
    "value-transforms"
   ],
   "index.html": [
-   "why-tflw"
+   "try-it",
+   "when-a-test-fails",
+   "pick-your-start",
+   "install"
   ],
   "playground/index.html": [
-   "playground"
+   "playground",
+   "what-it-can-t-do-here"
   ],
   "reference/cli.html": [
    "cli-flags-reference",
@@ -448,6 +477,7 @@
    "tflw-export",
    "tflw-merge-report-dir",
    "tflw-doctor",
+   "tflw-upgrade",
    "tflw-ui-dir",
    "tflw-docs-topic-section",
    "tflw-spec-json",
@@ -456,13 +486,149 @@
    "global"
   ],
   "reference/diagnostics.html": [
-   "diagnostic-codes-reference"
+   "diagnostic-codes-reference",
+   "lexer",
+   "tf001",
+   "tf002",
+   "tf003",
+   "tf045",
+   "tf046",
+   "tf047",
+   "tf048",
+   "tf049",
+   "tf050",
+   "parser",
+   "tf010",
+   "tf011",
+   "tf012",
+   "tf013",
+   "tf014",
+   "tf015",
+   "tf016",
+   "tf023",
+   "tf072",
+   "tf075",
+   "checker",
+   "tf026",
+   "tf027",
+   "tf028",
+   "tf030",
+   "tf031",
+   "tf032",
+   "tf035",
+   "tf036",
+   "tf037",
+   "tf038",
+   "tf039",
+   "tf040",
+   "tf041",
+   "tf042",
+   "tf043",
+   "tf044",
+   "tf051",
+   "tf052",
+   "tf053",
+   "tf054",
+   "tf055",
+   "tf056",
+   "tf057",
+   "tf058",
+   "tf059",
+   "tf060",
+   "tf061",
+   "tf062",
+   "tf063",
+   "tf064",
+   "tf066",
+   "tf070",
+   "tf071",
+   "tf073",
+   "tf077",
+   "tf078",
+   "tf083",
+   "tf084",
+   "tf085",
+   "tf086",
+   "tf088",
+   "tf089",
+   "tf090",
+   "tf091",
+   "tf092",
+   "tf095",
+   "tf096",
+   "tf098",
+   "tf099",
+   "config",
+   "tf020",
+   "tf021",
+   "tf022",
+   "tf024",
+   "tf025",
+   "tf029",
+   "tf074",
+   "tf076",
+   "tf081",
+   "tf082",
+   "tf087",
+   "tf093",
+   "tf094",
+   "tf097",
+   "load",
+   "tf033",
+   "tf034",
+   "runtime",
+   "tf065",
+   "tf067",
+   "tf068",
+   "tf079",
+   "tf080"
   ],
   "reference/generators.html": [
-   "generators-reference"
+   "generators-reference",
+   "unique",
+   "unique-prefix",
+   "unique-email",
+   "unique-number",
+   "unique-like",
+   "unique-uuid",
+   "random",
+   "random-number",
+   "random-date",
+   "random-of",
+   "random-string",
+   "random-like",
+   "random-uuid",
+   "random-password",
+   "transform",
+   "transform-base64",
+   "transform-hex",
+   "transform-length",
+   "transform-join",
+   "transform-url"
   ],
   "reference/matchers.html": [
-   "matchers-reference"
+   "matchers-reference",
+   "equals",
+   "contains",
+   "matches-regex",
+   "matches-subset",
+   "matches-schema",
+   "matches-file",
+   "greater-less-than",
+   "has-count",
+   "has-count-at-least",
+   "has-count-at-most",
+   "is-empty",
+   "has-value",
+   "state-word",
+   "connects",
+   "fails",
+   "was-made",
+   "has-no-a11y-violations",
+   "has-no-security-violations",
+   "has-no-authorization-violations",
+   "has-no-input-handling-violations",
+   "matches-snapshot"
   ],
   "runbook/editor.html": [
    "working-in-the-editor",
@@ -548,6 +714,7 @@
   "runbook/index.html": [
    "runbook",
    "start-here-the-walkthrough",
+   "coming-from-another-tool",
    "how-tos-by-topic"
   ],
   "runbook/install.html": [
@@ -580,6 +747,12 @@
    "what-a-release-contains",
    "what-the-version-number-promises",
    "checking-a-file-you-downloaded"
+  ],
+  "runbook/right-for-you.html": [
+   "is-tflw-right-for-you",
+   "choose-tflw-when",
+   "choose-something-else-when",
+   "already-have-tests"
   ],
   "runbook/running.html": [
    "running-a-suite",

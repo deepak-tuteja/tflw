@@ -3,6 +3,7 @@
 // scene that three.js draws (`src/tops/`). With motion turned off, without WebGL, on a computer too
 // slow for it or with no script at all, a still picture of the scene stands there instead, which is
 // how the page is written: `data-still` is taken off only when the scene is about to load.
+import { vitepressSlug } from '../lib/slug.mjs';
 import { chaptersOf, pathOf } from '../lib/navigation.mjs';
 import Home from './tops/Home.astro';
 import Api from './tops/Api.astro';
@@ -25,6 +26,8 @@ const chapters = chaptersOf(pathOf(entry.id));
 ---
 
 <section class:list={['top', top, 'not-content']} data-top={top} data-still>
+  {/* The id this page's old title had (`PageTitle.astro`), so a link to it still lands. */}
+  <span id={vitepressSlug(entry.data.title)}></span>
   <canvas aria-hidden="true" data-pictures={pictures && JSON.stringify(pictures)}></canvas>
   {/* Before the picture, so a page that will draw its scene never fetches it. */}
   <script is:inline>

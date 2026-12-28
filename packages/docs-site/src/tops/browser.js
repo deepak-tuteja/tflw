@@ -134,7 +134,8 @@ const view = stage({
       part.z += ((on ? 1.05 : 0.26 + far * (i % 2 ? 1 : 0.5)) - part.z) * near;
       const done = clock > doneAt(part.line);
       const { mesh, shadow, edge } = part;
-      mesh.material.map = done ? filled : empty;
+      // The sentence about the saved order is not on the page until the order is saved.
+      mesh.material.map = done || part === TOAST ? filled : empty;
       mesh.position.set(part.x, part.y, part.z);
       mesh.scale.setScalar(on ? 1.14 : 1);
       mesh.renderOrder = on ? 6 : 3;

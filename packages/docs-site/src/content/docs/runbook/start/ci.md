@@ -1,8 +1,7 @@
 # 9. CI
 
-A suite earns its keep when it runs on every change without anyone remembering to run it. This
-chapter puts the Coffee Shelf's suite in a CI job: what to run, what to keep, how to split a slow
-suite across machines and join the halves, and how to send a run to your tracing system.
+This chapter runs the Coffee Shelf's tests on every change: what to run, what to keep, how to split a
+slow suite across machines, and how to send a run to your tracing system.
 
 ## What CI installs
 

@@ -1,0 +1,108 @@
+/* What a run said (`src/lib/run-view.js`). */
+.run-result {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--sl-color-gray-2);
+}
+
+.run-result p {
+  margin: 0;
+}
+
+.run-test {
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 10px;
+}
+
+.run-test.no {
+  border-color: color-mix(in srgb, var(--tflw-bad) 55%, transparent);
+}
+
+.run-test summary {
+  display: flex;
+  gap: 0.625rem;
+  cursor: pointer;
+  list-style: none;
+  color: var(--sl-color-white);
+}
+
+.run-test summary b {
+  font-weight: 600;
+}
+
+.run-time {
+  margin-inline-start: auto;
+  color: var(--sl-color-gray-3);
+}
+
+.run-test.ok .run-mark,
+.run-verdict.ok {
+  color: var(--tflw-ok);
+}
+
+.run-test.no .run-mark,
+.run-verdict.no {
+  color: var(--tflw-bad);
+}
+
+.run-steps {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0.625rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-steps li {
+  padding-inline-start: 1.375rem;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+
+.run-steps li::before {
+  content: '✓';
+  position: absolute;
+  left: 0;
+  color: var(--tflw-ok);
+}
+
+.run-steps li.no::before {
+  content: '✗';
+  color: var(--tflw-bad);
+}
+
+.run-steps code {
+  padding: 0;
+  background: none;
+  font-family: var(--sl-font-mono, var(--sl-font-system-mono));
+  font-size: 0.8125rem;
+  color: var(--sl-color-white);
+}
+
+.run-says {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.run-steps li.no .run-says {
+  color: var(--tflw-bad);
+}
+
+.run-at {
+  font-size: 0.8125rem;
+  color: var(--sl-color-gray-3);
+}
+
+.run-verdict {
+  font-family: var(--sl-font-mono, var(--sl-font-system-mono));
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.run-elsewhere {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 10px;
+}

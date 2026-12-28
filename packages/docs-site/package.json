@@ -8,6 +8,8 @@
     "brand": "node scripts/generate-brand-assets.mjs",
     "dev": "node scripts/build-engine.mjs && astro dev",
     "build": "node scripts/build-engine.mjs && astro build --force",
+    "examples": "node example/run.mjs",
+    "stills": "node scripts/make-stills.mjs",
     "preview": "astro preview",
     "test": "node --test scripts/*.test.mjs && node scripts/verify-docs.mjs && node scripts/verify-construct-homes.mjs",
     "test:links": "node scripts/verify-links.mjs && node scripts/verify-sidebars.mjs && node scripts/verify-url-parity.mjs && node scripts/verify-url-parity.mjs --self-test"

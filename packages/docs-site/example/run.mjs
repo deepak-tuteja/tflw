@@ -2,7 +2,8 @@
 // number, a message or a finding on those pages is one a run produced.
 //
 //   node example/run.mjs            run them and write the data and the pictures
-//   node example/run.mjs --check    run them and compare with what is written, times aside
+//   node example/run.mjs --check    run them and compare with what is written, times aside. The shop
+//                                   answers at once then, so a slow computer changes no result
 //
 // Every example gets a shop of its own on a free port, so they run side by side. Needs the built
 // CLI (`npm run build`) and Playwright's Chromium.
@@ -23,6 +24,7 @@ const PICTURES = join(here, '../public/tops');
 /** The sizes of crowd the Load page's slider stops at. What it shows in between is worked out. */
 const CROWDS = [1, 10, 20, 30, 40, 50, 60, 80, 100];
 
+const checking = process.argv.includes('--check');
 const addressOf = (server) => `http://127.0.0.1:${server.address().port}`;
 const stop = (server) => (server.close(), server.closeAllConnections());
 
@@ -61,7 +63,7 @@ const round = (n) => Math.round(n * 100) / 100;
 /** The four tests of `shop.tflw`: a pass of each kind, and the one real failure. */
 async function shop() {
   const source = readFileSync(join(here, 'shop/shop.tflw'), 'utf8').split('\n');
-  const report = await run('shop', await startShop(0, { doorOpen: true, busy: true }));
+  const report = await run('shop', await startShop(0, { doorOpen: true, busy: !checking }));
   must(report.passed === 3 && report.failed === 1 && report.findings.length === 1, 'shop.tflw should pass three tests and find the open cookie');
   const [finding] = report.findings;
   return {
@@ -125,10 +127,10 @@ async function sums() {
 async function crowd() {
   return Promise.all(
     CROWDS.map(async (users) => {
-      const report = await run('crowd', await startShop(0, { busy: true }), (s) => s.replace('hold 1 users', `hold ${users} users`));
+      const report = await run('crowd', await startShop(0, { busy: !checking }), (s) => s.replace('hold 1 users for 6s', `hold ${users} users for ${checking ? 1 : 6}s`));
       const { metrics } = report.tests[0];
       must(metrics.failures === 0, `the crowd of ${users} had failed requests`);
-      return { users, ok: report.tests[0].ok, requests: metrics.iterations, p95: metrics.durations.p95, histogram: metrics.histogram.map((b) => [b.value, b.count]) };
+      return { users, crowdPassed: report.tests[0].ok, requests: metrics.iterations, p95: metrics.durations.p95, histogram: metrics.histogram.map((b) => [b.value, b.count]) };
     }),
   );
 }
@@ -224,7 +226,7 @@ async function form() {
 }
 
 /** What must not differ between two runs: everything except how long things took. */
-const TIMES = new Set(['ms', 'p50', 'p95', 'requests', 'histogram', 'boxes']);
+const TIMES = new Set(['ms', 'p50', 'p95', 'crowdPassed', 'requests', 'histogram', 'boxes']);
 const facts = (value) =>
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
@@ -235,7 +237,7 @@ const files = { 'shop.json': { ...ran, wrong }, 'crowd.json': crowds, 'crawl.jso
 const text = JSON.stringify(files);
 for (const name of [userInfo().username, hostname(), hostname().split('.')[0]]) must(!text.toLowerCase().includes(name.toLowerCase()), 'the name of this computer or its user is in the examples\' data');
 
-if (process.argv.includes('--check')) {
+if (checking) {
   for (const [name, value] of Object.entries(files)) {
     const written = JSON.parse(readFileSync(join(DATA, name), 'utf8'));
     must(JSON.stringify(facts(written)) === JSON.stringify(facts(value)), `src/tops/data/${name} no longer says what tflw answers. Run: node example/run.mjs`);

@@ -676,10 +676,28 @@ main:has(.top) > .content-panel {
     padding-top: 24px;
   }
 
-  .top .still {
-    object-position: center bottom;
-    inset: auto 0 40px;
-    height: 48%;
+  /* Under the words, not behind them. */
+  .top:not(.load) .still {
+    position: static;
+    order: 1;
+    height: auto;
+    max-height: 22rem;
+    margin-top: 24px;
+    object-position: center;
+  }
+
+  .top.load .still {
+    object-fit: cover;
+  }
+
+  .top.report[data-live] {
+    min-height: 900px;
+  }
+
+  .top.report[data-live] .note {
+    position: absolute;
+    top: 780px;
+    max-width: 70%;
   }
 
   .top .tag,

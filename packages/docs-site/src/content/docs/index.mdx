@@ -1,0 +1,44 @@
+---
+title: tflw
+template: splash
+top: home
+hero: {}
+tableOfContents: false
+---
+
+import TryIt from '../../components/home/TryIt.astro';
+import Failure from '../../components/home/Failure.astro';
+import Starts from '../../components/home/Starts.astro';
+
+## Try it
+
+This test buys two bags of coffee from a small shop and checks the total. Change something and press
+Run. tflw and the shop both run inside this page.
+
+<TryIt />
+
+## When a test fails
+
+You get the line, what is wrong, and what to look at. This one is from the run at the top of the page:
+
+<Failure />
+
+[Read more about reports](/guide/reports)
+
+<span id="why-tflw"></span>
+
+## Pick your start
+
+<Starts />
+
+## Install
+
+You need Node 22 or newer. In your project's folder:
+
+```sh
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.1/tflw-0.6.1.tgz
+npx tflw init
+npx tflw run
+```
+
+That writes a first test and runs it. [Getting started](/getting-started) goes on from there.

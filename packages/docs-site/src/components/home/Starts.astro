@@ -1,0 +1,41 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const starts = [
+  { link: '/getting-started', title: 'New to testing', says: 'Install it, write one test, and go on step by step.' },
+  { link: '/runbook/right-for-you', title: 'Coming from another tool', says: 'See what tflw does better, what it does worse, and how your tests carry over.' },
+  { link: '/runbook/with-claude', title: 'Using Claude', says: 'Paste one message and let it set tflw up with you.' },
+];
+---
+
+<div class="starts not-content">
+  {starts.map(({ link, title, says }) => <a href={base + link}><b>{title}</b><span>{says}</span></a>)}
+</div>
+
+<style>
+  .starts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+  a {
+    display: grid;
+    gap: 0.375rem;
+    align-content: start;
+    padding: 1.25rem 1.375rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 12px;
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-gray-2);
+    font-size: 0.94rem;
+    line-height: 1.5;
+    text-decoration: none;
+  }
+  a:hover {
+    border-color: var(--sl-color-accent);
+  }
+  b {
+    font-size: 1.0625rem;
+    color: var(--sl-color-white);
+  }
+</style>

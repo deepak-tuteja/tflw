@@ -17,7 +17,40 @@ const { hasSidebar } = Astro.locals.starlightRoute;
   <div class="tools print:hidden"><Search /><div class:list={['theme', { folds: hasSidebar }]}><ThemeSelect /></div></div>
 </div>
 
+<script>
+  // A page of *Start here* read to its end gets a tick in the list beside it. Only this browser knows.
+  const KEY = 'tflw-finished';
+  const group = [...document.querySelectorAll('.sidebar-content details')][0];
+  const here = group?.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
+  const read = (): string[] => {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    } catch {
+      return [];
+    }
+  };
+  const mark = (): void =>
+    group?.querySelectorAll<HTMLAnchorElement>('a').forEach((a) => {
+      if (!read().includes(a.pathname) || a.querySelector('.finished')) return;
+      a.append(Object.assign(document.createElement('span'), { className: 'finished', textContent: '✓', role: 'img', ariaLabel: 'finished' }));
+    });
+  const end = document.querySelector('.pagination-links');
+  if (here && end) {
+    new IntersectionObserver(([e], seen) => {
+      if (!e.isIntersecting) return;
+      seen.disconnect();
+      localStorage.setItem(KEY, JSON.stringify([...new Set([...read(), here.pathname])]));
+      mark();
+    }).observe(end);
+  }
+  mark();
+</script>
+
 <style>
+  :global(.finished) {
+    margin-inline-start: 0.5rem;
+    color: var(--tflw-ok);
+  }
   .tflw-header {
     display: flex;
     align-items: center;

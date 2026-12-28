@@ -1,0 +1,82 @@
+---
+// A test the reader can change and run (`src/lib/run-view.js`). The playground is the full editor;
+// this is one test and a button, so the home page loads neither Vue nor the language until Run.
+import run from '../../tops/data/shop.json';
+import '../../styles/run.css';
+const source = run.tests[0].source.join('\n');
+---
+
+<div class="try not-content">
+  <textarea aria-label="A tflw test" rows={source.split('\n').length + 1} wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off">{source}</textarea>
+  <div class="bar">
+    <button type="button">Run</button>
+    <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/playground/`}>Open the playground</a>
+  </div>
+  <div class="run-result" aria-live="polite"></div>
+</div>
+
+<script>
+  import { failedToLoad, loadEngine, showRun } from '../../lib/run-view.js';
+  const box = document.querySelector<HTMLElement>('.try')!;
+  const source = box.querySelector('textarea')!;
+  const button = box.querySelector('button')!;
+  const result = box.querySelector<HTMLElement>('.run-result')!;
+  let running: AbortController | null = null;
+  button.addEventListener('click', async () => {
+    if (running) return running.abort();
+    running = new AbortController();
+    button.textContent = 'Stop';
+    try {
+      const engine = await loadEngine().catch(() => failedToLoad(result));
+      if (!engine) return;
+      const answer = await engine.run(source.value, { abortSignal: running.signal });
+      if (answer.needs || answer.report) showRun(result, answer);
+      else {
+        result.replaceChildren(
+          ...answer.diagnostics.map((d: { message: string; span?: { start: { line: number } } }) =>
+            Object.assign(document.createElement('p'), { className: 'run-verdict no', textContent: `${d.span ? `Line ${d.span.start.line}: ` : ''}${d.message.replace(/`/g, '')}` }),
+          ),
+        );
+      }
+    } finally {
+      running = null;
+      button.textContent = 'Run';
+    }
+  });
+</script>
+
+<style>
+  .try {
+    display: grid;
+    gap: 0.875rem;
+    margin-top: 1rem;
+  }
+  textarea {
+    width: 100%;
+    padding: 0.875rem 1.125rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 12px;
+    background: var(--tflw-code-ground);
+    color: var(--sl-color-white);
+    font: 0.875rem/1.75 var(--sl-font-mono, var(--sl-font-system-mono));
+    resize: vertical;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+  }
+  button {
+    min-width: 6rem;
+    padding: 0.625rem 1.25rem;
+    border: 0;
+    border-radius: 8px;
+    background: var(--sl-color-accent);
+    color: #171004;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .bar a {
+    color: var(--sl-color-gray-2);
+  }
+</style>

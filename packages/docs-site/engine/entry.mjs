@@ -1,7 +1,7 @@
 // The real engine and the real example shop, in one page. Nothing leaves the tab: the only `fetch`
 // the engine can reach is the one below, and it answers for the shop's address alone.
 import { servers } from './node-shims.mjs';
-import { parseConfigSource, parseSource } from '@tflw/lang';
+import { lensesOfTest, parseConfigSource, parseSource } from '@tflw/lang';
 import { resolveConfig, runProgram, selectEnv } from '@tflw/runtime';
 import { startStorefront } from '../../../examples/storefront/server.mjs';
 
@@ -63,12 +63,16 @@ export async function shopFetch(input, init = {}) {
 }
 
 /**
- * Checks `source` and, if it is clean, runs it against a fresh shop.
- * @returns {{ diagnostics: object[] } | { diagnostics: [], report: object }}
+ * Checks `source` and, if it is clean, runs it against a fresh shop. A page cannot start a second
+ * browser, and a load test in it would time the page rather than the shop, so a file with either
+ * is not run: `needs` says which.
+ * @returns {{ diagnostics: object[], needs?: 'browser' | 'load', report?: object }}
  */
 export async function run(source, { emit, abortSignal } = {}) {
   const { program, diagnostics } = parseSource(source);
   if (diagnostics.some((d) => d.severity !== 'warning')) return { diagnostics };
+  const needs = ['browser', 'load'].find((lens) => program.tests.some((t) => lensesOfTest(t).includes(lens)));
+  if (needs) return { diagnostics, needs };
   const { config } = parseConfigSource(CONFIG);
   const shop = await startStorefront();
   try {

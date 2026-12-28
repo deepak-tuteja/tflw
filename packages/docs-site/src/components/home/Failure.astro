@@ -1,0 +1,63 @@
+---
+// The failed test of the run in `data/shop.json`, in the words of its report.
+import run from '../../tops/data/shop.json';
+const { finding, tests } = run;
+const failed = tests.find((t) => !t.ok)!;
+const [name] = finding.detail.match(/`[^`]+`/)!;
+---
+
+<div class="failure not-content">
+  <p class="where">✗ {failed.name} <span>shop.tflw:{finding.line}</span></p>
+  <pre>{failed.source.at(-1)!.trim()}</pre>
+  <dl>
+    <div><dt>What is wrong</dt><dd>{finding.says}</dd></div>
+    <div><dt>Where</dt><dd>The answer to <code>{finding.endpoint}</code>, cookie <code>{name.slice(1, -1)}</code></dd></div>
+    <div><dt>Why it matters</dt><dd>A harmful script on the page could copy the cookie and use it</dd></div>
+  </dl>
+</div>
+
+<style>
+  .failure {
+    margin-top: 1rem;
+    padding: 1.125rem 1.375rem;
+    border: 1px solid #a5412f;
+    border-radius: 12px;
+    background: #1d110f;
+    color: var(--sl-color-white);
+  }
+  p,
+  dl,
+  dd,
+  pre {
+    margin: 0;
+  }
+  .where {
+    font-weight: 600;
+    color: #ffb0a5;
+  }
+  .where span {
+    float: right;
+    font: 0.8125rem/2 var(--sl-font-mono, var(--sl-font-system-mono));
+  }
+  pre {
+    margin-block: 0.375rem 1rem;
+    font: 0.875rem/1.7 var(--sl-font-mono, var(--sl-font-system-mono));
+    white-space: pre-wrap;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1rem 2rem;
+  }
+  dt {
+    font-size: 0.8125rem;
+    color: #d3a49c;
+  }
+  dd {
+    font-size: 0.94rem;
+  }
+  code {
+    font-family: var(--sl-font-mono, var(--sl-font-system-mono));
+    font-size: 0.875em;
+  }
+</style>

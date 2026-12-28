@@ -1,6 +1,7 @@
 <script setup>
 // The Playground (`M270`, `D-M270-5`): a small editor over the language's own front end, with no
-// editor dependency. Nothing here runs a test, sends a request or talks to a server.
+// editor dependency. *Run* (`M281`) runs the file with tflw's real engine against the example shop,
+// both inside the page (`engine/entry.mjs`): no request leaves it and there is no server.
 //
 // What it is made of, each piece the one the CLI and the language server use:
 //  - `analyze()` (`editor/analysis.js`) — `parseSource` plus `checkProgram` with no options, which is
@@ -17,10 +18,12 @@
 // The overlay is the classic failure of this technique, so its layout rules are few and shared:
 // the textarea and the layer take the same font, line height, padding and tab size, neither wraps,
 // and the layer follows the textarea's scroll. The browser gate measures that alignment.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { collectSemanticTokens, DIAGNOSTICS, lex } from '@tflw/lang';
 import { inline } from '../lib/mdCode.ts';
 import { analyze } from './editor/analysis.js';
+import { failedToLoad, loadEngine, showRun } from '../lib/run-view.js';
+import '../styles/run.css';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -28,8 +31,13 @@ const STARTERS = [
   {
     id: 'api',
     label: 'API',
-    source: `test "creates an order and reads it back"
-  api POST /orders body { name: "Widget", qty: 2 }
+    source: `test "a basket adds up"
+  api POST /baskets body { lines: [{ itemId: 1, qty: 2 }] }
+  expect status equals 201
+  expect body.total equals 2800
+
+test "an order reads back the way it was placed"
+  api POST /orders body { itemId: 1, qty: 2 }
   expect status equals 201
   capture body.id as orderId
   api GET /orders/{orderId}
@@ -38,26 +46,34 @@ const STARTERS = [
 `,
   },
   {
+    id: 'security',
+    label: 'Security',
+    source: `crawl "every page a visitor can reach"
+  seed spider "/"
+    max pages 50
+  expect response has no serious security violations
+`,
+  },
+  {
     id: 'browser',
     label: 'Browser',
-    source: `test "adds a widget to the cart"
-  open "/shop"
-  click button "Add to cart"
-  expect text "1 item" is visible
-  fill field "Email" with "a@b.c"
-  click button "Checkout"
-  wait until text "Order placed" is visible
+    source: `test "a customer can save an order"
+  open "/order"
+  fill field "Name" with "Sam Okonjo"
+  select "Espresso" from field "Grind"
+  click button "Save for later"
+  expect text "Your order is saved" is visible
 `,
   },
   {
     id: 'load',
     label: 'Load',
-    source: `test "the catalogue under load"
-  ramp to 50 users over 30s
-  api GET /products
-  expect status equals 200
-  threshold p95 duration is less than 800ms
+    source: `test "the shop holds up at lunchtime"
+  ramp to 30 users over 10s
+  threshold p95 duration is less than 250ms
   threshold error rate is less than 1%
+  api GET /items
+  expect status equals 200
 `,
   },
   {
@@ -159,6 +175,29 @@ const go = (d) => {
   t.setSelectionRange(d.span.start.offset, Math.max(d.span.end.offset, d.span.start.offset));
 };
 
+const running = ref(false);
+const result = ref(null);
+let stop = null;
+
+/** Runs what is in the editor, or stops the run that is going. */
+const run = async () => {
+  if (running.value) return stop.abort();
+  running.value = true;
+  stop = new AbortController();
+  try {
+    const engine = await loadEngine().catch(() => failedToLoad(result.value));
+    if (!engine) return;
+    const answer = await engine.run(source.value, { abortSignal: stop.signal });
+    // A file with a mistake is not run; the list under the editor already says what is wrong.
+    if (answer.needs || answer.report) showRun(result.value, answer);
+    else result.value.replaceChildren();
+  } finally {
+    running.value = false;
+  }
+};
+// An old result under a changed file would be about a file that is no longer there.
+watch(source, () => result.value?.replaceChildren());
+
 const checkedLink = `${BASE}/reference/diagnostics`;
 </script>
 
@@ -178,6 +217,7 @@ const checkedLink = `${BASE}/reference/diagnostics`;
           @click="choose(s)"
         >{{ s.label }}</button>
       </div>
+      <button type="button" class="pg-run" :disabled="diagnostics.length > 0" @click="run">{{ running ? 'Stop' : 'Run' }}</button>
     </div>
 
     <div class="pg-editor">
@@ -216,7 +256,7 @@ const checkedLink = `${BASE}/reference/diagnostics`;
     </div>
 
     <div class="pg-result" aria-live="polite">
-      <p v-if="diagnostics.length === 0" class="pg-ok">No diagnostics: this file parses and passes every check that runs here.</p>
+      <p v-if="diagnostics.length === 0" class="pg-ok">No mistakes found. Press Run to try it against the example shop.</p>
       <ul v-else class="pg-diagnostics">
         <li v-for="(d, i) in diagnostics" :key="i">
           <a v-if="/^TF\d{3}$/.test(d.code)" class="pg-code" :href="`${BASE}/reference/diagnostics#${d.code.toLowerCase()}`">{{ d.code }}</a>
@@ -226,6 +266,8 @@ const checkedLink = `${BASE}/reference/diagnostics`;
         </li>
       </ul>
     </div>
+
+    <div ref="result" class="run-result" aria-live="polite"></div>
 
     <details class="pg-scope">
       <summary>What is checked here</summary>
@@ -295,6 +337,23 @@ const checkedLink = `${BASE}/reference/diagnostics`;
   color: var(--sl-color-text-accent);
 }
 
+.pg-run {
+  margin-inline-start: auto;
+  padding: 0.375rem 1.25rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--sl-color-accent);
+  color: var(--sl-color-black);
+  font: 600 var(--sl-text-sm) / 1.6 inherit;
+  cursor: pointer;
+}
+
+.pg-run:disabled {
+  background: var(--sl-color-gray-5);
+  color: var(--sl-color-gray-3);
+  cursor: default;
+}
+
 .pg-starters button:focus-visible,
 .pg-where:focus-visible {
   outline: 2px solid var(--sl-color-text-accent);
@@ -334,7 +393,7 @@ const checkedLink = `${BASE}/reference/diagnostics`;
   overflow: hidden;
   min-width: 3rem;
   text-align: right;
-  color: var(--sl-color-gray-4);
+  color: var(--sl-color-gray-3);
   background: transparent;
   border-right: 1px solid var(--sl-color-hairline);
   user-select: none;

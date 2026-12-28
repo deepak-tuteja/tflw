@@ -92,7 +92,7 @@ export const relative = (from, to) => (to.startsWith(`${from}/`) ? to.slice(from
 export const sep = '/';
 export const posix = { join, resolve, dirname, basename, extname, isAbsolute, relative, sep, normalize: normal };
 
-// ── node:fs — the shop's own pages, which `build-engine.mjs` puts in `globalThis.__shopFiles` ───
+// ── node:fs — the shop's own pages, which `build-engine.mjs` writes in as `__SHOP_FILES__` ───
 export const readFileSync = (path) => {
   const text = __SHOP_FILES__[basename(String(path))];
   if (text === undefined) throw Object.assign(new Error(`no such file: ${path}`), { code: 'ENOENT' });

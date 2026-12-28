@@ -92,6 +92,11 @@ export default defineConfig({
         { tag: 'link', attrs: { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/tflw/favicon-32.png' } },
         { tag: 'link', attrs: { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/tflw/favicon-16.png' } },
         { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/tflw/apple-touch-icon.png' } },
+        // What other sites show for a shared link (`scripts/make-stills.mjs`).
+        { tag: 'meta', attrs: { property: 'og:image', content: 'https://deepak-tuteja.github.io/tflw/share.png' } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+        { tag: 'meta', attrs: { property: 'og:image:alt', content: 'tflw. One file, four kinds of test.' } },
       ],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/deepak-tuteja/tflw' }],
       lastUpdated: true,
