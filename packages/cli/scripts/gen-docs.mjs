@@ -49,17 +49,17 @@ export function slugify(title) {
 }
 
 /**
- * The site's Guide and Reference sidebars, in order: `[{ group, pages: [{ slug, dir, text, overview }] }]`.
+ * The site's Learn and Reference lists, in order: `[{ group, pages: [{ slug, dir, text, overview }] }]`.
  * Read off the site's own navigation data (`packages/docs-site/src/sidebar.mjs`): a group's `link` is
- * its overview page and each item is a page. Only `/guide/` and `/reference/` links are kept;
- * `getting-started` is the walkthrough's to teach.
+ * its overview page and each item is a page. Only `/guide/` and `/reference/` links are kept, whichever
+ * group they sit in; the walkthrough and the tools are the site's to teach.
  */
-export function parseSidebar({ GUIDE_SIDEBAR, SIDEBARS }) {
-  if (!Array.isArray(GUIDE_SIDEBAR) || !Array.isArray(SIDEBARS?.['/reference/'])) {
-    throw new Error('gen-docs: sidebar.mjs has no GUIDE_SIDEBAR or /reference/ sidebar');
+export function parseSidebar({ LEARN, REFERENCE }) {
+  if (!Array.isArray(LEARN) || !Array.isArray(REFERENCE)) {
+    throw new Error('gen-docs: sidebar.mjs has no LEARN or REFERENCE list');
   }
   const groups = [];
-  for (const g of [...GUIDE_SIDEBAR, ...SIDEBARS['/reference/']]) {
+  for (const g of [...LEARN, ...REFERENCE]) {
     const group = { group: g.text, pages: [] };
     const page = (link, text, overview) => {
       const m = /^\/(guide|reference)\/([a-z0-9-]+)$/.exec(link);

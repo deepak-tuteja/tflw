@@ -1,3 +1,9 @@
+---
+top: security
+template: splash
+hero: {}
+---
+
 # Security & vulnerability testing
 
 Three of the chapters in this pillar ask a different question about the same thing — the response

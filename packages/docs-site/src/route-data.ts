@@ -1,8 +1,7 @@
-// `M269` (`D1443`) — one rail per section, as VitePress drew it. See `src/lib/navigation.mjs`.
+// The sidebar a page shows: Learn's list or Reference's (`src/lib/navigation.mjs`).
 //
-// Starlight builds one sidebar from every section's group; this keeps the group that matches the
-// page and recomputes previous/next from it, so the footer links stay inside the section the
-// reader is in, as they did before.
+// Starlight builds one sidebar from both; this keeps the one the page belongs to and recomputes
+// previous/next from it, so the links at the foot of a page follow the list beside it.
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
 import { EARLIER } from './lib/changelog.mjs';
 import { sectionFor } from './lib/navigation.mjs';
@@ -15,7 +14,7 @@ export const onRequest = defineRouteMiddleware(({ locals, site }) => {
   const route = locals.starlightRoute;
   const index = /(^|\/)index\.mdx?$/.test(route.entry.filePath ?? '');
   const path = `/${route.id}${index && route.id !== '' ? '/' : ''}`;
-  const key = sectionFor(path);
+  const key = sectionFor(path) === 'Reference' ? 'Reference' : 'Learn';
   const section = (route.sidebar as Entry[]).find((g) => g.type === 'group' && g.label === key);
   route.sidebar = (section?.entries ?? []) as typeof route.sidebar;
   const flat = links(section?.entries ?? []);

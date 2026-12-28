@@ -1,0 +1,7 @@
+test "the shop holds up at lunchtime"
+  hold 1 users for 6s
+  threshold p95 duration is less than 500ms
+  threshold error rate is less than 1%
+  api GET /items
+  expect status equals 200
+  pause 300ms

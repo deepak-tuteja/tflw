@@ -1,0 +1,28 @@
+---
+import Links from './Links.astro';
+import { html } from '../../tops/highlight.mjs';
+import { LIMIT, SIZES, p95 } from '../../tops/crowd.mjs';
+import crowd from '../../../example/crowd/crowd.tflw?raw';
+
+const START = 20;
+const code = html(crowd.trim()).replace('hold</i> 1 ', `hold</i> <b class="people">${START}</b> `);
+const sizes = `${SIZES.slice(0, -1).join(', ')} and ${SIZES.at(-1)}`;
+---
+
+<div class="split">
+  <div class="copy">
+    <h1 id="_top" data-page-title>Find out when it gets <em>too slow</em>.</h1>
+    <p class="tag">Add a few lines to any API test and it runs as a crowd. Drag the slider to send more people.</p>
+    <Links first={['Write a load test', '/runbook/start/load-and-scan']} second={['Read the results', '/guide/load-results']} />
+  </div>
+  <pre class="code" tabindex="0" set:html={code} />
+</div>
+<span class="limit" aria-hidden="true">{LIMIT} ms limit</span>
+<div class="panel">
+  <div>
+    <label for="crowd"><span>People using the shop at once</span><b class="users">{START}</b></label>
+    <input id="crowd" type="range" min="1" max="100" value={START} />
+  </div>
+  <div class="out"><b><span class="time">{p95(START)}</span> ms</b><span class="verdict">Within the {LIMIT} ms limit</span></div>
+  <p class="note">95 of 100 answers came back faster than this. Measured with {sizes} people; the values between are estimated, and the hills are a drawing.</p>
+</div>

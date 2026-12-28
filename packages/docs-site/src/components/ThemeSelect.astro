@@ -1,0 +1,50 @@
+---
+// One button, light or dark. A main page is always dark and has none (`ThemeProvider.astro`).
+const { data } = Astro.locals.starlightRoute.entry;
+---
+
+{!data.top && (
+  <button type="button" class="tflw-theme" aria-label="Light version">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <g class="sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></g>
+      <path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+    </svg>
+  </button>
+)}
+
+<script>
+  const root = document.documentElement;
+  const buttons = document.querySelectorAll<HTMLButtonElement>('.tflw-theme');
+  const label = (): void => buttons.forEach((b) => b.setAttribute('aria-pressed', String(root.dataset.theme === 'light')));
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+      localStorage.setItem('starlight-theme', root.dataset.theme);
+      label();
+    }),
+  );
+  label();
+</script>
+
+<style>
+  .tflw-theme {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    color: var(--sl-color-gray-2);
+    cursor: pointer;
+  }
+  .tflw-theme:hover {
+    border-color: var(--sl-color-gray-5);
+    color: var(--sl-color-white);
+  }
+  :global([data-theme='dark']) .moon,
+  :global([data-theme='light']) .sun {
+    display: none;
+  }
+</style>

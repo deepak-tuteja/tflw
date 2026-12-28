@@ -1,0 +1,5 @@
+crawl "every page, as a customer" as noor
+  seed spider "/"
+    max pages 200
+  expect response has no authorization violations
+  expect response has no serious security violations

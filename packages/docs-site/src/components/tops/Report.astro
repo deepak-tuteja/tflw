@@ -1,0 +1,26 @@
+---
+import Links from './Links.astro';
+import run from '../../tops/data/shop.json';
+
+const { finding, tests } = run;
+const failed = tests.find((t) => !t.ok)!;
+const steps = tests.reduce((n, t) => n + (t.load?.requests ?? t.steps.length), 0);
+---
+
+<div class="copy">
+  <h1 id="_top" data-page-title>One thing broke. <em>Here is the line.</em></h1>
+  <p class="tag">Every light is one step of a real run. tflw takes you to the red one and says why.</p>
+  <p class="nums"><span><b class="passed">{steps - 1}</b> passed</span><span class="no"><b class="failed">1</b> failed</span><span><b>{steps}</b> steps in {(run.ms / 1000).toFixed(1)} s</span></p>
+  <div class="slot">
+    <ul class="tests">{tests.map((t) => <li class={t.ok ? 'ok' : 'no'}>{t.name}</li>)}</ul>
+    <div class="why">
+      <p class="at">shop.tflw:{finding.line}</p>
+      <pre>{failed.source.at(-1)!.trim()}</pre>
+      <p>{finding.says}</p>
+      <p class="from">Sent by {finding.endpoint}: {finding.detail.replaceAll('`', '')}</p>
+    </div>
+  </div>
+  <Links does="Go to the failure" first={['Read a report', '/runbook/start/first-run']} />
+  <p class="note">The load test's requests are shown fastest first.</p>
+</div>
+<div class="call" aria-hidden="true"></div>

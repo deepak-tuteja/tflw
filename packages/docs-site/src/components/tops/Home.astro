@@ -1,0 +1,16 @@
+---
+import Links from './Links.astro';
+const kinds = [
+  ['API', 'Send a request, check the answer'],
+  ['Browser', 'Click through the real page'],
+  ['Load', 'Run it as thirty people at once'],
+  ['Security', 'Look for doors left open'],
+  ['One report', 'What passed, what failed, and the line'],
+];
+---
+
+<div class="copy">
+  <h1 id="_top" data-page-title>One file. <em>Four kinds</em> of test.</h1>
+  <div class="kinds">{kinds.map(([name, says]) => <button type="button" disabled><b>{name}</b><span>{says}</span></button>)}</div>
+  <Links first={['Get started', '/getting-started']} second={['Try it here', '/playground/']} />
+</div>

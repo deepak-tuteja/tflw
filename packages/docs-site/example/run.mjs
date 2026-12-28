@@ -1,0 +1,250 @@
+// Runs every example the main pages show and writes what tflw answered to `src/tops/data/`, so a
+// number, a message or a finding on those pages is one a run produced.
+//
+//   node example/run.mjs            run them and write the data and the pictures
+//   node example/run.mjs --check    run them and compare with what is written, times aside
+//
+// Every example gets a shop of its own on a free port, so they run side by side. Needs the built
+// CLI (`npm run build`) and Playwright's Chromium.
+import { spawn } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir, userInfo } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import sharp from 'sharp';
+import { startMembers } from './members.mjs';
+import { startShop } from './shop.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const CLI = join(here, '../../cli/dist/cli.cjs');
+const DATA = join(here, '../src/tops/data');
+const PICTURES = join(here, '../public/tops');
+/** The sizes of crowd the Load page's slider stops at. What it shows in between is worked out. */
+const CROWDS = [1, 10, 20, 30, 40, 50, 60, 80, 100];
+
+const addressOf = (server) => `http://127.0.0.1:${server.address().port}`;
+const stop = (server) => (server.close(), server.closeAllConnections());
+
+/** Runs one example against `server` in a copy of its folder; resolves with `results.json`. */
+async function run(name, server, edit = (source) => source) {
+  const dir = mkdtempSync(join(tmpdir(), 'tflw-example-'));
+  try {
+    cpSync(join(here, name), dir, { recursive: true, filter: (f) => !f.endsWith('report') });
+    const file = join(dir, `${name}.tflw`);
+    writeFileSync(file, edit(readFileSync(file, 'utf8')));
+    let output = '';
+    await new Promise((done) => {
+      const child = spawn(process.execPath, [CLI, 'run', '--no-color'], { cwd: dir, env: { ...process.env, SHOP_URL: addressOf(server) } });
+      child.stdout.on('data', (c) => (output += c));
+      child.stderr.on('data', (c) => (output += c));
+      child.on('exit', done);
+    });
+    try {
+      return JSON.parse(readFileSync(join(dir, 'report/results.json'), 'utf8'));
+    } catch {
+      throw new Error(`the ${name} example wrote no results:\n${output}`);
+    }
+  } finally {
+    stop(server);
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const must = (ok, what) => {
+  if (!ok) throw new Error(what);
+};
+const pathOf = (url) => url?.replace(/^https?:\/\/[^/]+/, '');
+const requestMs = (step) => Number(/\(([\d.]+)ms\)/.exec(step.detail)?.[1]);
+const round = (n) => Math.round(n * 100) / 100;
+
+/** The four tests of `shop.tflw`: a pass of each kind, and the one real failure. */
+async function shop() {
+  const source = readFileSync(join(here, 'shop/shop.tflw'), 'utf8').split('\n');
+  const report = await run('shop', await startShop(0, { doorOpen: true, busy: true }));
+  must(report.passed === 3 && report.failed === 1 && report.findings.length === 1, 'shop.tflw should pass three tests and find the open cookie');
+  const [finding] = report.findings;
+  return {
+    passed: report.passed,
+    failed: report.failed,
+    total: report.total,
+    env: report.env,
+    ms: report.durationMs,
+    tests: report.tests.map((t) => {
+      let end = t.line;
+      while (source[end]?.trim()) end++;
+      return {
+        name: t.name,
+        line: t.line,
+        ok: t.ok,
+        source: source.slice(t.line - 1, end),
+        steps: (t.steps ?? []).map((s) => ({
+          kind: s.kind,
+          line: s.line,
+          ok: s.ok,
+          ms: round(requestMs(s) || s.durationMs),
+          ...(s.kind === 'api' ? { method: s.request.method, path: pathOf(s.request.url), status: s.response.status } : {}),
+          ...(s.kind === 'api' && t.kind === 'functional' ? { body: JSON.parse(s.response.bodyText) } : {}),
+        })),
+        ...(t.surface ? { surface: { discovered: t.surface.discovered, sent: t.surface.sent, withheld: t.surface.withheld } } : {}),
+        ...(t.metrics
+          ? {
+              load: {
+                requests: t.metrics.iterations,
+                failed: t.metrics.failures,
+                users: t.workload.target,
+                p50: t.metrics.durations.p50,
+                p95: t.metrics.durations.p95,
+                limit: t.thresholds[0].target,
+                histogram: t.metrics.histogram.map((b) => [b.value, b.count]),
+              },
+            }
+          : {}),
+      };
+    }),
+    finding: { rule: finding.rule, severity: finding.severity, says: finding.description, detail: finding.detail, endpoint: finding.endpoint, line: finding.line },
+  };
+}
+
+/** Every check and step the API and Browser pages offer, run once; then the same page rearranged. */
+async function parts() {
+  const [plain, moved] = await Promise.all([run('parts', await startShop(0)), run('parts', await startShop(0, { shuffled: true }))]);
+  must(plain.failed === 0, `parts.tflw should pass: ${JSON.stringify(plain.tests.map((t) => t.failure?.message))}`);
+  must(moved.failed === 0, 'parts.tflw should still pass when the order form is rearranged');
+}
+
+/** What tflw says when the basket's sum is wrong. */
+async function sums() {
+  const report = await run('sums', await startShop(0, { wrongSum: true }));
+  const said = report.tests.map((t) => /expected (body\.\w+) to equal (\d+), but got (\d+)/.exec(JSON.stringify(t)));
+  must(said.every(Boolean), 'sums.tflw should fail both tests with a sentence about the sum');
+  return Object.fromEntries(said.map((m) => [m[1], { expected: Number(m[2]), got: Number(m[3]) }]));
+}
+
+/** The same test held at each size of crowd. */
+async function crowd() {
+  return Promise.all(
+    CROWDS.map(async (users) => {
+      const report = await run('crowd', await startShop(0, { busy: true }), (s) => s.replace('hold 1 users', `hold ${users} users`));
+      const { metrics } = report.tests[0];
+      must(metrics.failures === 0, `the crowd of ${users} had failed requests`);
+      return { users, ok: report.tests[0].ok, requests: metrics.iterations, p95: metrics.durations.p95, histogram: metrics.histogram.map((b) => [b.value, b.count]) };
+    }),
+  );
+}
+
+/** The crawl of the members' area, and the links it followed, walked again for the map. */
+async function crawl() {
+  const report = await run('crawl', await startMembers(0));
+  const { surface } = report.tests[0];
+  const server = await startMembers(0);
+  const pages = [{ path: '/', from: -1 }];
+  const seen = new Set(['/']);
+  for (let i = 0; i < pages.length; i++) {
+    const res = await fetch(addressOf(server) + pages[i].path, { headers: { authorization: 'Bearer noor-key' } });
+    for (const [, href] of (await res.text()).matchAll(/href="([^"]+)"/g)) {
+      if (!seen.has(href)) pages.push({ path: href, from: i });
+      seen.add(href);
+    }
+  }
+  stop(server);
+  must(pages.length === surface.walked, `tflw walked ${surface.walked} pages and the map has ${pages.length}`);
+  must(report.findings.length === 3, `the crawl should find the three open doors, and found ${report.findings.length}`);
+  const findings = report.findings.map((f) => ({ rule: f.rule, severity: f.severity, says: f.description, path: /GET (\/\S+)/.exec(`${f.detail} ${f.endpoint}`)[1], line: f.line }));
+  return { walked: surface.walked, pages: pages.map((p) => [p.path, p.from]), findings: findings.sort((a, b) => a.path.localeCompare(b.path)) };
+}
+
+const DARK =
+  ':root{color-scheme:dark}html,body{background:#17171b!important;color:#f2f0ec!important}.note{color:#bdb9b2!important}a{color:#f2a93b!important}' +
+  'input:not([type=checkbox]),select{background:#0e0e11!important;color:#f2f0ec!important;border:1px solid #6a6872!important;border-radius:4px}' +
+  'button{background:#2c2b33!important;color:#f2f0ec!important;border:1px solid #6a6872!important;border-radius:4px}input[type=checkbox]{accent-color:#f2a93b}';
+
+/** The order form's pictures, in the site's dark, and where each part of it stands. */
+async function form() {
+  const server = await startShop(0);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ bypassCSP: true, colorScheme: 'dark', viewport: { width: 620, height: 600 }, deviceScaleFactor: 2 });
+    page.setDefaultTimeout(3000);
+    await page.goto(`${addressOf(server)}/order`);
+    await page.addStyleTag({ content: DARK });
+    const top = Math.round((await page.getByText('Where it goes').boundingBox()).y - 14);
+    const size = { width: 400, height: 520 };
+    const pictures = {};
+    const picture = async (name) => {
+      await page.evaluate(() => (scrollTo(0, 0), document.activeElement?.blur()));
+      const png = await page.screenshot({ fullPage: true, clip: { x: 0, y: top, ...size } });
+      pictures[`form-${name}.webp`] = await sharp(png).webp({ quality: 60 }).toBuffer();
+    };
+    const field = (name) => page.getByLabel(name);
+    // These two say something else once the form is filled in. A part has to hold the longer of the two.
+    const widthOf = (id) => page.evaluate((id) => { const r = document.createRange(); r.selectNodeContents(document.getElementById(id)); return r.getBoundingClientRect().width; }, id);
+    const before = { to: await widthOf('to'), 'grind-note': await widthOf('grind-note') };
+    await picture('empty');
+    await field('Name').fill('Sam Okonjo');
+    await picture('name');
+    await field('Grind').selectOption('Espresso');
+    await picture('grind');
+    await field('Email').fill('sam@example.com');
+    await field('Address').fill('14 Bridge Street');
+    await field('Town').fill('Bristol');
+    await field('Postcode').fill('BS1 4ST');
+    await field('Gift wrap this order').check();
+    await field('Send me offers').uncheck();
+    await page.locator('#save').click();
+    await page.locator('#toast').waitFor();
+    await picture('saved');
+    const boxes = await page.evaluate((top) => {
+      const words = (e) => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        return range.getBoundingClientRect();
+      };
+      const out = {};
+      const put = (name, ...rects) => {
+        const x = Math.min(...rects.map((r) => r.x));
+        const y = Math.min(...rects.map((r) => r.y));
+        const right = Math.min(x + 340, Math.max(...rects.map((r) => r.right)));
+        out[name] = [x, y + scrollY - top, right - x, Math.max(...rects.map((r) => r.bottom)) - y].map((n) => Math.round(n * 10) / 10);
+      };
+      for (const label of document.querySelectorAll('#delivery label')) {
+        const control = label.querySelector('input, select');
+        put(label.firstChild.textContent.trim() || label.textContent.trim(), words(label), control.getBoundingClientRect());
+      }
+      put('save', document.querySelector('#save').getBoundingClientRect());
+      for (const id of ['toast', 'to', 'grind-note']) put(id, words(document.getElementById(id)));
+      return out;
+    }, top);
+    for (const [id, width] of Object.entries(before)) boxes[id][2] = Math.max(boxes[id][2], Math.round(width * 10) / 10);
+    return { size, boxes, pictures };
+  } finally {
+    await browser.close();
+    stop(server);
+  }
+}
+
+/** What must not differ between two runs: everything except how long things took. */
+const TIMES = new Set(['ms', 'p50', 'p95', 'requests', 'histogram', 'boxes']);
+const facts = (value) =>
+  Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
+
+const [ran, wrong, crowds, map, { pictures, ...page }] = await Promise.all([shop(), sums(), crowd(), crawl(), form(), parts()]);
+const files = { 'shop.json': { ...ran, wrong }, 'crowd.json': crowds, 'crawl.json': map, 'form.json': page };
+
+// The report these come from names the person and the computer that ran it. None of it may get here.
+const text = JSON.stringify(files);
+for (const name of [userInfo().username, hostname(), hostname().split('.')[0]]) must(!text.toLowerCase().includes(name.toLowerCase()), 'the name of this computer or its user is in the examples\' data');
+
+if (process.argv.includes('--check')) {
+  for (const [name, value] of Object.entries(files)) {
+    const written = JSON.parse(readFileSync(join(DATA, name), 'utf8'));
+    must(JSON.stringify(facts(written)) === JSON.stringify(facts(value)), `src/tops/data/${name} no longer says what tflw answers. Run: node example/run.mjs`);
+  }
+  console.log('the main pages show what tflw answers today');
+} else {
+  mkdirSync(DATA, { recursive: true });
+  mkdirSync(PICTURES, { recursive: true });
+  for (const [name, value] of Object.entries(files)) writeFileSync(join(DATA, name), `${JSON.stringify(value)}\n`);
+  for (const [name, bytes] of Object.entries(pictures)) writeFileSync(join(PICTURES, name), bytes);
+  console.log(crowds.map((c) => `${c.users} users: p95 ${c.p95} ms`).join('\n'));
+}

@@ -15,6 +15,7 @@ import starlight from '@astrojs/starlight';
 import vue from '@astrojs/vue';
 import tflwGrammar from '../vscode/syntaxes/tflw.tmLanguage.json' with { type: 'json' };
 import { rehypeTflwLinks, remarkTflwPages } from './src/lib/markdown.mjs';
+import { codeThemes } from './src/lib/code-theme.mjs';
 import { starlightSidebar } from './src/lib/navigation.mjs';
 
 const PAGES = fileURLToPath(new URL('./src/content/docs/', import.meta.url));
@@ -80,7 +81,7 @@ export default defineConfig({
     indexPagesInPlace(),
     starlight({
       title: 'tflw',
-      description: 'A testing DSL for API and browser tests — reports first, syntax second.',
+      description: 'Test your API, your website, its speed and its security in one plain language, and see exactly what broke.',
       // The brand mark (`npm run brand` owns the path data; edit the script, never these files).
       // `replacesTitle`: the wordmark already spells the name, and rendering both says it twice.
       logo: { light: './public/logo-light.svg', dark: './public/logo-dark.svg', replacesTitle: true },
@@ -102,11 +103,23 @@ export default defineConfig({
         MarkdownContent: './src/components/MarkdownContent.astro',
         PageTitle: './src/components/PageTitle.astro',
         SocialIcons: './src/components/HeaderNav.astro',
+        Header: './src/components/Header.astro',
+        ThemeProvider: './src/components/ThemeProvider.astro',
+        ThemeSelect: './src/components/ThemeSelect.astro',
       },
       // `tflw` and `tflw-config` fences are highlighted by the grammar the VS Code extension ships,
       // so a sample colours here the way it does in the editor (M22).
       expressiveCode: {
-        themes: ['github-dark', 'github-light'],
+        themes: codeThemes,
+        styleOverrides: {
+          borderRadius: '12px',
+          borderColor: 'var(--sl-color-gray-5)',
+          codeFontSize: '0.875rem',
+          codeLineHeight: '1.75',
+          codePaddingBlock: '0.875rem',
+          codePaddingInline: '1.125rem',
+          frames: { frameBoxShadowCssValue: 'none', terminalTitlebarBackground: 'var(--sl-color-gray-6)', editorTabBarBackground: 'var(--sl-color-gray-6)', terminalBackground: 'var(--tflw-code-ground)', editorBackground: 'var(--tflw-code-ground)' },
+        },
         shiki: { langs: [{ ...tflwGrammar, aliases: ['tflw-config'] }] },
       },
     }),

@@ -1,0 +1,55 @@
+---
+// Starlight's header, in this site's order: the mark, the menu, search, light or dark.
+//
+// A main page has no list beside it, so on a phone it has no menu button either. There the menu's
+// three links stay in the header itself.
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import HeaderNav from './HeaderNav.astro';
+import ThemeSelect from './ThemeSelect.astro';
+
+const { hasSidebar } = Astro.locals.starlightRoute;
+---
+
+<div class="tflw-header">
+  <SiteTitle />
+  <div class:list={['links', { folds: hasSidebar }]}><HeaderNav /></div>
+  <div class="tools print:hidden"><Search /><div class:list={['theme', { folds: hasSidebar }]}><ThemeSelect /></div></div>
+</div>
+
+<style>
+  .tflw-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    height: 100%;
+  }
+  .links,
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+  }
+  .links {
+    margin-inline-start: auto;
+  }
+  .theme {
+    display: flex;
+  }
+  @media (max-width: 49.99rem) {
+    .folds {
+      display: none;
+    }
+    .tflw-header:has(.folds) .tools {
+      margin-inline-start: auto;
+    }
+    /* Three links, the mark and search have to share 350 pixels. */
+    .links :global(.tflw-nav) {
+      gap: 0.875rem;
+      font-size: 0.875rem;
+    }
+    .links :global(.tflw-nav ~ a) {
+      display: none;
+    }
+  }
+</style>

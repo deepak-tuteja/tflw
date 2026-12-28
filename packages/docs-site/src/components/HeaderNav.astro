@@ -1,41 +1,45 @@
 ---
-// `M269` (`D1443`) — the top nav, which Starlight's header does not have. It names *surfaces*, not
-// chapters (`src/sidebar.mjs`'s `NAV`), and it is how a reader moves between the sections whose
-// rails `src/route-data.ts` keeps apart. It sits in the slot Starlight gives the social links, so
-// the same list also appears in the mobile menu's footer, where that slot is drawn too.
+// The menu at the top: Learn, Reference, Playground (`src/sidebar.mjs`). It sits in the slot
+// Starlight gives the social links, so the same list is also in the menu a phone opens.
 import Default from '@astrojs/starlight/components/SocialIcons.astro';
+import { sectionFor } from '../lib/navigation.mjs';
 import { NAV } from '../sidebar.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const here = Astro.url.pathname;
-const href = (link: string) => `${base}${link}`;
-const current = (link: string) => {
-  const section = link.replace(/^(\/[^/]+\/).*$/, '$1');
-  return here === href(link) || (section.endsWith('/') && here.startsWith(href(section)));
-};
+const { id, entry } = Astro.locals.starlightRoute;
+const index = /(^|\/)index\.mdx?$/.test(entry.filePath ?? '');
+// The home page and the "page not found" page belong to no list.
+const here = id === '' || id === '404' ? undefined : sectionFor(`/${id}${index ? '/' : ''}`);
 ---
 
-<nav class="tflw-nav" aria-label="Sections">
-  {NAV.map((item) => (
-    <a href={href(item.link)} aria-current={current(item.link) ? 'page' : undefined}>{item.text}</a>
-  ))}
+<nav class="tflw-nav" aria-label="Main">
+  {NAV.map((item) => <a href={`${base}${item.link}`} aria-current={item.section === here ? 'true' : undefined}>{item.text}</a>)}
 </nav>
 <Default />
 
 <style>
   .tflw-nav {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    font-size: var(--sl-text-sm);
+    gap: 0.25rem 1.75rem;
+    font-size: 0.9375rem;
   }
   .tflw-nav a {
+    position: relative;
+    padding-block: 0.375rem;
     color: var(--sl-color-gray-2);
     text-decoration: none;
     white-space: nowrap;
   }
   .tflw-nav a:hover,
-  .tflw-nav a[aria-current='page'] {
-    color: var(--sl-color-text-accent);
+  .tflw-nav a[aria-current] {
+    color: var(--sl-color-white);
+  }
+  .tflw-nav a[aria-current]::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--sl-color-accent);
   }
 </style>

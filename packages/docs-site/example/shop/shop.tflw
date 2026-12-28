@@ -1,0 +1,24 @@
+test "a basket adds up"
+  api POST /baskets body { lines: [{ itemId: 1, qty: 2 }] }
+  expect status equals 201
+  expect body.total equals 2800
+
+test "a customer can save an order"
+  open "/order"
+  fill field "Name" with "Sam Okonjo"
+  select "Espresso" from field "Grind"
+  click button "Save for later"
+  expect text "Your order is saved" is visible
+
+test "the shop holds up at lunchtime"
+  ramp to 30 users over 10s
+  threshold p95 duration is less than 250ms
+  threshold error rate is less than 1%
+  api GET /items
+  expect status equals 200
+  pause 300ms
+
+crawl "every page a visitor can reach"
+  seed spider "/"
+    max pages 50
+  expect response has no serious security violations

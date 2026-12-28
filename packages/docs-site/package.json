@@ -6,15 +6,16 @@
   "type": "module",
   "scripts": {
     "brand": "node scripts/generate-brand-assets.mjs",
-    "dev": "astro dev",
-    "build": "astro build --force",
+    "dev": "node scripts/build-engine.mjs && astro dev",
+    "build": "node scripts/build-engine.mjs && astro build --force",
     "preview": "astro preview",
     "test": "node --test scripts/*.test.mjs && node scripts/verify-docs.mjs && node scripts/verify-construct-homes.mjs",
     "test:links": "node scripts/verify-links.mjs && node scripts/verify-sidebars.mjs && node scripts/verify-url-parity.mjs && node scripts/verify-url-parity.mjs --self-test"
   },
   "dependencies": {
     "@tflw/lang": "*",
-    "@tflw/lsp-server": "*"
+    "@tflw/lsp-server": "*",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@astrojs/markdown-remark": "^7.3.1",

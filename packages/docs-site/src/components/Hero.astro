@@ -1,65 +1,67 @@
 ---
-// `M269` (`D1443`) — the home page's hero, on Starlight's `splash` template, carrying what the
-// VitePress home carried: the eyebrow, the headline with its accent, the tagline,
-// the calls to action, the code sample beside them, and the
-// feature cards from the page's own frontmatter. The sample is static markup rather than a
-// highlighted fence, so it costs the home page no highlighter at all.
-import { LinkButton } from '@astrojs/starlight/components';
+// The opening of a main page: words, code and buttons as ordinary page content, and beside them a
+// scene that three.js draws (`src/tops/`). With motion turned off, without WebGL, on a computer too
+// slow for it or with no script at all, a still picture of the scene stands there instead, which is
+// how the page is written: `data-still` is taken off only when the scene is about to load.
+import { chaptersOf, pathOf } from '../lib/navigation.mjs';
+import Home from './tops/Home.astro';
+import Api from './tops/Api.astro';
+import Browser from './tops/Browser.astro';
+import Load from './tops/Load.astro';
+import Security from './tops/Security.astro';
+import Report from './tops/Report.astro';
+import '../styles/tops.css';
 
-const { data } = Astro.locals.starlightRoute.entry;
-const hero = data.hero ?? {};
-const tagline = hero.tagline;
+const { entry } = Astro.locals.starlightRoute;
+const top = entry.data.top!;
+const Top = { home: Home, api: Api, browser: Browser, load: Load, security: Security, report: Report }[top];
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const href = (link: string) => (link.startsWith('/') ? `${base}${link}` : link);
+const picture = (name: string) => `${base}/tops/${name}.webp`;
+const pictures = {
+  home: { empty: picture('form-empty'), name: picture('form-name'), grind: picture('form-grind'), saved: picture('form-saved') },
+  browser: { empty: picture('form-empty'), saved: picture('form-saved') },
+}[top as 'home' | 'browser'];
+const chapters = chaptersOf(pathOf(entry.id));
 ---
 
-<div class="tflw-hero">
-  <div class="tflw-hero-copy">
-    <p class="hero-eyebrow">Reports · Diagnostics · One language</p>
-    <h1 id="_top" data-page-title set:html={hero.title ?? data.title} />
-    {tagline && <p class="tflw-hero-tagline" set:html={tagline} />}
-    <div class="tflw-hero-actions">
-      {(hero.actions ?? []).map((a) => (
-        <LinkButton href={href(a.link)} variant={a.variant}>{a.text}</LinkButton>
-      ))}
-    </div>
-  </div>
-  <div class="hero-code-panel">
-    <p class="hero-code-label">checkout.tflw</p>
-    <pre class="hero-code"><code><span class="tok-kw">test</span> <span class="tok-str">"user can check out"</span> <span class="tok-kw">as</span> shopper
-  <span class="tok-kw">let</span> email = <span class="tok-kw">unique</span> email
-  <span class="tok-kw">api</span> <span class="tok-kw">POST</span> /cart/checkout body &#123; email: &#123;email&#125; &#125;
-  <span class="tok-kw">expect</span> status <span class="tok-kw">equals</span> 201
-  <span class="tok-kw">capture</span> body.orderId <span class="tok-kw">as</span> orderId
-  <span class="tok-kw">log</span> <span class="tok-str">"order &#123;orderId&#125; placed, confirming delivery"</span>
+<section class:list={['top', top, 'not-content']} data-top={top} data-still>
+  <canvas aria-hidden="true" data-pictures={pictures && JSON.stringify(pictures)}></canvas>
+  {/* Before the picture, so a page that will draw its scene never fetches it. */}
+  <script is:inline>
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) delete document.querySelector('.top').dataset.still;
+  </script>
+  <img class="still" src={picture(`still-${top}`)} alt="" loading="lazy" />
+  <Top />
+  <button type="button" class="pause" aria-label="Pause or play the moving picture">Pause</button>
+</section>
+{chapters.length > 0 && (
+  <nav class="chapters not-content" aria-label="In this part">
+    {chapters.map((c) => <a href={base + c.link}>{c.text}</a>)}
+  </nav>
+)}
 
-  <span class="tok-kw">open</span> <span class="tok-str">"/orders/&#123;orderId&#125;"</span>
-  <span class="tok-kw">click</span> button <span class="tok-str">"Confirm delivery"</span>
-  <span class="tok-kw">expect</span> text <span class="tok-str">"Order confirmed"</span> <span class="tok-kw">is</span> visible
-
-  <span class="tok-cm"># same file, confirming the backend saw it too</span>
-  <span class="tok-kw">api</span> <span class="tok-kw">GET</span> /orders/&#123;orderId&#125;
-  <span class="tok-kw">expect</span> body.status <span class="tok-kw">equals</span> <span class="tok-str">"confirmed"</span>
-
-<span class="tok-cm"># and the same grammar covers load testing</span>
-<span class="tok-kw">test</span> <span class="tok-str">"checkout under load"</span>
-  <span class="tok-kw">ramp</span> <span class="tok-kw">to</span> 50 users <span class="tok-kw">over</span> 30s
-  <span class="tok-kw">api</span> <span class="tok-kw">POST</span> /cart/checkout body &#123; id: <span class="tok-str">"widget-1"</span> &#125;
-  <span class="tok-kw">expect</span> status <span class="tok-kw">equals</span> 201
-  <span class="tok-kw">threshold</span> p95 duration <span class="tok-kw">is</span> <span class="tok-kw">less</span> <span class="tok-kw">than</span> 800ms</code></pre>
-  </div>
-</div>
-
-{
-  data.features && (
-    <ul class="tflw-features">
-      {data.features.map((f) => (
-        <li class="tflw-feature">
-          <h2>{f.title}</h2>
-          <p set:html={f.details} />
-          {f.link && <a class="tflw-feature-link" href={href(f.link)}>{f.linkText ?? 'Read more'} →</a>}
-        </li>
-      ))}
-    </ul>
-  )
-}
+<script>
+  const scenes: Record<string, () => Promise<unknown>> = {
+    home: () => import('../tops/home.js'),
+    api: () => import('../tops/api.js'),
+    browser: () => import('../tops/browser.js'),
+    load: () => import('../tops/load.js'),
+    security: () => import('../tops/security.js'),
+    report: () => import('../tops/report.js'),
+  };
+  const top = document.querySelector<HTMLElement>('.top')!;
+  const usable = (yes: boolean): void => top.querySelectorAll<HTMLButtonElement>('.kinds button, .find button').forEach((b) => (b.disabled = !yes));
+  const still = (): void => {
+    top.dataset.still = '';
+    delete top.dataset.live;
+    usable(false);
+    // The Load page's slider needs no scene to answer.
+    if (top.dataset.top === 'load') void import('../tops/slider.js');
+  };
+  top.addEventListener('still', still);
+  if ('still' in top.dataset) still();
+  else {
+    usable(true);
+    scenes[top.dataset.top!]().catch(still);
+  }
+</script>
