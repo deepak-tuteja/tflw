@@ -435,3 +435,86 @@
 .tflw-nav ~ a {
   color: var(--sl-color-gray-2);
 }
+
+/* ---------- A guide page with a picture that follows the scroll (`scroll:`, `M283`) ----------
+ * The picture takes the place of *On this page* once there is room for both columns; below that the
+ * page is like any other. */
+.scroll-picture {
+  display: none;
+}
+
+@media (min-width: 80rem) {
+  body:has(.scroll-picture) {
+    --picture: min(31rem, 34vw);
+  }
+  body:has(.scroll-picture) .right-sidebar-container {
+    width: var(--picture);
+  }
+  body:has(.scroll-picture) .right-sidebar {
+    width: var(--picture);
+    border: 0;
+  }
+  body:has(.scroll-picture) .main-pane {
+    width: calc(100% - var(--picture));
+  }
+  body:has(.scroll-picture) .right-sidebar-panel {
+    display: none;
+  }
+  .scroll-picture {
+    display: block;
+    height: calc(100vh - var(--sl-nav-height));
+    padding: 2.5rem 2rem 2rem 0;
+  }
+  /* The sections before the folds stand apart, so that one at a time is being read. */
+  body:has(.scroll-picture) .sl-markdown-content > .sl-heading-wrapper.level-h2:not(:first-child) {
+    margin-top: 4rem;
+  }
+}
+
+/* ---------- *When you need more*: special cases, folded ---------- */
+.sl-markdown-content details.more {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--sl-color-hairline);
+}
+
+.sl-markdown-content details.more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.875rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sl-markdown-content details.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sl-markdown-content details.more > summary::before {
+  content: none;
+}
+
+.sl-markdown-content details.more > summary::after {
+  content: '+';
+  color: var(--sl-color-accent);
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+.sl-markdown-content details.more[open] > summary::after {
+  content: '–';
+}
+
+.sl-markdown-content details.more > summary :is(h3, .sl-heading-wrapper) {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.sl-markdown-content details.more[open] {
+  padding-bottom: 1.25rem;
+}

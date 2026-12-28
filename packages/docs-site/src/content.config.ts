@@ -45,6 +45,7 @@ export const collections = {
     schema: docsSchema({
       extend: z.object({
         titleSource: z.string().optional(),
+        titleId: z.string().optional(),
         pageClass: z.string().optional(),
         scroll: z.enum(['answer']).optional(),
         top: z.enum(['home', 'api', 'browser', 'load', 'security', 'report']).optional(),

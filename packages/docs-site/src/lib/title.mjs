@@ -15,5 +15,11 @@ export function firstH1(text) {
   return undefined;
 }
 
-/** `{ title, titleSource }` from an H1: the plain words, and the H1 as written. */
-export const titleFrom = (h1) => ({ title: h1.replace(/`([^`]+)`/g, '$1'), titleSource: h1 });
+/**
+ * `{ title, titleSource }` from an H1: the plain words, and the H1 as written. A retitled page keeps
+ * the id its old title had by naming it, `# New title {#old-title}`, and that is `titleId`.
+ */
+export function titleFrom(h1) {
+  const [, titleSource, titleId] = /^(.*?)(?:\s+\{#([\w-]+)\})?$/.exec(h1);
+  return { title: titleSource.replace(/`([^`]+)`/g, '$1'), titleSource, ...(titleId ? { titleId } : {}) };
+}
