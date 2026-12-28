@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { CHECKS } from '../src/tops/checks.mjs';
+import { stagedSetup } from '../../../scripts/test-staging.mjs';
 import { DIST, serveDist } from './serve-dist.mjs';
 
 const TOPS = { home: '', api: 'guide/functional', browser: 'guide/browser', load: 'guide/performance', security: 'guide/security', report: 'guide/reports' };
@@ -20,11 +21,13 @@ const KB = 1024;
 
 let site;
 let browser;
-before(async () => {
+const staging = stagedSetup(async () => {
   site = await serveDist();
   browser = await chromium.launch();
 });
+before(staging.begin);
 after(async () => {
+  await staging.settled();
   await browser?.close();
   site?.server.close();
 });

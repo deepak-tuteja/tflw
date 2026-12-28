@@ -10,6 +10,7 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
 import { startStorefront } from '../../../examples/storefront/server.mjs';
+import { stagedSetup } from '../../../scripts/test-staging.mjs';
 import { serveDist } from './serve-dist.mjs';
 
 const CLI = fileURLToPath(new URL('../../cli/dist/cli.cjs', import.meta.url));
@@ -36,7 +37,7 @@ const said = (report) => report.tests.map((t) => [t.name, t.ok, ...(t.steps ?? [
 
 let site;
 let expected;
-before(async () => {
+const staging = stagedSetup(async () => {
   site = await serveDist();
   const shop = await startStorefront(0);
   const url = `http://127.0.0.1:${shop.address().port}`;
@@ -52,7 +53,11 @@ before(async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
-after(() => site?.server.close());
+before(staging.begin);
+after(async () => {
+  await staging.settled();
+  site?.server.close();
+});
 
 for (const engine of [chromium, firefox, webkit]) {
   test(`${engine.name()}: a page says what the terminal says`, { skip: engine !== chromium && !existsSync(engine.executablePath()) && 'not installed' }, async () => {
