@@ -6,7 +6,8 @@
 
 ## Install
 
-Needs Node 22 or newer. tflw is not on npm: a package called `tflw` there is not this project.
+Needs Node 22 or newer. tflw is not on npm; if a package called `tflw` ever appears there, it is
+not this project.
 In a project that is not a Node project, give the tests a folder of their own and run `npm init -y`
 in it first. Then:
 

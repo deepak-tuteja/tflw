@@ -106,8 +106,8 @@ npx tflw ui     # and reads it back as a page, with a form per door
 ```
 
 That installs the file from the project's [GitHub release](https://github.com/deepak-tuteja/tflw/releases),
-and `npx tflw upgrade` moves to a newer one ([what a release contains and promises](https://deepak-tuteja.github.io/tflw/runbook/releases)). tflw is not on npm: a package called `tflw` there is not
-this project, so in CI write `npx --no-install tflw`.
+and `npx tflw upgrade` moves to a newer one ([what a release contains and promises](https://deepak-tuteja.github.io/tflw/runbook/releases)). tflw is not on npm; if a package called `tflw` ever
+appears there, it is not ours. So in CI write `npx --no-install tflw`.
 
 `tflw init` scaffolds a health-check test against **tflw's own demo service** — a small HTTP server
 that tflw starts for the run and stops after it — so that second command really is green in an empty

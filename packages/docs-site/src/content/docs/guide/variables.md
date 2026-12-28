@@ -90,6 +90,17 @@ The reference table lists these; this is what each is actually good for.
 | `random date in past` | a date that must be before now; `in future` and `between A and B` too |
 | `unique("Widget")` | a prefixed name you will search for later and must not collide |
 
+A random date is a date, not text. For an API that wants `2031-03-14`, write it out with `format`:
+
+```tflw
+test "a room can be booked on any day in the coming year"
+  let when = random date between today + 30 days and today + 365 days
+  let day = format {when} as "yyyy-MM-dd"
+  api POST /bookings body { room: "oak", date: {day} }
+  expect status equals 201
+  expect body.date equals {day}
+```
+
 `unique("prefix")` is the general form of the `unique` family: everything after the prefix is the
 collision-free part, so `unique("Widget")` yields a name you can assert on and still run twice.
 
