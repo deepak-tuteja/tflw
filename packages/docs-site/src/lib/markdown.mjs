@@ -61,6 +61,31 @@ export function rowsOf({ table }) {
   return rows;
 }
 
+// ---- remark: *When you need more* ----------------------------------------------------------------
+
+/** The section of a guide page that holds its special cases (`M283`). */
+export const MORE = 'When you need more';
+
+/**
+ * Under a `## When you need more`, every `###` becomes a fold: its heading is what the reader
+ * presses, and what follows it up to the next heading is inside. The page stays plain markdown, so
+ * `tflw docs` prints all of it.
+ */
+export function foldMore(children) {
+  const at = children.findIndex((n) => n.type === 'heading' && n.depth === 2 && headingText(n) === MORE);
+  if (at === -1) return children;
+  const out = children.slice(0, at + 1);
+  let fold = null;
+  for (const node of children.slice(at + 1)) {
+    if (node.type === 'heading' && node.depth === 2) fold = null;
+    if (node.type === 'heading' && node.depth === 3) {
+      fold = { type: 'fold', data: { hName: 'details', hProperties: { className: ['more'] } }, children: [{ type: 'fold', data: { hName: 'summary' }, children: [node] }] };
+      out.push(fold);
+    } else (fold?.children ?? out).push(node);
+  }
+  return out;
+}
+
 // ---- remark: the page constructs ----------------------------------------------------------------
 
 const INCLUDE = /^<!--\s*@include:\s*(.+?)\s*-->$/;
@@ -143,6 +168,7 @@ export function remarkTflwPages() {
       if (node.depth === 1 && title === null) title = node;
     }
     if (title !== null) tree.children = tree.children.filter((n) => n !== title);
+    tree.children = foldMore(tree.children);
 
     // 5. `{.class}` straight after a picture.
     for (const [node] of walk(tree)) {

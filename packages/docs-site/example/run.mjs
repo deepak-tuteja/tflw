@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
+import { pictureOf, samplesOf, testsOf } from './scroll.mjs';
 import { startMembers } from './members.mjs';
 import { startShop } from './shop.mjs';
 
@@ -113,6 +114,17 @@ async function parts() {
   const [plain, moved] = await Promise.all([run('parts', await startShop(0)), run('parts', await startShop(0, { shuffled: true }))]);
   must(plain.failed === 0, `parts.tflw should pass: ${JSON.stringify(plain.tests.map((t) => t.failure?.message))}`);
   must(moved.failed === 0, 'parts.tflw should still pass when the order form is rearranged');
+}
+
+/** The pages whose picture follows the scroll (`scroll:` in their frontmatter). */
+const SCROLL = ['guide/assertions'];
+async function scroll() {
+  const pictures = SCROLL.map(async (page) => {
+    const samples = samplesOf(page);
+    const report = await run('sums', await startShop(0), () => testsOf(samples));
+    return [page, pictureOf(samples, report)];
+  });
+  return Object.fromEntries(await Promise.all(pictures));
 }
 
 /** What tflw says when the basket's sum is wrong. */
@@ -259,8 +271,8 @@ const TIMES = new Set(['ms', 'p50', 'p95', 'crowdPassed', 'requests', 'histogram
 const facts = (value) =>
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
-const [ran, wrong, broken, crowds, map, { pictures, ...page }] = await Promise.all([shop(), sums(), failures(), crowd(), crawl(), form(), parts()]);
-const files = { 'shop.json': { ...ran, wrong }, 'failures.json': broken, 'crowd.json': crowds, 'crawl.json': map, 'form.json': page };
+const [ran, wrong, broken, crowds, map, beside, { pictures, ...page }] = await Promise.all([shop(), sums(), failures(), crowd(), crawl(), scroll(), form(), parts()]);
+const files = { 'shop.json': { ...ran, wrong }, 'failures.json': broken, 'crowd.json': crowds, 'crawl.json': map, 'scroll.json': beside, 'form.json': page };
 
 // The report these come from names the person and the computer that ran it. None of it may get here.
 const text = JSON.stringify(files);

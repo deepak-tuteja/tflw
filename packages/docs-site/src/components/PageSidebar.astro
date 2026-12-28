@@ -1,0 +1,10 @@
+---
+// What stands beside a page: *On this page*, or on a page with `scroll:` the picture that follows the
+// reader (`M283`). On a screen too narrow for two columns such a page has *On this page* like any other.
+import Default from '@astrojs/starlight/components/PageSidebar.astro';
+import Answer from './scroll/Answer.astro';
+const { entry, id } = Astro.locals.starlightRoute;
+---
+
+<Default><slot /></Default>
+{entry.data.scroll === 'answer' && <div class="scroll-picture"><Answer page={id} /></div>}

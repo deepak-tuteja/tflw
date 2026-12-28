@@ -157,6 +157,7 @@ export function renderPage(md, topics, name = 'page') {
     if (lines.length > 0) out.push(lines.join('\n'));
     text = [];
   };
+  let more = false; // inside *When you need more*
   const prefix = []; // one entry per open `:::` container
   const emit = (line, prose = true) => text.push({ line: line === '' ? '' : prefix.join('') + line, prose });
 
@@ -208,6 +209,16 @@ export function renderPage(md, topics, name = 'page') {
       if (level === 1) {
         if (title === '') title = words;
       } else if (level === 2) {
+        flush();
+        more = heading[2] === 'When you need more';
+        if (more) {
+          i++;
+          continue;
+        }
+        out = [];
+        sections.push({ slug: slugify(heading[2]), title: words, body: out });
+      } else if (level === 3 && more) {
+        // A page's special cases, folded on the site. Each is a section here, so a word finds it.
         flush();
         out = [];
         sections.push({ slug: slugify(heading[2]), title: words, body: out });
