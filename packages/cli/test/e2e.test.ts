@@ -3010,7 +3010,7 @@ test('`M263`: a topic and a word print one section; a word that is no topic find
   assert.match(run.stdout, /^CLI flags reference › `tflw run`\n/);
   assert.match(run.stdout, /^ {2}`--seed <n>`$/m);
   const unique = await execFileAsync('node', [cliEntry, 'docs', 'unique']);
-  assert.match(unique.stdout, /^Variables, generators & expressions › `unique` vs\. `random`\n/);
+  assert.match(unique.stdout, /^Variables and made-up data › Make up a value\n/);
   assert.match(unique.stdout, /\(part of `tflw docs variables`\)\n$/);
 });
 
