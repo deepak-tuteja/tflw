@@ -279,6 +279,29 @@ main:has(.top) > .content-panel {
   transform: scaleY(var(--p, 0));
 }
 
+.top .kind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.top .kind button {
+  flex: 1;
+}
+
+.top .kind a {
+  padding: 8px 4px;
+  color: var(--sl-color-accent);
+  font-size: 0.875rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.top .kind a:hover {
+  text-decoration: underline;
+}
+
 .top .kinds b {
   display: block;
   font-size: 1.0625rem;
@@ -741,6 +764,8 @@ main:has(.top) > .content-panel {
     padding: 4px 0 4px 12px;
   }
 
+  /* The row of links under the opening does this on a phone. */
+  .top .kind a,
   .top .kinds span {
     display: none;
   }

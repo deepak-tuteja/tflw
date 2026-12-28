@@ -1,0 +1,32 @@
+---
+import { KINDS } from '../../lib/kinds.mjs';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<nav class="kinds-row not-content" aria-label="What tflw does">
+  {KINDS.map(({ name, link }) => <a href={base + link}><b>{name === 'One report' ? 'Reports' : name}</b><span aria-hidden="true">→</span></a>)}
+</nav>
+
+<style>
+  .kinds-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: 0.75rem;
+  }
+  a {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.875rem 1.125rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 12px;
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+    text-decoration: none;
+  }
+  a:hover {
+    border-color: var(--sl-color-accent);
+  }
+  span {
+    color: var(--sl-color-accent);
+  }
+</style>

@@ -116,7 +116,7 @@ test('the controls answer the keyboard', async () => {
     await page.close();
   };
   await Promise.all([
-    press('home', '.kinds button:nth-child(3)', 'Enter', () => document.querySelector('.kinds button:nth-child(3)').ariaPressed === 'true'),
+    press('home', '.kind:nth-child(3) button', 'Enter', () => document.querySelector('.kind:nth-child(3) button').ariaPressed === 'true'),
     press('api', '.do', 'Enter', () => /expected body\.\w+ to equal 2800, but got 1400/.test(document.querySelector('.says').textContent)),
     press('browser', '.do', 'Space', () => document.querySelector('.do').textContent === 'Put it back'),
     press('load', '#crowd', 'End', () => document.querySelector('.top').classList.contains('over') && document.querySelector('.people').textContent === '100'),
@@ -181,4 +181,13 @@ test('the words can be read: enough contrast in the dark version and in the ligh
     }),
   );
   assert.deepEqual(problems, []);
+});
+
+test('the home page leads to every other main page, from the opening and from the row under it', async () => {
+  const { page } = await open('', { reducedMotion: 'reduce' });
+  const pages = Object.values(TOPS).filter(Boolean).sort();
+  for (const row of ['.kind a', '.kinds-row a']) {
+    assert.deepEqual((await page.locator(row).evaluateAll((all) => all.map((a) => a.pathname.replace('/tflw/', '')))).sort(), pages, row);
+  }
+  await page.close();
 });
