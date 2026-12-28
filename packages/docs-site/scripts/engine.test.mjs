@@ -60,8 +60,14 @@ after(async () => {
 });
 
 for (const engine of [chromium, firefox, webkit]) {
-  test(`${engine.name()}: a page says what the terminal says`, { skip: engine !== chromium && !existsSync(engine.executablePath()) && 'not installed' }, async () => {
-    const browser = await engine.launch();
+  test(`${engine.name()}: a page says what the terminal says`, { skip: engine !== chromium && !existsSync(engine.executablePath()) && 'not installed' }, async (t) => {
+    // WebKit can be downloaded onto a system that lacks the libraries it needs. That is not an answer
+    // about this page, so it is reported as skipped; Chromium has to start.
+    const browser = await engine.launch().catch((e) => {
+      if (engine !== chromium && /missing dependencies/.test(e.message)) return null;
+      throw e;
+    });
+    if (!browser) return t.skip(`this system lacks libraries ${engine.name()} needs`);
     try {
       const page = await browser.newPage();
       const sent = [];
