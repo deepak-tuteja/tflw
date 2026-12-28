@@ -94,14 +94,24 @@ test('Run answers on the playground and on the home page, for what it can do and
 
     await page.goto(site.base);
     const source = page.locator('.try textarea');
-    await page.click('.try button');
-    await page.locator('.run-verdict.ok').waitFor();
-    await source.fill((await source.inputValue()).replace('2800', '1400'));
-    await page.click('.try button');
-    await page.getByText('expected body.total to equal 1400, but got 2800').waitFor();
-    await source.fill((await source.inputValue()).replace('equals 201', 'equal 201'));
-    await page.click('.try button');
-    await page.locator('.run-verdict.no').filter({ hasText: /^Line 3/ }).waitFor();
+    const says = (text) => page.locator('.try .run-result').getByText(text).first().waitFor();
+    const original = await source.inputValue();
+    await page.click('.try .go');
+    await page.locator('.try .run-verdict.ok').filter({ hasText: '2 of 2 passed' }).waitFor();
+    // Each suggestion changes the file and runs it.
+    await page.click('.try [data-change="0"]');
+    await says('expected body.discount to equal 280, but got 0');
+    await page.click('.try [data-change="1"]');
+    await says('expected body.discount to equal 280, but got 700');
+    await page.click('.try [data-change="2"]');
+    await says(/^Line 3/);
+    await page.click('.try .again');
+    assert.equal(await source.inputValue(), original);
+    // And so does typing; the colours under the text say the same words as the text.
+    await source.fill(original.replace('2520', '99'));
+    assert.equal((await page.locator('.try pre').textContent()).trimEnd(), (await source.inputValue()).trimEnd());
+    await page.click('.try .go');
+    await says('expected body.total to equal 99, but got 2520');
   } finally {
     await browser.close();
   }

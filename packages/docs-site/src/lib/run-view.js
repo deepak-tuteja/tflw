@@ -21,7 +21,7 @@ function steps(test) {
     const item = el('li', step.ok ? 'ok' : 'no');
     item.append(el('code', '', step.source.trim()));
     // A request says what came back; a failed check says what it expected and what it got.
-    if (!step.ok || step.kind === 'api') item.append(el('span', 'run-says', step.detail.replace(/https?:\/\/127\.0\.0\.1:\d+/g, '')));
+    if (!step.ok || step.kind === 'api' || step.kind === 'wait') item.append(el('span', 'run-says', step.detail.replace(/https?:\/\/127\.0\.0\.1:\d+/g, '')));
     if (!step.ok) item.append(el('span', 'run-at', `line ${step.line}`));
     list.append(item);
   }
@@ -35,7 +35,7 @@ export function showRun(box, { needs, report }) {
   if (report.total === 0) return box.append(el('p', 'run-elsewhere', 'There is no test in this file yet.'));
   for (const test of report.tests) {
     const block = el('details', `run-test ${test.ok ? 'ok' : 'no'}`);
-    block.open = !test.ok || report.tests.length === 1;
+    block.open = !test.ok || report.tests.length < 3;
     const line = el('summary', '');
     line.append(el('span', 'run-mark', test.ok ? '✓' : '✗'), el('b', '', test.name), el('span', 'run-time', time(test.durationMs)));
     block.append(line, steps(test));

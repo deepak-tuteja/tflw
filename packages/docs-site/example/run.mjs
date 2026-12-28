@@ -123,6 +123,24 @@ async function sums() {
   return Object.fromEntries(said.map((m) => [m[1], { expected: Number(m[2]), got: Number(m[3]) }]));
 }
 
+/** The first two tests of `shop.tflw` against a shop that sums wrongly and has renamed a button, and
+ * the answer whose cookie the crawl objects to: what the home page shows under *When a test fails*. */
+async function failures() {
+  const report = await run('shop', await startShop(0, { wrongSum: true, renamed: true }), (s) => s.split('\n').slice(0, 11).join('\n') + '\n');
+  const [api, browser] = report.tests.map((t) => t.steps.at(-1));
+  const [, expected, got] = /to equal (\d+), but got (\d+)/.exec(api.detail) ?? [];
+  const [, nearest] = /nearest matches on the page:\s+- `([^`]+)`/.exec(browser.detail) ?? [];
+  must(expected && nearest, 'the wrong sum and the renamed button should each fail with a sentence that says so');
+  const server = await startShop(0, { doorOpen: true });
+  const cookie = (await fetch(addressOf(server))).headers.get('set-cookie');
+  stop(server);
+  return {
+    api: { line: api.line, expected: Number(expected), got: Number(got), body: JSON.parse(report.tests[0].steps[0].response.bodyText) },
+    browser: { line: browser.line, looked: /`([^`]+)`/.exec(browser.detail)[1], nearest },
+    cookie,
+  };
+}
+
 /** The same test held at each size of crowd. */
 async function crowd() {
   return Promise.all(
@@ -217,6 +235,17 @@ async function form() {
       for (const id of ['toast', 'to', 'grind-note']) put(id, words(document.getElementById(id)));
       return out;
     }, top);
+    // The same form in the shop that renamed its button, as the failed test left it.
+    const other = await startShop(0, { renamed: true });
+    await page.goto(`${addressOf(other)}/order`);
+    await page.addStyleTag({ content: DARK });
+    await field('Name').fill('Sam Okonjo');
+    await field('Grind').selectOption('Espresso');
+    await page.evaluate(() => (scrollTo(0, 0), document.activeElement?.blur()));
+    const button = await page.locator('#save').boundingBox();
+    const png = await page.screenshot({ fullPage: true, clip: { x: 0, y: button.y + button.height + 16 - 210, width: 400, height: 210 } });
+    pictures['form-renamed.webp'] = await sharp(png).webp({ quality: 60 }).toBuffer();
+    stop(other);
     for (const [id, width] of Object.entries(before)) boxes[id][2] = Math.max(boxes[id][2], Math.round(width * 10) / 10);
     return { size, boxes, pictures };
   } finally {
@@ -230,8 +259,8 @@ const TIMES = new Set(['ms', 'p50', 'p95', 'crowdPassed', 'requests', 'histogram
 const facts = (value) =>
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
-const [ran, wrong, crowds, map, { pictures, ...page }] = await Promise.all([shop(), sums(), crowd(), crawl(), form(), parts()]);
-const files = { 'shop.json': { ...ran, wrong }, 'crowd.json': crowds, 'crawl.json': map, 'form.json': page };
+const [ran, wrong, broken, crowds, map, { pictures, ...page }] = await Promise.all([shop(), sums(), failures(), crowd(), crawl(), form(), parts()]);
+const files = { 'shop.json': { ...ran, wrong }, 'failures.json': broken, 'crowd.json': crowds, 'crawl.json': map, 'form.json': page };
 
 // The report these come from names the person and the computer that ran it. None of it may get here.
 const text = JSON.stringify(files);

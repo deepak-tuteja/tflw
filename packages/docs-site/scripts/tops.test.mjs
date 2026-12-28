@@ -183,12 +183,10 @@ test('the words can be read: enough contrast in the dark version and in the ligh
   assert.deepEqual(problems, []);
 });
 
-test('the home page leads to every other main page, from the opening and from the row under it', async () => {
+test('the home page leads to every other main page, from its opening', async () => {
   const { page } = await open('', { reducedMotion: 'reduce' });
   const pages = Object.values(TOPS).filter(Boolean).sort();
-  for (const row of ['.kinds a', '.kinds-row a']) {
-    assert.deepEqual((await page.locator(row).evaluateAll((all) => all.map((a) => a.pathname.replace('/tflw/', '')))).sort(), pages, row);
-  }
+  assert.deepEqual((await page.locator('.kinds a').evaluateAll((all) => all.map((a) => a.pathname.replace('/tflw/', '')))).sort(), pages);
   await page.close();
 });
 
@@ -211,4 +209,20 @@ test('on the home page the first click picks a window and the second opens its p
   await calm.page.locator('.kinds a:nth-child(4)').click();
   await calm.page.waitForURL(site.base + TOPS.security);
   await calm.page.close();
+});
+
+test('*When a test fails* shows one failure at a time, by pointer and by keyboard, and all four without scripts', async () => {
+  const { page } = await open('', { reducedMotion: 'reduce' });
+  const shown = () => page.locator('.fail:visible').evaluateAll((all) => all.map((e) => e.id));
+  assert.deepEqual(await shown(), ['fail-api']);
+  await page.click('#tab-load');
+  assert.deepEqual(await shown(), ['fail-load']);
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await shown(), ['fail-security']);
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await shown(), ['fail-api'], 'and round again');
+  await page.close();
+  const plain = await open('', { javaScriptEnabled: false });
+  assert.equal(await plain.page.locator('.fail:visible').count(), 4);
+  await plain.page.close();
 });

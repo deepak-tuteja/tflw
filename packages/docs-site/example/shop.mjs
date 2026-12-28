@@ -7,6 +7,7 @@
 //   doorOpen   the cart cookie loses `HttpOnly`, which a security scan finds
 //   busy       stock is looked up one request at a time, 14 ms each, which a load test feels
 //   wrongSum   a basket's total ignores the quantity, which an API check notices
+//   renamed    the order form's "Save for later" button says "Save this order", so a test cannot find it
 //   shuffled   the order form's parts stand in another order, which a browser test does not mind
 import { startStorefront } from '../../../examples/storefront/server.mjs';
 
@@ -22,7 +23,7 @@ function shuffle(html) {
   });
 }
 
-export async function startShop(port, { doorOpen = false, busy = false, wrongSum = false, shuffled = false } = {}) {
+export async function startShop(port, { doorOpen = false, busy = false, wrongSum = false, renamed = false, shuffled = false } = {}) {
   const server = await startStorefront(port);
   const [shop] = server.listeners('request');
   server.removeAllListeners('request');
@@ -36,6 +37,7 @@ export async function startShop(port, { doorOpen = false, busy = false, wrongSum
     const end = res.end.bind(res);
     res.end = (body) => {
       if (req.url === '/' && typeof body === 'string') return end(body.replace('<a href="/signin">', '<a href="/order">Build your order</a> · <a href="/signin">'));
+      if (renamed && req.url === '/order') return end(body.replace('Save for later', 'Save this order'));
       if (shuffled && req.url === '/order') return end(shuffle(body));
       if (wrongSum && req.url === '/baskets') {
         const basket = JSON.parse(body);

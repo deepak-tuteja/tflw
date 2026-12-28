@@ -1,82 +1,242 @@
 ---
 // A test the reader can change and run (`src/lib/run-view.js`). The playground is the full editor;
-// this is one test and a button, so the home page loads neither Vue nor the language until Run.
-import run from '../../tops/data/shop.json';
+// this is one file, a button and three changes worth trying, so the home page loads neither Vue nor
+// the language until Run.
+import { html } from '../../tops/highlight.mjs';
 import '../../styles/run.css';
-const source = run.tests[0].source.join('\n');
+const source = `test "a discount code takes 10% off"
+  api POST /baskets body { lines: [{ itemId: 1, qty: 2 }], coupon: "SHELF10" }
+  expect status equals 201
+  expect body.discount equals 280
+  expect body.total equals 2520
+
+test "an order gets shipped"
+  api POST /orders body { itemId: 1, qty: 2 }
+  capture body.id as order
+  api POST /orders/{order}/fulfil
+  wait until api GET /orders/{order}
+    expect body.status equals "shipped"
+`;
+/** What each suggestion replaces in the file, and with what. */
+const changes = [
+  { says: 'Forget the code', from: ', coupon: "SHELF10"', to: '' },
+  { says: 'Buy five bags', from: 'qty: 2', to: 'qty: 5' },
+  { says: 'Make a typo', from: 'expect status', to: 'expct status' },
+];
 ---
 
 <div class="try not-content">
-  <textarea aria-label="A tflw test" rows={source.split('\n').length + 1} wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off">{source}</textarea>
-  <div class="bar">
-    <button type="button">Run</button>
-    <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/playground/`}>Open the playground</a>
+  <div class="side">
+    <div class="bar"><span>shop.tflw</span><button type="button" class="go">Run</button></div>
+    <div class="editor">
+      <pre aria-hidden="true" set:html={source.split('\n').map(html).join('\n')} />
+      <textarea aria-label="A tflw test" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off">{source}</textarea>
+    </div>
+    <div class="ideas">
+      <span>What if you…</span>
+      {changes.map((c, i) => <button type="button" data-change={i} data-from={c.from} data-to={c.to}>{c.says}</button>)}
+      <button type="button" class="again" hidden>Start again</button>
+    </div>
   </div>
-  <div class="run-result" aria-live="polite"></div>
+  <div class="side">
+    <div class="bar"><span>What tflw says</span><a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/playground/`}>Open the playground</a></div>
+    <div class="run-result" aria-live="polite"><p class="wait">Press Run to see it here.</p></div>
+  </div>
 </div>
 
 <script>
   import { failedToLoad, loadEngine, showRun } from '../../lib/run-view.js';
+  import { html } from '../../tops/highlight.mjs';
   const box = document.querySelector<HTMLElement>('.try')!;
   const source = box.querySelector('textarea')!;
-  const button = box.querySelector('button')!;
+  const colours = box.querySelector('pre')!;
+  const go = box.querySelector<HTMLButtonElement>('.go')!;
+  const again = box.querySelector<HTMLButtonElement>('.again')!;
   const result = box.querySelector<HTMLElement>('.run-result')!;
+  const original = source.defaultValue;
   let running: AbortController | null = null;
-  button.addEventListener('click', async () => {
-    if (running) return running.abort();
-    running = new AbortController();
-    button.textContent = 'Stop';
+
+  const paint = (): void => {
+    colours.innerHTML = source.value.split('\n').map(html).join('\n');
+    again.hidden = source.value === original;
+  };
+  const line = (className: string, textContent: string): HTMLElement => Object.assign(document.createElement('p'), { className, textContent });
+  const run = async (): Promise<void> => {
+    running?.abort();
+    const mine = (running = new AbortController());
+    go.textContent = 'Stop';
+    result.replaceChildren(line('wait', 'Running…'));
     try {
       const engine = await loadEngine().catch(() => failedToLoad(result));
-      if (!engine) return;
-      const answer = await engine.run(source.value, { abortSignal: running.signal });
+      if (!engine || mine !== running) return;
+      const answer = await engine.run(source.value, { abortSignal: mine.signal });
+      if (mine !== running) return;
       if (answer.needs || answer.report) showRun(result, answer);
       else {
         result.replaceChildren(
-          ...answer.diagnostics.map((d: { message: string; span?: { start: { line: number } } }) =>
-            Object.assign(document.createElement('p'), { className: 'run-verdict no', textContent: `${d.span ? `Line ${d.span.start.line}: ` : ''}${d.message.replace(/`/g, '')}` }),
-          ),
+          ...answer.diagnostics.map((d: { message: string; span?: { start: { line: number } } }) => line('run-verdict no', `${d.span ? `Line ${d.span.start.line}: ` : ''}${d.message.replace(/`/g, '')}`)),
+          line('wait', 'tflw found this before running anything.'),
         );
       }
     } finally {
-      running = null;
-      button.textContent = 'Run';
+      if (mine === running) {
+        running = null;
+        go.textContent = 'Run';
+      }
     }
+  };
+  source.addEventListener('input', paint);
+  source.addEventListener('scroll', () => (colours.style.transform = `translate(${-source.scrollLeft}px, ${-source.scrollTop}px)`));
+  go.addEventListener('click', () => (running ? running.abort() : run()));
+  box.querySelectorAll<HTMLButtonElement>('[data-change]').forEach((b) =>
+    b.addEventListener('click', () => {
+      source.value = original.replace(b.dataset.from!, b.dataset.to!);
+      paint();
+      run();
+    }),
+  );
+  again.addEventListener('click', () => {
+    source.value = original;
+    paint();
+    source.focus();
+    result.replaceChildren(line('wait', 'Press Run to see it here.'));
   });
+  // A reload can bring back what was typed before it.
+  paint();
 </script>
 
 <style>
   .try {
+    --mono: var(--sl-font-mono, var(--sl-font-system-mono));
     display: grid;
-    gap: 0.875rem;
-    margin-top: 1rem;
-  }
-  textarea {
-    width: 100%;
-    padding: 0.875rem 1.125rem;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    margin-top: 1.25rem;
     border: 1px solid var(--sl-color-gray-5);
-    border-radius: 12px;
+    border-radius: 14px;
     background: var(--tflw-code-ground);
-    color: var(--sl-color-white);
-    font: 0.875rem/1.75 var(--sl-font-mono, var(--sl-font-system-mono));
-    resize: vertical;
+    overflow: hidden;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .side + .side {
+    border-inline-start: 1px solid var(--sl-color-gray-5);
   }
   .bar {
     display: flex;
     align-items: center;
-    gap: 1.25rem;
+    justify-content: space-between;
+    min-height: 3.25rem;
+    padding: 0.5rem 0.625rem 0.5rem 1.25rem;
+    border-bottom: 1px solid var(--sl-color-gray-5);
+    color: var(--sl-color-gray-3);
+    font-size: 0.875rem;
+  }
+  .bar a {
+    padding-inline-end: 0.625rem;
+    color: var(--sl-color-gray-2);
+  }
+  .editor {
+    position: relative;
+    flex: 1;
+    min-height: 23.5rem;
+    overflow: hidden;
+  }
+  .editor > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 1rem 1.25rem;
+    border: 0;
+    background: none;
+    font: 0.8125rem/1.75 var(--mono);
+    letter-spacing: 0;
+    tab-size: 2;
+    white-space: pre;
+  }
+  pre {
+    overflow: visible;
+    color: var(--sl-color-white);
+    pointer-events: none;
+  }
+  pre :global(i) {
+    color: var(--sl-color-accent);
+    font-style: normal;
+  }
+  pre :global(s) {
+    color: #a8d49a;
+    text-decoration: none;
+  }
+  textarea {
+    color: transparent;
+    caret-color: var(--sl-color-white);
+    resize: none;
+  }
+  textarea:focus-visible {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: -2px;
+  }
+  textarea::selection {
+    background: #f2a93b55;
+  }
+  .ideas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--sl-color-gray-5);
+    color: var(--sl-color-gray-3);
+    font-size: 0.875rem;
   }
   button {
-    min-width: 6rem;
-    padding: 0.625rem 1.25rem;
+    cursor: pointer;
+    font: inherit;
+  }
+  .ideas button {
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 99px;
+    background: none;
+    color: var(--sl-color-white);
+  }
+  .ideas button:hover {
+    border-color: var(--sl-color-accent);
+  }
+  .ideas .again {
+    border-color: transparent;
+    color: var(--sl-color-accent);
+  }
+  .go {
+    min-width: 5.5rem;
+    padding: 0.4rem 1.125rem;
     border: 0;
     border-radius: 8px;
     background: var(--sl-color-accent);
     color: #171004;
     font-weight: 600;
-    cursor: pointer;
   }
-  .bar a {
-    color: var(--sl-color-gray-2);
+  .run-result {
+    align-content: start;
+    padding: 1rem 1.25rem;
+  }
+  .try :global(.wait) {
+    color: var(--sl-color-gray-3);
+  }
+  @media (max-width: 899.98px) {
+    .try {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .side + .side {
+      border-inline-start: 0;
+      border-top: 1px solid var(--sl-color-gray-5);
+    }
+    .run-result {
+      min-height: 8rem;
+    }
   }
 </style>
