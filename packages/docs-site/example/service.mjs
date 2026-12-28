@@ -6,6 +6,7 @@
 // `POST /payments` is told to come back in a second.
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
+import { pageOf } from './site.mjs';
 
 export const SECRET = 'whsec_the_example_secret';
 
@@ -62,6 +63,8 @@ export function startService() {
         return ++paid === 1 ? [429, { error: 'slow down' }, { 'retry-after': '1' }] : [201, { paid: true }];
       case 'GET /stock':
         return [200, { sku: id, reserved: buyers.length === 0 ? 0 : 1 }];
+      case 'GET /delivery':
+        return [200, { days: 2 }];
       case 'POST /webhooks':
         return signed(req, body) ? [200, { received: true }] : [400, { error: 'bad signature' }];
       case 'GET /invoices':
@@ -81,6 +84,11 @@ export function startService() {
       res.writeHead(status, { 'content-type': 'application/json', ...headers });
       res.end(JSON.stringify(json));
     };
+    const page = req.method === 'GET' ? pageOf(req.url.split('?')[0]) : null;
+    if (page) {
+      res.writeHead(200, page.headers);
+      return res.end(page.body);
+    }
     if (req.url === '/reservations') {
       // Which of the buyers wins is the race. Here it is always the same one, so that the picture on
       // the page does not change from one recording to the next.

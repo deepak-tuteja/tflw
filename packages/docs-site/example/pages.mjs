@@ -10,7 +10,7 @@
 // A `fragment` is not run, and a section with nothing to run has no picture of its own: the one before
 // it stays. The seed and the clock are fixed, so a made-up value is the same at every recording.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,28 +52,43 @@ export function projectsOf(sections) {
 const tidy = (text, address) => text.replaceAll(address, '').replace(/ \([\d.]+ms\)/g, '').replace(/ \([\d.]+ ?m?s\)/g, '');
 
 const short = (text) => (text.length > 130 ? `${text.slice(0, 80)} … ${text.slice(-24)}` : text);
+/** Why a step failed, without the web addresses to read more at. */
+const failed = (text) => text.replace(/ — https?:[^\s)]+/g, '').replace(/ \(https?:[^)]*\)/g, '').split('\n').slice(0, 5).join('\n');
 const signatureOf = (s) => Object.entries(s.request?.headers ?? {}).find(([name]) => name.toLowerCase() === 'stripe-signature')?.join(': ');
 
-/** A step as the picture shows it. What a passed check says is what the line says, so it says nothing. */
+/** The steps that say more than their line does: what came back, or what a value turned out to be. */
+const TELLS = new Set(['let', 'capture', 'give', 'call', 'api', 'wait', 'download', 'fillForm', 'header']);
+
+/** A step as the picture shows it. */
 const stepOf = (address) => (s) => ({
   code: s.source.trim().split('\n')[0],
   ok: s.ok,
-  ...(s.ok && s.kind === 'expect' ? {} : { says: short(tidy(s.detail.split('\n')[0], address)) }),
+  ...(s.ok && !TELLS.has(s.kind) ? {} : { says: s.ok ? short(tidy(s.detail.split('\n')[0], address)) : failed(tidy(s.detail, address)) }),
   // A signature is the one thing about a request that its line in the test does not say.
   ...(signatureOf(s) ? { signed: signatureOf(s) } : {}),
 });
+
+/** The same tests, each taking a picture of its page as its last step. */
+const photographed = (code) =>
+  code
+    .split(/^(?=test )/m)
+    .map((t) => (/^test /.test(t) && /^ {2}open /m.test(t) ? `${t.trimEnd()}\n  screenshot "at the end"\n\n` : t))
+    .join('');
 
 async function runSection({ id, command, files }) {
   const server = await startService();
   const address = `http://127.0.0.1:${server.address().port}`;
   const dir = mkdtempSync(join(tmpdir(), 'tflw-page-'));
   try {
-    for (const [name, code] of Object.entries(files)) {
+    for (let [name, code] of Object.entries(files)) {
       const file = join(dir, name);
       mkdirSync(dirname(file), { recursive: true });
-      const base = /^env \w+ default/m.test(code) ? '' : `env local default\n  api "${address}"\n`;
+      const base = /^env \w+ default/m.test(code) ? '' : `env local default\n  api "${address}"\n  web "${address}"\n`;
+      if (/^ {2}open /m.test(files['page.tflw'] ?? '') && name === 'tflw.config') code = `defaults\n  viewport 960 800\n\n${code}`;
+      if (name === 'page.tflw') code = photographed(code);
       writeFileSync(file, name === 'tflw.config' ? base + code.replaceAll('http://localhost:3000', address) : code);
     }
+    copyFileSync(new URL('../scripts/fixtures/suite/receipt.png', import.meta.url), join(dir, 'receipt.png'));
     let output = '';
     const args = command.split(/\s+/);
     if (args[0] === 'run') args.push('--seed', '42', '--now', '2027-03-01T09:00:00Z');
@@ -100,7 +115,9 @@ async function runSection({ id, command, files }) {
         ok: t.ok,
         ...(t.skipped ? { skipped: true, why: t.skipReason ?? t.reason } : {}),
         ...(t.flaky ? { flaky: true, before: t.attempts.filter((a) => !a.ok).map((a) => a.steps.filter((s) => s.kind !== 'seed').map(step)) } : {}),
-        steps: (t.steps ?? []).filter((s) => s.kind !== 'seed').map(step),
+        steps: (t.steps ?? []).filter((s) => s.kind !== 'seed' && s.kind !== 'screenshot').map(step),
+        // The page as the test left it: its own last picture, or the one tflw took where it failed.
+        ...((shot) => (shot ? { shot: shot.screenshot.base64 } : {}))((t.steps ?? []).findLast((s) => s.screenshot)),
       })),
     };
   } finally {

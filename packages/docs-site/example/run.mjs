@@ -131,7 +131,27 @@ async function scroll() {
     const report = await run('sums', await startShop(0), () => testsOf(samples));
     return [page, pictureOf(samples, report)];
   });
-  return Object.fromEntries(await Promise.all(pictures));
+  const pages = Object.fromEntries(await Promise.all(pictures));
+  // The pictures of web pages become files, named by where they stand.
+  const shots = {};
+  for (const [page, { sections }] of Object.entries(pages)) {
+    for (const [i, s] of sections.entries()) {
+      for (const [j, t] of (s.tests ?? []).entries()) {
+        if (!t.shot) continue;
+        const name = `${page.replace('/', '-')}-${i + 1}${j ? `-${j + 1}` : ''}.webp`;
+        shots[name] = await sharp(Buffer.from(t.shot, 'base64')).webp({ quality: 70 }).toBuffer();
+        t.shot = name;
+      }
+    }
+  }
+  return [pages, shots];
+}
+
+const SHOTS = join(here, '../public/runs');
+function writeShots(shots) {
+  rmSync(SHOTS, { recursive: true, force: true });
+  mkdirSync(SHOTS, { recursive: true });
+  for (const [name, bytes] of Object.entries(shots)) writeFileSync(join(SHOTS, name), bytes);
 }
 
 /** What tflw says when the basket's sum is wrong. */
@@ -279,11 +299,13 @@ const facts = (value) =>
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
 if (process.argv.includes('--pages')) {
-  writeFileSync(join(DATA, 'scroll.json'), `${JSON.stringify(await scroll())}\n`);
+  const [pages, shots] = await scroll();
+  writeFileSync(join(DATA, 'scroll.json'), `${JSON.stringify(pages)}\n`);
+  writeShots(shots);
   process.exit();
 }
 
-const [ran, wrong, broken, crowds, map, beside, { pictures, ...page }] = await Promise.all([shop(), sums(), failures(), crowd(), crawl(), scroll(), form(), parts()]);
+const [ran, wrong, broken, crowds, map, [beside, shots], { pictures, ...page }] = await Promise.all([shop(), sums(), failures(), crowd(), crawl(), scroll(), form(), parts()]);
 const files = { 'shop.json': { ...ran, wrong }, 'failures.json': broken, 'crowd.json': crowds, 'crawl.json': map, 'scroll.json': beside, 'form.json': page };
 
 // The report these come from names the person and the computer that ran it. None of it may get here.
@@ -299,6 +321,7 @@ if (checking) {
 } else {
   mkdirSync(DATA, { recursive: true });
   mkdirSync(PICTURES, { recursive: true });
+  writeShots(shots);
   for (const [name, value] of Object.entries(files)) writeFileSync(join(DATA, name), `${JSON.stringify(value)}\n`);
   for (const [name, bytes] of Object.entries(pictures)) writeFileSync(join(PICTURES, name), bytes);
   console.log(crowds.map((c) => `${c.users} users: p95 ${c.p95} ms`).join('\n'));

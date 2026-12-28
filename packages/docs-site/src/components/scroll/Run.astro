@@ -7,7 +7,7 @@ const picture = (data as Record<string, any>)[page];
 if (!picture) throw new Error(`no picture recorded for ${page}. Run: node example/run.mjs`);
 
 type Step = { code: string; ok: boolean; says?: string; signed?: string };
-type Test = { name: string; ok: boolean; skipped?: boolean; why?: string; flaky?: boolean; before?: Step[][]; steps: Step[] };
+type Test = { name: string; ok: boolean; skipped?: boolean; why?: string; flaky?: boolean; before?: Step[][]; steps: Step[]; shot?: string };
 /** A flaky test's failed attempts come first, each under its own number. */
 const attemptsOf = (t: Test) => (t.flaky ? [...t.before!, t.steps].map((steps, i) => ({ title: `attempt ${i + 1}`, steps })) : [{ title: '', steps: t.steps }]);
 // Steps are told one after another, so each knows its place in the whole section.
@@ -25,6 +25,7 @@ const sections = picture.sections.map((s: any) => {
         {output !== undefined && <pre>{output}</pre>}
         {tests?.map((t: any) => (
           <div class="test">
+            {t.shot && <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/runs/${t.shot}`} width="480" height="400" alt="" loading="lazy" />}
             <p class:list={['name', t.skipped ? 'skipped' : t.ok ? 'ok' : 'no']} style={`--at:${t.at}`}>
               <i>{t.skipped ? '–' : t.ok ? '✓' : '✗'}</i>
               <span>{t.name}{t.flaky && <em>flaky</em>}{t.why && <small>skipped: {t.why}</small>}</span>
@@ -102,6 +103,23 @@ const sections = picture.sections.map((s: any) => {
     overflow-wrap: anywhere;
     color: var(--sl-color-gray-2);
   }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: 0.875rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 8px;
+    /* A low screen shows the top of the page, so that the steps still fit under it. */
+    max-height: calc(100vh - 34rem);
+    min-height: 9rem;
+    object-fit: cover;
+    object-position: top;
+  }
+  /* Two pages to show: less of each. */
+  .test:not(:only-of-type) img {
+    max-height: 11rem;
+  }
   .test + .test {
     margin-top: 0.75rem;
   }
@@ -159,6 +177,7 @@ const sections = picture.sections.map((s: any) => {
     display: block;
     color: var(--sl-color-white);
     overflow-wrap: anywhere;
+    white-space: pre-line;
   }
   li small {
     display: block;
