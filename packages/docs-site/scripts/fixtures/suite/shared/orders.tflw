@@ -1,0 +1,5 @@
+action place order(item)
+  api POST /orders body { item: {item} }
+  expect status equals 201
+  capture body.id as id
+  give id

@@ -2,18 +2,20 @@
 // number, a message or a finding on those pages is one a run produced.
 //
 //   node example/run.mjs            run them and write the data and the pictures
+//   node example/run.mjs --pages    only the pictures beside the guide's pages
 //   node example/run.mjs --check    run them and compare with what is written, times aside. The shop
 //                                   answers at once then, so a slow computer changes no result
 //
 // Every example gets a shop of its own on a free port, so they run side by side. Needs the built
 // CLI (`npm run build`) and Playwright's Chromium.
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
+import { runPage } from './pages.mjs';
 import { pictureOf, samplesOf, testsOf } from './scroll.mjs';
 import { startMembers } from './members.mjs';
 import { startShop } from './shop.mjs';
@@ -116,10 +118,15 @@ async function parts() {
   must(moved.failed === 0, 'parts.tflw should still pass when the order form is rearranged');
 }
 
-/** The pages whose picture follows the scroll (`scroll:` in their frontmatter). */
-const SCROLL = ['guide/assertions'];
+/** The pages whose picture follows the scroll: every one with a `scroll:` in its frontmatter. */
+const GUIDE = join(here, '../src/content/docs/guide');
+const SCROLL = readdirSync(GUIDE)
+  .sort()
+  .map((f) => [`guide/${f.replace('.md', '')}`, /^---\n[\s\S]*?^scroll: (\w+)$[\s\S]*?^---$/m.exec(readFileSync(join(GUIDE, f), 'utf8'))?.[1]])
+  .filter(([, kind]) => kind);
 async function scroll() {
-  const pictures = SCROLL.map(async (page) => {
+  const pictures = SCROLL.map(async ([page, kind]) => {
+    if (kind === 'run') return [page, await runPage(page)];
     const samples = samplesOf(page);
     const report = await run('sums', await startShop(0), () => testsOf(samples));
     return [page, pictureOf(samples, report)];
@@ -270,6 +277,11 @@ async function form() {
 const TIMES = new Set(['ms', 'p50', 'p95', 'crowdPassed', 'requests', 'histogram', 'boxes']);
 const facts = (value) =>
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
+
+if (process.argv.includes('--pages')) {
+  writeFileSync(join(DATA, 'scroll.json'), `${JSON.stringify(await scroll())}\n`);
+  process.exit();
+}
 
 const [ran, wrong, broken, crowds, map, beside, { pictures, ...page }] = await Promise.all([shop(), sums(), failures(), crowd(), crawl(), scroll(), form(), parts()]);
 const files = { 'shop.json': { ...ran, wrong }, 'failures.json': broken, 'crowd.json': crowds, 'crawl.json': map, 'scroll.json': beside, 'form.json': page };

@@ -20,6 +20,6 @@ export function firstH1(text) {
  * the id its old title had by naming it, `# New title {#old-title}`, and that is `titleId`.
  */
 export function titleFrom(h1) {
-  const [, titleSource, titleId] = /^(.*?)(?:\s+\{#([\w-]+)\})?$/.exec(h1);
+  const [, titleSource, titleId] = /^(.*?)(?:\s+\{#([^\s}]+)\})?$/.exec(h1);
   return { title: titleSource.replace(/`([^`]+)`/g, '$1'), titleSource, ...(titleId ? { titleId } : {}) };
 }

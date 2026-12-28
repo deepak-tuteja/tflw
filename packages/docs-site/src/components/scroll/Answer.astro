@@ -34,21 +34,18 @@ const sections = picture.sections.map(({ id, checks }: any) => ({ id, checks: ch
 </div>
 
 <script>
+  import { follow } from './follow';
   type Check = { ok: boolean; at: string[]; says?: string };
   const box = document.querySelector<HTMLElement>('.answer');
   if (box) {
     const sections: { id: string; checks: Check[] }[] = JSON.parse(box.dataset.sections!);
-    const heads = sections.map((s) => document.getElementById(s.id)!);
     const parts = [...box.querySelectorAll<HTMLElement>('[data-path]')];
     const json = box.querySelector<HTMLElement>('.json')!;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const verdict = box.querySelector<HTMLElement>('.verdict')!;
     // `lines.name` in a check is the name of every item, which the answer spells `lines[0].name`.
     const same = (part: string, at: string): boolean => part === at || (!at.includes('[') && part.replace(/\[\d+\]\./g, '.') === at);
-    let now = -1;
     const show = (i: number): void => {
-      if (i === now) return;
-      now = i;
       const { checks } = sections[i];
       for (const part of parts) {
         const path = part.dataset.path!;
@@ -67,14 +64,7 @@ const sections = picture.sections.map(({ id, checks }: any) => ({ id, checks: ch
         ...wrong.map((c) => line('no', `✗ ${c.says}`)),
       );
     };
-    // The section being read is the last one whose heading has passed the upper part of the window.
-    const follow = (): void => {
-      const line = innerHeight * 0.45;
-      show(Math.max(0, heads.findLastIndex((h) => h.getBoundingClientRect().top < line)));
-    };
-    addEventListener('scroll', follow, { passive: true });
-    addEventListener('resize', follow);
-    follow();
+    follow(sections.map((s) => s.id), show);
   }
 </script>
 

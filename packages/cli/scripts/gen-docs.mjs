@@ -202,7 +202,7 @@ export function renderPage(md, topics, name = 'page') {
       i++;
       continue;
     }
-    const heading = /^(#{1,6})\s+(.*?)(?:\s+\{#[\w-]+\})?\s*$/.exec(line);
+    const heading = /^(#{1,6})\s+(.*?)(?:\s+\{#[^}]+\})?\s*$/.exec(line);
     if (heading && prefix.length === 0) {
       const level = heading[1].length;
       const words = renderLinks(heading[2], topics);

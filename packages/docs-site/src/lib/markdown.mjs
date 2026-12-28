@@ -12,7 +12,8 @@
 //    `parseScript`/`parseTable` that `gen-docs.mjs` uses for the terminal, with rows from
 //    `spec-data.ts`, drawn as entries rather than tables since `M270` (`entries.mjs`).
 //  - `![…](…){.light-only}` — a class on a picture (`M233` `I`).
-//  - `## Heading {#id}` — an explicit anchor.
+//  - `## Heading {#id}` — an explicit anchor, and `{#id #old-id}` for a heading that keeps the
+//    addresses of others.
 //
 // Two more things are VitePress's behaviour rather than its syntax, and both are about URLs:
 //
@@ -154,10 +155,12 @@ export function remarkTflwPages() {
       const last = node.children.at(-1);
       let id = null;
       if (last?.type === 'text') {
-        const m = /\s*\{#([\w-]+)\}\s*$/.exec(last.value);
+        // `{#id}`, or `{#id #old-id}` when a heading also stands for ones that are gone.
+        const m = /\s*\{#([^\s}]+)((?: #[^\s}]+)*)\}\s*$/.exec(last.value);
         if (m) {
           last.value = last.value.slice(0, m.index);
           id = unique(m[1], true);
+          for (const old of m[2].split(' #').slice(1)) node.children.push({ type: 'oldId', data: { hName: 'span', hProperties: { id: unique(old, true) } }, children: [] });
         }
       }
       // An entry heading (`entries.mjs`) arrives with its id already chosen, and it is explicit.

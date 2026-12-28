@@ -3,8 +3,9 @@
 // reader (`M283`). On a screen too narrow for two columns such a page has *On this page* like any other.
 import Default from '@astrojs/starlight/components/PageSidebar.astro';
 import Answer from './scroll/Answer.astro';
+import Run from './scroll/Run.astro';
 const { entry, id } = Astro.locals.starlightRoute;
 ---
 
 <Default><slot /></Default>
-{entry.data.scroll === 'answer' && <div class="scroll-picture"><Answer page={id} /></div>}
+{entry.data.scroll && <div class="scroll-picture">{entry.data.scroll === 'answer' ? <Answer page={id} /> : <Run page={id} />}</div>}
