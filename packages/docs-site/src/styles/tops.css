@@ -279,23 +279,6 @@ main:has(.top) > .content-panel {
   transform: scaleY(var(--p, 0));
 }
 
-.top .kinds .open {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  color: var(--sl-color-accent);
-  font-size: 0.875rem;
-  font-style: normal;
-  transform: translateY(-50%);
-  visibility: hidden;
-}
-
-/* The next click opens the page: a row picked by the reader, or any row while nothing moves. */
-.top .kinds a.chosen .open,
-.top[data-still] .kinds a:hover .open {
-  visibility: visible;
-}
-
 .top .kinds b {
   display: block;
   font-size: 1.0625rem;
@@ -761,13 +744,6 @@ main:has(.top) > .content-panel {
 
   .top .kinds b {
     font-size: 0.94rem;
-  }
-
-  .top .kinds .open {
-    position: static;
-    display: block;
-    font-size: 0.75rem;
-    transform: none;
   }
 
   .top.load .split {

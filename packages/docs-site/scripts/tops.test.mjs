@@ -200,7 +200,7 @@ test('on the home page the first click picks a window and the second opens its p
     const row = page.locator(`.kinds a:nth-child(${n})`);
     await row.click();
     assert.equal(page.url(), site.base, 'still on the home page');
-    assert.ok(await row.locator('.open').isVisible(), 'and the row says what the next click does');
+    assert.equal(await row.getAttribute('aria-current'), 'true', 'with its window in front');
     await row.click();
     await page.waitForURL(site.base + path);
   }

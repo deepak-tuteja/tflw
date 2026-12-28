@@ -8,7 +8,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <h1 id="_top" data-page-title>One file. <em>Four kinds</em> of test.</h1>
   <div class="kinds">
     {KINDS.map(({ name, says, link }) => (
-      <a href={base + link}><b>{name}</b><span>{says}</span><i class="open">Open →</i></a>
+      <a href={base + link}><b>{name}</b><span>{says}</span></a>
     ))}
   </div>
   <Links first={['Get started', '/getting-started']} second={['Try it here', '/#try-it']} />
