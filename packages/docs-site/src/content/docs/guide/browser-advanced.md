@@ -181,7 +181,8 @@ expect list "Cart items" matches snapshot "cart-badge"
   shows before, after and the difference.
 - The pictures are in `snapshots/<file>/<test>/<name>.png`. Keep them in git.
 - A picture belongs to one system and one browser version. On another one the check fails right away,
-  because the letters look a little different there.
+  because the letters look a little different there. Which one it belongs to is in the
+  `<name>.platform.json` beside it, so keep that in git too.
 
 ### Pictures and recordings {#evidence-screenshots-playwright-trace}
 

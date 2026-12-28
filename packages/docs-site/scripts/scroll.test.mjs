@@ -25,41 +25,59 @@ after(async () => {
   site?.server.close();
 });
 
-for (const [path, { sections }] of Object.entries(PICTURES)) {
-  test(`${path}: the picture follows the section being read, on a tall screen and on a low one`, async () => {
-    for (const height of [900, 640]) {
-      const page = await browser.newPage({ viewport: { width: 1440, height }, reducedMotion: 'reduce' });
-      const errors = [];
-      page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(site.base + path);
-      for (const { id, checks } of sections) {
-        await page.evaluate((id) => scrollTo(0, document.getElementById(id).getBoundingClientRect().top + scrollY - innerHeight * 0.3), id);
-        const wrong = checks.filter((c) => !c.ok);
-        await page.waitForFunction(([says, passed]) => {
-          const text = document.querySelector('.verdict').textContent;
-          return says.every((s) => text.includes(s)) && text.includes('✓') === passed;
-        }, [wrong.map((c) => c.says), checks.length > wrong.length]);
-        const seen = await page.evaluate(() => {
-          const sheet = document.querySelector('.answer .json').getBoundingClientRect();
-          const inside = (e, box) => e.getBoundingClientRect().top >= box.top - 1 && e.getBoundingClientRect().bottom <= box.bottom + 1;
-          return {
-            lit: document.querySelectorAll('.answer .lit').length,
-            bad: document.querySelectorAll('.answer .bad').length,
-            first: [...document.querySelectorAll('.answer .json .lit')].slice(0, 1).every((e) => inside(e, sheet)),
-            message: document.querySelector('.verdict').getBoundingClientRect().bottom <= innerHeight,
-          };
-        });
-        assert.ok(seen.lit > 0, `${id}: something is lit`);
-        assert.ok(seen.first, `${height}px, ${id}: the lit part is in view`);
-        assert.ok(seen.message, `${height}px, ${id}: what tflw said is in view`);
-        // A field that is not in the answer has no line to turn red.
-        const shown = wrong.some((c) => c.at.some((at) => at in PICTURES[path].body));
-        assert.equal(seen.bad > 0, shown, `${id}: a failed check is red`);
-      }
-      assert.deepEqual(errors, []);
-      await page.close();
+/** Reads down `path`: at each of its sections, `look(page, section, height)`. */
+async function readDown(path, sections, look) {
+  for (const height of [900, 640]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height }, reducedMotion: 'reduce' });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(site.base + path);
+    for (const section of sections) {
+      await page.evaluate((id) => scrollTo(0, document.getElementById(id).getBoundingClientRect().top + scrollY - innerHeight * 0.3), section.id);
+      await look(page, section, height);
     }
-  });
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+}
+
+for (const [path, { body, sections }] of Object.entries(PICTURES)) {
+  if (body) test(`${path}: the parts of the answer light up with the section being read, on a tall screen and on a low one`, () =>
+    readDown(path, sections, async (page, { id, checks }, height) => {
+      const wrong = checks.filter((c) => !c.ok);
+      await page.waitForFunction(([says, passed]) => {
+        const text = document.querySelector('.verdict').textContent;
+        return says.every((s) => text.includes(s)) && text.includes('✓') === passed;
+      }, [wrong.map((c) => c.says), checks.length > wrong.length]);
+      const seen = await page.evaluate(() => {
+        const sheet = document.querySelector('.answer .json').getBoundingClientRect();
+        const lit = [...document.querySelectorAll('.answer .json .lit')].slice(0, 1).map((e) => e.getBoundingClientRect());
+        return {
+          lit: document.querySelectorAll('.answer .lit').length,
+          bad: document.querySelectorAll('.answer .bad').length,
+          first: lit.every((r) => r.top >= sheet.top - 1 && r.bottom <= sheet.bottom + 1),
+          message: document.querySelector('.verdict').getBoundingClientRect().bottom <= innerHeight,
+        };
+      });
+      assert.ok(seen.lit > 0, `${id}: something is lit`);
+      assert.ok(seen.first, `${height}px, ${id}: the lit part is in view`);
+      assert.ok(seen.message, `${height}px, ${id}: what tflw said is in view`);
+      // A field that is not in the answer has no line to turn red.
+      assert.equal(seen.bad > 0, wrong.some((c) => c.at.some((at) => at in body)), `${id}: a failed check is red`);
+    }));
+  else test(`${path}: the run beside the section being read is its own, and what it says is in view`, () =>
+    readDown(path, sections, async (page, { id }, height) => {
+      await page.waitForFunction((id) => document.querySelector('.run.now').dataset.section === id, id);
+      const seen = await page.evaluate(() => {
+        const run = document.querySelector('.run.now');
+        const bottom = Math.min(innerHeight, run.getBoundingClientRect().bottom);
+        const red = run.querySelector('li.no span, pre .no');
+        return { shown: document.querySelectorAll('.run.now').length, text: run.textContent.length, red: red === null || red.getBoundingClientRect().top < bottom, pictures: [...run.querySelectorAll('img')].every((i) => i.getBoundingClientRect().height > 100) };
+      });
+      assert.equal(seen.shown, 1);
+      assert.ok(seen.text > 20 && seen.pictures, `${id}: there is something to see`);
+      assert.ok(seen.red, `${height}px, ${id}: the reason for a failure is in view`);
+    }));
 
   test(`${path}: on a phone the page has its text, its folds and no picture`, async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });

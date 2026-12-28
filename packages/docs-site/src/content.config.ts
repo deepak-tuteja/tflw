@@ -47,7 +47,7 @@ export const collections = {
         titleSource: z.string().optional(),
         titleId: z.string().optional(),
         pageClass: z.string().optional(),
-        scroll: z.enum(['answer', 'run']).optional(),
+        scroll: z.enum(['answer', 'run', 'terminal']).optional(),
         top: z.enum(['home', 'api', 'browser', 'load', 'security', 'report']).optional(),
       }),
     }),

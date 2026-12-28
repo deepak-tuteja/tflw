@@ -10,6 +10,8 @@ type Step = { code: string; ok: boolean; says?: string; signed?: string };
 type Test = { name: string; ok: boolean; skipped?: boolean; why?: string; flaky?: boolean; before?: Step[][]; steps: Step[]; shot?: string };
 /** A flaky test's failed attempts come first, each under its own number. */
 const attemptsOf = (t: Test) => (t.flaky ? [...t.before!, t.steps].map((steps, i) => ({ title: `attempt ${i + 1}`, steps })) : [{ title: '', steps: t.steps }]);
+/** A line of the terminal in the colour tflw gives it there. */
+const toneOf = (line: string) => (/^\s*✓|^PASS/.test(line) ? 'ok' : /^\s*✗|^FAIL|^error/.test(line) ? 'no' : /^\s*(⚠|warn)/.test(line) ? 'warn' : undefined);
 // Steps are told one after another, so each knows its place in the whole section.
 const sections = picture.sections.map((s: any) => {
   let n = 0;
@@ -19,10 +21,15 @@ const sections = picture.sections.map((s: any) => {
 
 <div class="runs" aria-hidden="true">
   {
-    sections.map(({ id, command, tests, output }: any, i: number) => (
+    sections.map(({ id, command, tests, said }: any, i: number) => (
       <div class:list={['run', i === 0 && 'now']} data-section={id}>
-        <p class="command"><b>$</b> tflw {command}</p>
-        {output !== undefined && <pre>{output}</pre>}
+        {command && <p class="command"><b>$</b> tflw {command}</p>}
+        {said?.map(({ command, output }: any) => (
+          <>
+            <p class="command"><b>$</b> tflw {command}</p>
+            <pre>{output.split('\n').map((l: string) => <span class={toneOf(l)}>{`${l}\n`}</span>)}</pre>
+          </>
+        ))}
         {tests?.map((t: any) => (
           <div class="test">
             {t.shot && <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/runs/${t.shot}`} width="480" height="400" alt="" loading="lazy" />}
@@ -102,6 +109,20 @@ const sections = picture.sections.map((s: any) => {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     color: var(--sl-color-gray-2);
+  }
+  pre .ok {
+    color: var(--tflw-ok);
+  }
+  pre .no {
+    color: var(--tflw-bad);
+  }
+  pre .warn {
+    color: var(--sl-color-accent);
+  }
+  pre + .command {
+    margin-top: 1rem;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--sl-color-gray-5);
   }
   img {
     display: block;

@@ -119,14 +119,16 @@ async function parts() {
 }
 
 /** The pages whose picture follows the scroll: every one with a `scroll:` in its frontmatter. */
-const GUIDE = join(here, '../src/content/docs/guide');
-const SCROLL = readdirSync(GUIDE)
+const DOCS = join(here, '../src/content/docs');
+const SCROLL = readdirSync(DOCS, { recursive: true })
+  .map((f) => f.replaceAll('\\', '/'))
+  .filter((f) => f.endsWith('.md'))
   .sort()
-  .map((f) => [`guide/${f.replace('.md', '')}`, /^---\n[\s\S]*?^scroll: (\w+)$[\s\S]*?^---$/m.exec(readFileSync(join(GUIDE, f), 'utf8'))?.[1]])
+  .map((f) => [f.replace('.md', ''), /^---\n[\s\S]*?^scroll: (\w+)$[\s\S]*?^---$/m.exec(readFileSync(join(DOCS, f), 'utf8'))?.[1]])
   .filter(([, kind]) => kind);
 async function scroll() {
   const pictures = SCROLL.map(async ([page, kind]) => {
-    if (kind === 'run') return [page, await runPage(page)];
+    if (kind !== 'answer') return [page, await runPage(page)];
     const samples = samplesOf(page);
     const report = await run('sums', await startShop(0), () => testsOf(samples));
     return [page, pictureOf(samples, report)];
@@ -296,6 +298,7 @@ async function form() {
 /** What must not differ between two runs: everything except how long things took. */
 const TIMES = new Set(['ms', 'p50', 'p95', 'crowdPassed', 'requests', 'histogram', 'boxes']);
 const facts = (value) =>
+  typeof value === 'string' ? value.replace(/\d+(\.\d+)? ?ms/g, 'some ms') :
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
 if (process.argv.includes('--pages')) {

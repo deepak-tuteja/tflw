@@ -38,6 +38,13 @@ export const MANIFESTS = ['CLI_FLAGS', 'DIAGNOSTICS', 'GENERATORS', 'MATCHERS'];
 // Starlight's aside names (`M269`); `caution` keeps the terminal's word for it from VitePress days.
 const CONTAINERS = { tip: 'Tip', caution: 'Warning' };
 
+/** The other names a heading goes by, its `{#id #old-id}`: a page may be retitled in plainer words, and
+ * the word somebody knows a thing by still finds it. */
+const alsoOf = (line) => {
+  const ids = /\{#([^}]+)\}\s*$/.exec(line)?.[1].split(' #') ?? [];
+  return ids.length > 0 ? { also: ids.map(slugify) } : {};
+};
+
 export function slugify(title) {
   return title
     .toLowerCase()
@@ -216,12 +223,12 @@ export function renderPage(md, topics, name = 'page') {
           continue;
         }
         out = [];
-        sections.push({ slug: slugify(heading[2]), title: words, body: out });
+        sections.push({ slug: slugify(heading[2]), ...alsoOf(line), title: words, body: out });
       } else if (level === 3 && more) {
         // A page's special cases, folded on the site. Each is a section here, so a word finds it.
         flush();
         out = [];
-        sections.push({ slug: slugify(heading[2]), title: words, body: out });
+        sections.push({ slug: slugify(heading[2]), ...alsoOf(line), title: words, body: out });
       } else {
         emit(`▸ ${words}`);
       }

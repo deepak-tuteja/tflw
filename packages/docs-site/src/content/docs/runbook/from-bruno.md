@@ -135,7 +135,7 @@ should be.
 | `expect(res.getStatus()).to.equal(200)` | `expect status equals 200` |
 | `expect(res.getBody()).to.have.jsonBody("user.id", 123)` | `expect body.user.id equals 123` |
 | `expect(res.getBody()).to.have.jsonSchema(schema)` | `expect body matches schema "User" from "/openapi.json"`: a schema in your OpenAPI document. **No equivalent** for a schema written in the test |
-| `if (res.getStatus() === 200) { … }` | **no equivalent**, on purpose: one test for each answer. See [Patterns](/guide/patterns) |
+| `if (res.getStatus() === 200) { … }` | **no equivalent**, on purpose: one test for each answer. See [What to write instead of if](/guide/patterns) |
 
 ### Values and requests
 
@@ -190,7 +190,7 @@ should be.
   not run. Write `check` where you want every result, as separate `test()` calls give you.
 - **A missing field fails.** `expect body.note equals null` passes when `note` is there and is
   `null`. If it is not there at all the check fails and says so, with `not` too.
-- **There is no JavaScript in a test.** No `if`, no loops. [Patterns](/guide/patterns) shows what to
+- **There is no JavaScript in a test.** No `if`, no loops. [What to write instead of if](/guide/patterns) shows what to
   write instead, and [a helper file](/guide/actions) holds real code when you need it.
 - **A helper is ordinary Node code.** Bruno runs scripts in a sandbox unless you turn it off. A tflw
   helper file has no sandbox, so review it like any other code. `--no-helpers` refuses to run a suite
@@ -271,7 +271,7 @@ that both go red.
 
 ## Where to read next
 
-- [Writing your first test](/guide/first-test), and [Assertions in depth](/guide/assertions).
+- [Writing your first test](/guide/first-test), and [Check the answer](/guide/assertions).
 - [Setting up a project](/runbook/project): environments, sign-ins and secrets.
 - [CI](/runbook/start/ci): the lines that replace a `bru run` step.
 - [Coming from Postman](/runbook/from-postman), if you use that too.

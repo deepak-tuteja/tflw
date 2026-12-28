@@ -197,7 +197,7 @@ one fingerprint, so adding a seed never churns your baseline.
 
 ## Safety: the same gates, and one you should know about
 
-Everything [CI, reporting & safety](/guide/ci-and-reporting) and [hygiene
+Everything [Reports and CI in detail](/guide/ci-and-reporting) and [hygiene
 scanning](/guide/security-scanning) describe applies unchanged, and is checked before a crawl runs:
 
 - `authorized target` must name the origin (`TF060`).

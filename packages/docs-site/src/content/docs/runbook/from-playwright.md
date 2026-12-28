@@ -160,7 +160,7 @@ env local default
 - **A sign-in through the page stays in that test.** Sessions sign in over the API, so an app that can
   only be signed in to through its page has to do that in each test, usually with an `action` in
   `before`.
-- **There is no JavaScript in a test.** [Patterns](/guide/patterns) shows what to write instead of an
+- **There is no JavaScript in a test.** [What to write instead of if](/guide/patterns) shows what to write instead of an
   `if`, and [a helper file](/guide/actions) holds real code when you need it. A helper cannot reach
   the page.
 

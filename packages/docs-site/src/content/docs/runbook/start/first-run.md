@@ -140,5 +140,5 @@ The Coffee Shelf, its shop still running, and a `report/` with this chapter's ru
 
 - **Next:** [4. An API test of your own](/runbook/start/api-test).
 - Every flag `run` takes: [`tflw run`](/reference/cli#tflw-run).
-- Running in CI, sharded and with history: [Running a suite](/runbook/running).
+- Running in CI, sharded and with history: [Run a whole suite](/runbook/running).
 - The report as you will read it every day: [A run, on the page](/ui/a-run).

@@ -177,7 +177,7 @@ is worked out last.
 
 ### What a value can't do
 
-You can use `+ - * /` on numbers, add time to dates, and put names into texts: `"Order {id} for {name}"`.
+You can use `+ - * /` on numbers, add time to dates or take it away (`now - 2 hours`), and put names into texts: `"Order {id} for {name}"`.
 There is no `+` for texts, because `"{first}{last}"` does that. There is no `if`, no loop and no
 `and`/`or`. See [what to write instead](/guide/patterns), or [write a helper](/guide/actions).
 

@@ -2926,7 +2926,7 @@ test('--verbose prints one indented line per step under a test-name header (Trac
       const lines = stdout.split('\n');
       const headerIdx = lines.indexOf('health check');
       assert.notEqual(headerIdx, -1, 'expected a bare test-name header line in verbose mode');
-      assert.match(lines[headerIdx + 1] ?? '', /✓ GET .*\/health → 200 \(\d+ms\)/);
+      assert.match(lines[headerIdx + 1] ?? '', /✓ GET .*\/health → 200 \([\d.]+ms\)$/, 'a request says its time once');
       assert.match(lines[headerIdx + 2] ?? '', /✓ status to equal 200 \(\d+ms\)/);
       assert.match(lines[headerIdx + 3] ?? '', /✓ done = true \(\d+ms\)/);
       assert.match(lines[headerIdx + 4] ?? '', /✓ health check \(\d+ms\)/);

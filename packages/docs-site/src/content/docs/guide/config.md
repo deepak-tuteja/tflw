@@ -132,7 +132,7 @@ env staging
 ```
 
 A value `capture`d out of a position you named is tracked from then on and masked wherever it later
-appears. See [CI, reporting & safety](/guide/ci-and-reporting#redact).
+appears. See [Reports and CI in detail](/guide/ci-and-reporting#redact).
 
 ## Corporate networks
 
@@ -183,7 +183,7 @@ accumulates: a baseline in `defaults`, extended per env.
 
 Covers every real network call a run makes — every `api` step on every client path, an `oauth2`
 session's token request, a `matches schema ... from ...` contract fetch (see
-[Assertions in depth](/guide/assertions)), **every hop of a redirect chain**, and **every request
+[Check the answer](/guide/assertions)), **every hop of a redirect chain**, and **every request
 the browser makes**, including the page's own XHR calls and not just what you `open`. A
 [`stub`](/guide/browser-advanced#network-observation-stub-mocking)bed request is answered locally
 and never reaches the network, so the list

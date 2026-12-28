@@ -518,3 +518,8 @@
 .sl-markdown-content details.more[open] {
   padding-bottom: 1.25rem;
 }
+
+/* The link beside a heading is not for a fold's title: pressing anywhere on it opens the fold. */
+.sl-markdown-content details.more > summary .sl-anchor-link {
+  display: none;
+}

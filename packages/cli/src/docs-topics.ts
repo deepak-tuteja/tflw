@@ -31,11 +31,13 @@ export interface DocsPageSource {
   readonly listTitle: string;
   readonly group: string;
   readonly intro: readonly DocsSegment[];
-  readonly sections: readonly { readonly slug: string; readonly title: string; readonly body: readonly DocsSegment[] }[];
+  readonly sections: readonly { readonly slug: string; readonly also?: readonly string[]; readonly title: string; readonly body: readonly DocsSegment[] }[];
 }
 
 export interface DocsSection {
   readonly slug: string;
+  /** Names it had before, which still find it. */
+  readonly also?: readonly string[];
   readonly title: string;
   readonly body: string;
 }
@@ -90,7 +92,7 @@ export function sectionText(s: DocsSection): string {
 function build(): Record<string, DocsTopic> {
   const topics: Record<string, DocsTopic> = {};
   for (const p of DOCS_PAGES) {
-    const sections = p.sections.map((s) => ({ slug: s.slug, title: s.title, body: renderSegments(s.body) }));
+    const sections = p.sections.map((s) => ({ slug: s.slug, ...(s.also ? { also: s.also } : {}), title: s.title, body: renderSegments(s.body) }));
     const body = [renderSegments(p.intro), ...sections.map(sectionText)].filter((s) => s !== '').join('\n\n');
     topics[p.slug] = { title: p.title, listTitle: p.listTitle, group: p.group, body, sections };
   }
@@ -103,7 +105,8 @@ export const DOCS_TOPICS: Readonly<Record<string, DocsTopic>> = build();
 /**
  * The sections a word names. `tflw docs cli run` and, for a word that is no topic at all,
  * `tflw docs unique` both come here: a section matches when the query's words are consecutive words
- * of its title (`run` matches `` `tflw run` ``, not `` `tflw runs` ``). An exact title wins outright.
+ * of its title, or of a name it had before (`run` matches `` `tflw run` ``, not `` `tflw runs` ``). An
+ * exact title wins outright.
  */
 export function findSections(query: string, within?: string): { topic: string; section: DocsSection }[] {
   const words = query.toLowerCase().replace(/`/g, '').replace(/[^a-z0-9\s-]/g, ' ').split(/[\s-]+/).filter(Boolean);
@@ -114,11 +117,13 @@ export function findSections(query: string, within?: string): { topic: string; s
   for (const [topic, t] of Object.entries(DOCS_TOPICS)) {
     if (within !== undefined && topic !== within) continue;
     for (const section of t.sections) {
-      const parts = section.slug.split('-');
-      const at = (i: number): boolean => words.every((w, k) => parts[i + k] === w);
-      if (parts.length === words.length && at(0)) ranks[0]!.push({ topic, section });
-      else if (at(0)) ranks[1]!.push({ topic, section });
-      else if (parts.some((_, i) => at(i))) ranks[2]!.push({ topic, section });
+      const rankOf = (name: string): number => {
+        const parts = name.split('-');
+        const at = (i: number): boolean => words.every((w, k) => parts[i + k] === w);
+        if (parts.length === words.length && at(0)) return 0;
+        return at(0) ? 1 : parts.some((_, i) => at(i)) ? 2 : 3;
+      };
+      ranks[Math.min(...[section.slug, ...(section.also ?? [])].map(rankOf))]?.push({ topic, section });
     }
   }
   return ranks.find((r) => r.length > 0) ?? [];

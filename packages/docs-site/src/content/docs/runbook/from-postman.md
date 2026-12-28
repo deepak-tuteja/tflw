@@ -143,7 +143,7 @@ env local default
   not run. Write `check` where you want every result, as separate `pm.test` calls give you.
 - **A missing field fails.** `expect body.note equals null` passes when `note` is there and is
   `null`. If it is not there at all the check fails and says so, with `not` too.
-- **There is no JavaScript in a test.** No `if`, no loops. [Patterns](/guide/patterns) shows what to
+- **There is no JavaScript in a test.** No `if`, no loops. [What to write instead of if](/guide/patterns) shows what to
   write instead, and [a helper file](/guide/actions) holds real code when you need it.
 
 ## Move one test today
@@ -221,7 +221,7 @@ that both go red.
 
 ## Where to read next
 
-- [Writing your first test](/guide/first-test), and [Assertions in depth](/guide/assertions).
+- [Writing your first test](/guide/first-test), and [Check the answer](/guide/assertions).
 - [Setting up a project](/runbook/project): environments, sign-ins and secrets.
 - [CI](/runbook/start/ci): the lines that replace a Newman or Postman CLI step.
 - [Coming from Bruno](/runbook/from-bruno), if you use that too.

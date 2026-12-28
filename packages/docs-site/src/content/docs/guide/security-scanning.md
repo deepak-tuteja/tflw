@@ -254,9 +254,9 @@ claims is a line somebody can read in the file that claims it.
 
 - [Security & vulnerability testing](/guide/security#what-a-green-scan-does-not-claim) — the bar all
   four scans are held to, and why a state that is not an answer is never printed as clean
-- [Assertions in depth](/guide/assertions) — the `expect`/`check` split and severity floors
+- [Check the answer](/guide/assertions) — the `expect`/`check` split and severity floors
 - [Config & environments](/guide/config) — where `authorized target` lives
-- [Browser testing: advanced scenarios](/guide/browser-advanced) — the a11y scan this shares its
+- [Tabs, files, dialogs and more](/guide/browser-advanced) — the a11y scan this shares its
   finding model with
 - [Authorization testing](/guide/authorization-testing) — the other matcher on `response`, and the
   question this one deliberately does not ask

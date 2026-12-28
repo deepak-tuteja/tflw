@@ -70,4 +70,4 @@ That is eighteen and three of the twenty-two. The twenty-second is `within`, whi
 a body rather than a step, and no `+` gesture writes one — you edit a `within` the language already
 put there.
 
-Next: [Browser testing: interacting with a UI](/guide/browser-basics).
+Next: [Use a page like a person](/guide/browser-basics).

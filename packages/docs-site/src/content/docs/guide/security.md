@@ -109,8 +109,7 @@ steps, and skipping the first is a `TF060` and skipping the last is why scanners
    application, so today's findings do not have to be fixed today —
    [Findings, baselines & the gate](/guide/findings-and-baselines).
 4. **Turn it into a gate.** `--fail-on`, the exit code and, if you use GitHub code scanning,
-   `findings.sarif` — the same chapter, then [CI, reporting &
-   safety](/guide/ci-and-reporting).
+   `findings.sarif` — the same chapter, then [Reports and CI in detail](/guide/ci-and-reporting).
 
 Step 3 is the one people skip, and it is the one that decides whether any of this is still running
 in a month.
@@ -155,7 +154,7 @@ GitHub's private reporting on the repository and are acknowledged within 72 hour
   class of flaw a scanner cannot find on its own, because only your suite knows who owns what.
 - **A surface with no test coverage:** [Crawling an undocumented
   surface](/guide/crawling).
-- **The other pillars:** [Functional testing](/guide/functional) and [Performance
+- **The other pillars:** [API testing](/guide/functional) and [Performance
   testing](/guide/performance).
 
 ## The same work, in the page

@@ -3673,7 +3673,9 @@ function formatEvent(ev: RunEvent, color: boolean, verbose: boolean, githubActio
     // `D809` at the render boundary. `StepResult.durationMs` is still whole-milliseconds
     // (`D807`), so this is a no-op today — it is here so the rule holds if that ever changes,
     // and so no reader has to check which of the two is true.
-    return `  ${tick(color, ev.step.ok)} ${label} (${formatDurationMs(ev.step.durationMs)}ms)`;
+    // A request's detail ends with its own time, and one time on a line is enough.
+    const took = /\([\d.]+ms\)$/.test(label) ? '' : ` (${formatDurationMs(ev.step.durationMs)}ms)`;
+    return `  ${tick(color, ev.step.ok)} ${label}${took}`;
   }
   if (ev.type === 'test:end') {
     // M88d (`B3-11`): a workload-bearing test emits a `test:start`/`test:end` pair now, but it

@@ -150,11 +150,11 @@ README](https://github.com/deepak-tuteja/tflw-tests/blob/main/tflw-acceptance/RE
 
 - **Writing the workload these thresholds judge:** [Load testing: workloads &
   scenarios](/guide/load-testing) — the five workload shapes, `pause`, `parallel`, `--workers`.
-- **Reading the artifacts:** [CI, reporting & safety](/guide/ci-and-reporting) — where
+- **Reading the artifacts:** [Reports and CI in detail](/guide/ci-and-reporting) — where
   `report.html`, `results.json` and `junit.xml` go, and what CI does with them.
 - **The two execution models side by side:** [Performance testing](/guide/performance), this
   pillar's overview.
-- **The other pillars:** [Functional testing](/guide/functional) and [Security
+- **The other pillars:** [API testing](/guide/functional) and [Security
   testing](/guide/security).
 
 Full reference: [SPEC.md

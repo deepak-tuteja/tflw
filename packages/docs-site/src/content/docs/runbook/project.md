@@ -118,4 +118,4 @@ npx tflw run --env local       # the whole suite, report in report/
 
 `report/report.html` is the run to read; `report/junit.xml` is the one to hand to CI. A red run's
 first failing step carries the request, the response and — for a browser step — a screenshot and a
-trace. [Running & debugging tests](/guide/debugging) is where to go from there.
+trace. [Run tests and find the fault](/guide/debugging) is where to go from there.

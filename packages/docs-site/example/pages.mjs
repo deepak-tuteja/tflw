@@ -5,7 +5,9 @@
 //   ```tflw                         tests. One that opens with `# shared/x.tflw` is that file
 //   ```tflw-config                  is `tflw.config`, for this section and the ones after it
 //   ```ts, ```js, ```csv, ```json   a file, named by its first line's comment
-//   ```sh                           with a `npx tflw …` line: that command runs in place of `tflw run`
+//   ```sh                           with `npx tflw …` lines: those run, in place of `tflw run`
+//
+// `scroll: run` shows the steps of each test, and `scroll: terminal` what tflw printed.
 //
 // A `fragment` is not run, and a section with nothing to run has no picture of its own: the one before
 // it stays. The seed and the clock are fixed, so a made-up value is the same at every recording.
@@ -31,21 +33,21 @@ export function sectionsOf(text) {
 }
 
 /** What running a page's sections takes: for each, the files its project has by then and the command. */
-export function projectsOf(sections) {
+export function projectsOf(sections, terminal = false) {
   const files = {};
   let config = '';
   return sections.flatMap(({ id, fences }) => {
     let tests = '';
-    let command = null;
+    const commands = [];
     for (const { lang, info, code } of fences) {
       const named = /^(?:#|\/\/) (\S+\.\w+)\n/.exec(code);
       if (named) files[named[1]] = code.slice(named[0].length);
       else if (lang === 'tflw-config') config = code;
       else if (lang === 'tflw' && !info.includes('fragment')) tests += `${code}\n`;
-      else if (lang === 'sh') command ??= /^npx tflw (.*?)\s*(?:#.*)?$/m.exec(code)?.[1] ?? null;
+      else if (lang === 'sh') commands.push(...[...code.matchAll(/^npx tflw (.*?)\s*(?:#.*)?$/gm)].map((m) => m[1]));
     }
-    if (tests === '' && command === null) return [];
-    return [{ id, command: command ?? 'run', files: { ...files, 'tflw.config': config, ...(tests === '' ? {} : { 'page.tflw': tests }) } }];
+    if (tests === '' && commands.length === 0) return [];
+    return [{ id, terminal, commands: commands.length ? commands : ['run'], files: { ...files, 'tflw.config': config, ...(tests === '' ? {} : { 'page.tflw': tests }) } }];
   });
 }
 
@@ -75,7 +77,27 @@ const photographed = (code) =>
     .map((t) => (/^test /.test(t) && /^ {2}open /m.test(t) ? `${t.trimEnd()}\n  screenshot "at the end"\n\n` : t))
     .join('');
 
-async function runSection({ id, command, files }) {
+const wordsOf = (command) => [...command.matchAll(/"([^"]*)"|\S+/g)].map((m) => m[1] ?? m[0]);
+
+/** Runs one tflw command in `dir`; resolves with what it printed. */
+function tflw(dir, command) {
+  const args = wordsOf(command);
+  if (args[0] === 'run') {
+    if (!args.includes('--seed')) args.push('--seed', '42');
+    if (!args.includes('--now')) args.push('--now', '2027-03-01T09:00:00Z');
+    args.push('--no-timestamps');
+  }
+  const { GITHUB_ACTIONS, ...env } = process.env;
+  return new Promise((done) => {
+    let output = '';
+    const child = spawn(process.execPath, [CLI, ...args, '--no-color'], { cwd: dir, env: { ...env, STRIPE_WEBHOOK_SECRET: SECRET, ADMIN_EMAIL: 'admin@example.com', ADMIN_PW: 'a-password' } });
+    child.stdout.on('data', (c) => (output += c));
+    child.stderr.on('data', (c) => (output += c));
+    child.on('exit', () => done(output));
+  });
+}
+
+async function runSection({ id, terminal, commands, files }) {
   const server = await startService();
   const address = `http://127.0.0.1:${server.address().port}`;
   const dir = mkdtempSync(join(tmpdir(), 'tflw-page-'));
@@ -89,17 +111,13 @@ async function runSection({ id, command, files }) {
       writeFileSync(file, name === 'tflw.config' ? base + code.replaceAll('http://localhost:3000', address) : code);
     }
     copyFileSync(new URL('../scripts/fixtures/suite/receipt.png', import.meta.url), join(dir, 'receipt.png'));
-    let output = '';
-    const args = command.split(/\s+/);
-    if (args[0] === 'run') args.push('--seed', '42', '--now', '2027-03-01T09:00:00Z');
-    await new Promise((done) => {
-      const env = { ...process.env, STRIPE_WEBHOOK_SECRET: SECRET, ADMIN_EMAIL: 'admin@example.com', ADMIN_PW: 'a-password' };
-      const child = spawn(process.execPath, [CLI, ...args, '--no-color'], { cwd: dir, env });
-      child.stdout.on('data', (c) => (output += c));
-      child.stderr.on('data', (c) => (output += c));
-      child.on('exit', done);
-    });
-    if (args[0] !== 'run') return { id, command, output: tidy(output, address).trimEnd() };
+    const said = [];
+    for (const command of commands) {
+      const output = await tflw(dir, command);
+      said.push({ command, output: output.replaceAll(address, '').replace(/^kept: .*\n/m, '').replace(/^\n+|\s+$/g, '') });
+    }
+    if (terminal || !commands[0].startsWith('run')) return { id, said };
+    const [{ command, output }] = said;
     let report;
     try {
       report = JSON.parse(readFileSync(join(dir, 'report/results.json'), 'utf8'));
@@ -128,13 +146,16 @@ async function runSection({ id, command, files }) {
 }
 
 /** A page's picture: what tflw said about each section. */
-export const runPage = async (page) => ({ sections: await Promise.all(projectsOf(sectionsOf(readFileSync(new URL(`${page}.md`, DOCS), 'utf8'))).map(runSection)) });
+export async function runPage(page) {
+  const text = readFileSync(new URL(`${page}.md`, DOCS), 'utf8');
+  return { sections: await Promise.all(projectsOf(sectionsOf(text), /^scroll: terminal$/m.test(text)).map(runSection)) };
+}
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // `node example/pages.mjs guide/variables` prints one page's runs, for whoever is writing it.
   for (const s of (await runPage(process.argv[2])).sections) {
-    console.log(`\n## ${s.id}  (tflw ${s.command})`);
-    if (s.output !== undefined) console.log(s.output);
+    console.log(`\n## ${s.id}${s.command ? `  (tflw ${s.command})` : ''}`);
+    for (const { command, output } of s.said ?? []) console.log(`$ tflw ${command}\n${output}\n`);
     for (const t of s.tests ?? []) {
       console.log(`${t.skipped ? '-' : t.ok ? '✓' : '✗'} ${t.name}${t.flaky ? ' (flaky)' : ''}${t.why ? ` (${t.why})` : ''}`);
       for (const p of [...(t.before ?? []).flat(), ...t.steps]) console.log(`    ${p.ok ? '✓' : '✗'} ${p.code}${p.says ? `   → ${p.says}` : ''}${p.signed ? ` [${p.signed}]` : ''}`);

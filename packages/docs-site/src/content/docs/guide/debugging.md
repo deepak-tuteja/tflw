@@ -1,45 +1,123 @@
-# Running & debugging tests
+---
+scroll: terminal
+---
 
-## What a run actually prints
+# Run tests and find the fault {#running-debugging-tests}
 
-```console
-  ✓ health check (16 ms)
+One command runs your tests. When one fails, tflw says what it expected, what it got, and on which line.
 
-PASS 1/1 passed · env local · seed 1486355565 · now 2026-07-20T19:09:07.104Z · 17 ms
+## Run your tests {#what-a-run-actually-prints}
 
-report: report/report.html
+`tflw run` runs every test in your project. A failing one prints its reason at once, and again at the
+end.
+
+```tflw
+# tests/shop.tflw
+test "the shop answers"
+  api GET /products
+  expect status equals 200
+
+test "delivery takes one day"
+  api GET /delivery
+  expect status equals 200
+  expect body.days equals 1
 ```
 
-One line per test (`✓`/`✗`, name, duration), then a summary line (the badge, pass tally, the
-`env` that ran, the `seed`/`now` that generated any random/date values, total duration), then the
-report path.
-
-The badge has **four** words, not two. `PASS` and `FAIL` are the run's verdict; `ABORTED` (Ctrl-C
-before a workload's planned duration elapsed) and `INCONCLUSIVE` (tflw's own generator saturated,
-so the numbers describe tflw rather than your system) mean the run reached **no** verdict — it
-neither passed nor failed, and the tally beside them is only what completed. Both print in the same
-red as `FAIL`, because the one thing such a run is not is green. `report/results.json`'s `ok` says
-the same thing to a script (`ok: false` with `failed: 0`), and the exit code distinguishes them:
-`130` aborted, `3` inconclusive. A failing test also prints its failing step(s) indented underneath, live, the moment
-it fails — you don't have to wait for the whole suite or open the report to see what broke:
-
-```console
-✗ health check
-    request failed: GET http://localhost:3001/health — fetch failed — connection refused; is the
-    service actually listening at that host:port?
-    at tests/health.tflw:2
-
-  ✗ health check (12 ms)
-    ✗ api GET /health
-      request failed: GET http://localhost:3001/health — fetch failed — connection refused; is the
-      service actually listening at that host:port?
-      at tests/health.tflw:2
-
-FAIL 0/1 passed, 1 failed · env local · seed 868036364 · now 2026-07-20T19:09:56.501Z · 13 ms
+```sh
+npx tflw run
 ```
 
-The last line of each failure is where it happened. When the check that failed is inside an `action`,
-it comes first and the call that reached it second:
+## Run only one test {#isolate-a-test}
+
+`--only` runs the test with that name. While you fix it, you don't have to wait for the others.
+
+```sh
+npx tflw run --only "delivery takes one day"
+```
+
+## See every step {#verbose-—-one-line-per-step}
+
+`--verbose` prints each step as it happens. That also shows you where a test hangs.
+
+```sh
+npx tflw run --only "the shop answers" --verbose
+```
+
+## Get the same values again {#reproduce-a-failure-exactly}
+
+Did it fail with a value tflw made up? Copy `seed` and `now` from the last line of that run, and you get
+the same values.
+
+```tflw
+# tests/orders.tflw
+test "any number of mugs can be ordered"
+  let qty = random number 1 to 99
+  api POST /orders body { item: "Mug", qty: {qty} }
+  expect status equals 201
+```
+
+```sh
+npx tflw run --only "any number of mugs can be ordered" --verbose --seed 7 --now 2027-03-01T09:00:00Z
+```
+
+## Look for mistakes before you run {#lint-before-you-run-—-tflw-check}
+
+`tflw check` reads your files and sends nothing. It finds spelling mistakes and unknown names in a
+moment.
+
+```text
+# tests/typo.tflw
+test "the shop answers"
+  api GET /products
+  expect status eq 200
+```
+
+```sh
+npx tflw check tests/typo.tflw
+```
+
+## When you need more
+
+### The report {#the-full-picture-—-report-html}
+
+`report/report.html` has everything: each request with its address, headers and body, the answer, and how
+long it took. Open it when the terminal doesn't tell you enough. Secrets are hidden in it.
+[`--evidence`](/guide/ci-and-reporting#evidence-levels) sets how much goes in.
+
+### Run the failed ones again
+
+```sh
+npx tflw run --failed
+npx tflw run --bail
+npx tflw run --tag smoke
+npx tflw run --only "health check" --tag smoke
+```
+
+- `--failed` runs only the tests that failed last. Fix one, run it again, until there are none left. Then
+  it runs everything.
+- `--bail` stops at the first failure.
+- `--tag smoke` runs the tests marked `@smoke`. `--tag smoke,checkout` runs those with one or the other.
+- With `--only` and `--tag`, a test must fit both.
+
+### The word on the last line
+
+| Word | Means |
+| --- | --- |
+| `PASS` | every test passed |
+| `FAIL` | a test failed |
+| `ABORTED` | you stopped it with Ctrl+C, so there is no result |
+| `INCONCLUSIVE` | in a load test, tflw itself could not keep up, so the numbers say nothing about your system |
+
+The last two are red too, because the run is not a pass. For a script, `ok` in `report/results.json` is
+`false` then, with `failed: 0`. The [exit codes](/runbook/running#exit-codes) are 130 and 3.
+
+After the word you see how many tests passed, the environment, the `seed` and `now` behind the made-up
+values, and the time it took.
+
+### Where it says it went wrong
+
+The last line of a failure is the place. If the check stands in an [action](/guide/actions), you see
+that place first, and then the line that called it:
 
 ```console
   ✗ checkout totals the basket (31 ms)
@@ -48,137 +126,46 @@ it comes first and the call that reached it second:
       at shared/orders.tflw:4, called from tests/checkout.tflw:12
 ```
 
-A failing sign-in names its line in `tflw.config`, and a load test's `threshold` names its own.
-`report.html`, the page's **Run** tab and the VS Code extension show the same place; `junit.xml`
-carries it in the failure's text.
+- A sign-in that fails names its line in `tflw.config`. In a load test it is the line of the `threshold`.
+- The report, the page of `tflw ui` and VS Code show the same place. `junit.xml` has it in its text.
+- When there is no connection, tflw names the likely reason. See
+  [company networks](/guide/config#corporate-networks) for certificates and proxies.
 
-Network failures name the likely cause instead of a bare `fetch failed` (see
-[Config & environments](/guide/config#corporate-networks) for the cert/proxy variants of this).
+### Write a note in the run: `log` {#printing-from-inside-a-test-—-log}
 
-## `--verbose` — one line per step
+`log "created order {orderId}"` prints a line, and puts it in the report beside the step. Give it a level
+if you like: `log warn "using the old copy"`. Which levels you see is `log level` in your config. Secrets
+are hidden here too. There is [more about `log`](/guide/ci-and-reporting#user-defined-logging-—-the-log-statement).
 
-By default only failing steps print. `--verbose` prints every step of every test as it runs,
-passing or not — useful when a test *times out* rather than fails outright, since you can see
-which step it's stuck on:
-
-```sh
-npx tflw run --verbose
-```
-
-```console
-health check
-  ✓ GET http://localhost:3001/health → 200 (13ms)
-  ✓ status to equal 200 (0ms)
-✓ health check (14ms)
-```
-
-## Isolate a test
-
-Re-running the whole suite to chase one failure is slow. Narrow to exactly what you're debugging:
-
-```sh
-npx tflw run --only "health check"        # one test, by its exact declared name
-npx tflw run --tag smoke                  # every test carrying @smoke (comma-separated OR)
-npx tflw run --only "health check" --tag smoke   # composes as AND
-npx tflw run --failed                     # only the tests whose last run failed
-npx tflw run --bail                       # stop at the first failure — don't wait for the rest
-```
-
-`--failed` is the fast loop for fixing a batch of failures one at a time: run once, fix the first
-thing, `tflw run --failed` again to check just what's still red — the failure set narrows every
-time until an all-green `--failed` run falls back to the full suite (nothing left to replay).
-`--bail` is the opposite direction: stop as soon as anything breaks, so a broken early assumption
-doesn't waste time running everything downstream of it.
-
-## Reproduce a failure exactly
-
-Any `random`/`date`-family generator value and the run's notion of "now" are derived from a seed
-that's different every run by default — printed in the summary line (`seed 868036364 · now
-2026-07-20T...`). Pin both to get byte-for-byte the same generated values back:
-
-```sh
-npx tflw run --seed 868036364 --now 2026-07-20T19:09:56.501Z
-```
-
-Handy for turning "it failed once in CI and I can't repro it" into a reliable local repro — copy
-the `seed`/`now` straight out of the CI log's summary line.
-
-## `tflw watch` — live headed re-run while you write a browser test
+### Run again on every save: `tflw watch` {#tflw-watch-—-live-headed-re-run-while-you-write-a-browser-test}
 
 ```sh
 npx tflw watch checkout.tflw
 ```
 
-Opens one real, visible browser window and re-runs `checkout.tflw` headed every time you save it —
-the same browser window stays open across re-runs (only its page navigates fresh), and the same
-seed is reused for the whole session so flakiness from generated-data drift doesn't creep in while
-you iterate. Saving `tflw.config` instead re-runs the whole suite. `Ctrl+C` closes the browser and
-stops. `--env`/`--seed`/`--browser`/`--no-color` all work the same as `run`'s.
+This opens a real browser window and runs the file again each time you save it.
 
-## `tflw pick` — a verified locator for a real element
+- The window stays open, and the made-up values stay the same.
+- If you save `tflw.config`, everything runs again.
+- Ctrl+C stops it. `--env`, `--seed`, `--browser` and `--no-color` work as with `run`.
+
+### Click to get the right words: `tflw pick` {#tflw-pick-—-a-verified-locator-for-a-real-element}
 
 ```sh
 npx tflw pick http://localhost:3000/checkout
 ```
 
-Opens a real, visible browser at the given URL (absolute — no `tflw.config` involved) and prints
-one **verified** locator every time you click an element — not a best guess, the actual locator
-tflw's own resolver confirmed resolves to exactly that element, in the same `button "…"`/
-`field "…"`/`text "…"`/`css "…"` form a `.tflw` file uses. Clicking never navigates the page
-(picking is inert), so you can click around a real, already-logged-in app and paste locators
-straight into a test as you go. Runs until the window is closed or `Ctrl+C` — including while the
-browser is still opening, which on a cold machine is the wait you are most likely to want out of.
+Click anything in the window that opens, and tflw prints how to write it in a test, such as
+`button "Pay"`. It has made sure that this finds exactly what you clicked. Your clicks don't change the
+page. Give it a full address: it doesn't read your config. Close the window or press Ctrl+C to stop.
 
-## Lint before you run — `tflw check`
+### More about `tflw check`
 
-`tflw check` runs the same parse + full checker pipeline `run` does, with **no execution** and no
-secrets required — catches typos and unknown-matcher/unknown-variable mistakes in editor-quality
-diagnostics, in milliseconds, before any request goes out:
+It shows the line, the place in the line and what you may have meant. The code, such as `TF014`, is in
+the [list of messages](/reference/diagnostics). [Your editor](/editor) shows the same while you type. It
+needs no secrets, so it fits well in a commit hook or as a first step in CI.
 
-```sh
-npx tflw check example.tflw
-```
+### Read a failure on the page {#reading-a-failure-in-the-page}
 
-```console
-error[TF014]: unknown matcher `eq`
- --> example.tflw:3:17
-  |
-3 |   expect status eq 200
-  |                 ^^
-  |
-  = help: expected one of: equals, contains, matches, is …, has …
-```
-
-Source line + caret + "did you mean" + a stable `TF0xx` code you can look up in the
-[diagnostic codes reference](/reference/diagnostics) — the same diagnostics VS Code shows live as
-you type (see [Editor support](/editor)), available from the CLI for non-editor workflows (a
-pre-commit hook, CI lint step) too.
-
-## The full picture — `report.html`
-
-The terminal only ever shows a summary. `report/report.html` (written on every run, pass or fail)
-has the complete picture for every step: full request/response — method, URL, headers, body,
-status, timing — with secrets redacted the same way everywhere. Open it in a browser first when a
-failure isn't self-explanatory from the terminal output alone. `--evidence <level>` trims how much
-of that detail gets captured (`full`/`headers only`/`none`; the CLI flag keeps the hyphen,
-`--evidence headers-only`, since a shell argument is not lexed by tflw) — see
-[CI, reporting & safety](/guide/ci-and-reporting#evidence-levels).
-
-## Reading a failure in the page
-
-`tflw ui` shows a run beside the source that produced it, so a red step and the line that wrote it
-are on one screen. A failed browser attempt's trace opens in Playwright's own viewer without
-leaving the page, from the `playwright-core` the project already resolves. Everything this chapter
-describes still applies — the page renders the run, it does not re-word it. See
-[The page](/ui/).
-
-## Printing from inside a test — `log`
-
-`log "created order {orderId}"` emits one line into the run log and into the report, with variables
-interpolated. An optional level comes first — `log warn "retrying against the stale replica"` — and
-what actually reaches the terminal depends on the `log level` key in `tflw.config`.
-
-It is the debugging tool that survives into CI: a line written this way is in `report.html` beside
-the step that wrote it, which a `console.log` in a `use` module is not. Secrets are redacted here
-the same way they are everywhere else, so interpolating a captured token prints the redaction
-rather than the token.
+`tflw ui` shows the run beside your test, so the red step and its line are on one screen. From there you
+can also open the recording of a failed browser test. See [the page](/ui/).
