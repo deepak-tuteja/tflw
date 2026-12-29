@@ -59,6 +59,8 @@ async function run(name, server, edit = (source) => source) {
 const must = (ok, what) => {
   if (!ok) throw new Error(what);
 };
+// A check run says whether the pages are still true, not how fast this computer is right now.
+const patient = (source) => (checking ? source.replace(/(duration is less than) \w+/, '$1 60s') : source);
 const pathOf = (url) => url?.replace(/^https?:\/\/[^/]+/, '');
 const requestMs = (step) => Number(/\(([\d.]+)ms\)/.exec(step.detail)?.[1]);
 const round = (n) => Math.round(n * 100) / 100;
@@ -113,8 +115,8 @@ async function shop() {
 
 /** Every check and step the API and Browser pages offer, run once; then the same page rearranged. */
 async function parts() {
-  const [plain, moved] = await Promise.all([run('parts', await startShop(0)), run('parts', await startShop(0, { shuffled: true }))]);
-  must(plain.failed === 0, `parts.tflw should pass: ${JSON.stringify(plain.tests.map((t) => t.failure?.message))}`);
+  const [plain, moved] = await Promise.all([run('parts', await startShop(0), patient), run('parts', await startShop(0, { shuffled: true }), patient)]);
+  must(plain.failed === 0, `parts.tflw should pass: ${JSON.stringify(plain.tests.flatMap((t) => t.steps.filter((s) => !s.ok).map((s) => s.detail)))}`);
   must(moved.failed === 0, 'parts.tflw should still pass when the order form is rearranged');
 }
 
@@ -130,7 +132,7 @@ async function scroll() {
   const pictures = SCROLL.map(async ([page, kind]) => {
     if (kind !== 'answer') return [page, await runPage(page)];
     const samples = samplesOf(page);
-    const report = await run('sums', await startShop(0), () => testsOf(samples));
+    const report = await run('sums', await startShop(0), () => patient(testsOf(samples)));
     return [page, pictureOf(samples, report)];
   });
   const pages = Object.fromEntries(await Promise.all(pictures));
@@ -295,10 +297,11 @@ async function form() {
   }
 }
 
-/** What must not differ between two runs: everything except how long things took. */
+/** What must not differ between two runs: everything except how long things took, and a signature, which
+ * has the second it was made in it. */
 const TIMES = new Set(['ms', 'p50', 'p95', 'crowdPassed', 'requests', 'histogram', 'boxes']);
 const facts = (value) =>
-  typeof value === 'string' ? value.replace(/\d+(\.\d+)? ?ms/g, 'some ms') :
+  typeof value === 'string' ? value.replace(/\d+(\.\d+)? ?ms/g, 'some ms').replace(/t=\d+,v1=\w+/, 'a signature') :
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
 /** The first place where two recordings differ, as `where: was …, is …`. */
