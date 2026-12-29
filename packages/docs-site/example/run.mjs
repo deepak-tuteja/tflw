@@ -301,6 +301,18 @@ const facts = (value) =>
   typeof value === 'string' ? value.replace(/\d+(\.\d+)? ?ms/g, 'some ms') :
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
+/** The first place where two recordings differ, as `where: was …, is …`. */
+const difference = (was, is, at = '') => {
+  if (was && is && typeof was === 'object' && typeof is === 'object') {
+    for (const k of new Set([...Object.keys(was), ...Object.keys(is)])) {
+      const found = difference(was[k], is[k], `${at}/${k}`);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  return Object.is(was, is) ? undefined : `${at}: was ${JSON.stringify(was)}, is ${JSON.stringify(is)}`;
+};
+
 if (process.argv.includes('--pages')) {
   const [pages, shots] = await scroll();
   writeFileSync(join(DATA, 'scroll.json'), `${JSON.stringify(pages)}\n`);
@@ -318,7 +330,8 @@ for (const name of [userInfo().username, hostname(), hostname().split('.')[0]]) 
 if (checking) {
   for (const [name, value] of Object.entries(files)) {
     const written = JSON.parse(readFileSync(join(DATA, name), 'utf8'));
-    must(JSON.stringify(facts(written)) === JSON.stringify(facts(value)), `src/tops/data/${name} no longer says what tflw answers. Run: node example/run.mjs`);
+const differs = difference(facts(written), facts(value));
+    must(differs === undefined, `src/tops/data/${name} no longer says what tflw answers. Run: node example/run.mjs\n${differs}`);
   }
   console.log('the main pages show what tflw answers today');
 } else {
