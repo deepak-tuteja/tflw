@@ -1,8 +1,7 @@
 # 2. The example
 
-`tflw init` on its own writes a one-test project that talks to `tflw://demo`, a small service tflw
-starts for the run and stops after it. It answers `GET /health` and nothing else, so it can give you
-a first green run but cannot show you much more. This walkthrough uses a real shop instead:
+Plain `tflw init` writes one test against a tiny demo service that answers `GET /health` and nothing
+else. That proves tflw works and shows little more, so this walkthrough uses a real shop:
 
 ```sh runbook
 npx tflw init --example

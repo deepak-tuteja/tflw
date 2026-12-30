@@ -1,9 +1,8 @@
 // Every page renders the sidebar it belongs to (M125e, `FU-30`).
 //
-// `getting-started.md` lives at `/getting-started`, not under `/guide/`, so it matched no sidebar
-// key but the `/` fallback and rendered the *More* rail — Grammar, Playground, Changelog — on the
-// page the home page's primary CTA points at. The entrance to the guide showed everything except
-// the guide.
+// The site has two lists, Learn and Reference (`M281`), and a page shows the one it is in. Until then
+// it had four rails keyed by address, and `getting-started.md` matched none of them, so the entrance
+// to the guide showed everything except the guide (`FU-30`).
 //
 // Checked against the **built** HTML, not against `src/sidebar.mjs`. The bug was invisible in the
 // config — every key there is correct in isolation — and only appears once a path is resolved
@@ -21,42 +20,19 @@ import { fileURLToPath } from 'node:url';
 const ROOT = process.env.TFLW_DOCS_ROOT ?? fileURLToPath(new URL('../src/content/docs', import.meta.url));
 const DIST = process.env.TFLW_DOCS_DIST ?? fileURLToPath(new URL('../dist', import.meta.url));
 
-/** `page` → the sidebar group heading it must show, and the one it must not.
- *
- * `M149b` regrouped the rail by pillar and the heading `Guide` ceased to exist, so two of these
- * three rows named a string no page could render any more. They fail loudly rather than quietly —
- * `shows` went false, which is a failure, not a pass — and that failure was the demonstrated break
- * for the regrouping. Re-pointed at `Start here`, the group `getting-started` and `first-test` both
- * now belong to.
- *
- * Both halves of each row still matter, and the `hides` half is the load-bearing one: `shows` alone
- * would pass against a config that rendered every group on every page, which is the failure mode
- * a rail with five groups makes easier to reach than one with two.
- */
+/** `page` → a group its list must show, and one of the other list that it must not. The `hides` half
+ * carries the weight: `shows` alone would pass a site that drew both lists on every page. */
 const EXPECTED = [
-  // The funnel page. `Start here` present is `FU-30`'s fix; `More` absent is the proof it is not
-  // merely showing both rails stacked.
-  { page: 'getting-started.html', shows: 'Start here', hides: 'More' },
-  // A page that was already correct, so a change that gave every page the guide rail fails here.
-  // Unaffected by the regrouping: the `/` fallback rail is the one thing `M149b` did not touch.
-  { page: 'grammar.html', shows: 'More', hides: 'Start here' },
-  // The step the funnel page leads into — unchanged by `FU-30`, and the reference point its
-  // markup was compared against when the bug was measured.
-  { page: 'guide/first-test.html', shows: 'Start here', hides: 'More' },
-  // The UI's own surface. `The UI` present is the `/ui/` key resolving; `More` absent is the proof
-  // it beat the `/` fallback rather than stacking beside it — which is the failure the `hides`
-  // half exists for, and the one a fifth rail makes easier to reach than a fourth did.
-  //
-  // **Three rows, and the third is a kind page.** The section grew from five pages to nine, and
-  // the four kind pages are the ones a reader is most likely to arrive at from a search result
-  // rather than from the index — so one of them is checked, not only the two that were here when
-  // the rail had a single level.
-  { page: 'ui/index.html', shows: 'The UI', hides: 'More' },
-  { page: 'ui/kinds.html', shows: 'The UI', hides: 'More' },
-  { page: 'ui/load.html', shows: 'The UI', hides: 'More' },
-  // The adopter's runbook (`M253` `A`, `D1350`): its index and a page added with it.
-  { page: 'runbook/index.html', shows: 'Runbook', hides: 'More' },
-  { page: 'runbook/troubleshoot.html', shows: 'Runbook', hides: 'More' },
+  { page: 'getting-started.html', shows: 'Start here', hides: 'Error codes' },
+  { page: 'guide/first-test.html', shows: 'Start here', hides: 'Error codes' },
+  { page: 'ui/index.html', shows: 'Tools', hides: 'Error codes' },
+  { page: 'ui/load.html', shows: 'Tools', hides: 'Error codes' },
+  { page: 'runbook/troubleshoot.html', shows: 'Your project', hides: 'Error codes' },
+  { page: 'playground/index.html', shows: 'Start here', hides: 'Error codes' },
+  { page: 'grammar.html', shows: 'Error codes', hides: 'Start here' },
+  { page: 'reference/cli.html', shows: 'Error codes', hides: 'Start here' },
+  // An address says nothing about the list: the glossary is under `/runbook/` and in Reference.
+  { page: 'runbook/glossary.html', shows: 'Error codes', hides: 'Start here' },
 ];
 
 /** Each pillar overview is reachable from the rail, as the first entry under its group's title.
@@ -75,15 +51,14 @@ const EXPECTED = [
  * `base` and `/guide/security"` cannot be satisfied by `/guide/security-scanning"`.
  */
 const PILLAR_OVERVIEWS = [
-  { page: 'guide/assertions.html', link: '/guide/functional', group: 'Functional testing' },
-  { page: 'guide/load-testing.html', link: '/guide/performance', group: 'Performance testing' },
-  // Both halves of `D655`'s split, not just the one that kept the URL. A new page added to an
-  // existing group is exactly the edit that silently lands in the wrong rail, and the pre-split
-  // row could not have caught it.
-  { page: 'guide/load-results.html', link: '/guide/performance', group: 'Performance testing' },
-  // `&amp;`, not a bare `&`: Starlight escapes a sidebar label as text (VitePress rendered it through
-  // `v-html`, unescaped, and this row said `&` until `M269`).
-  { page: 'guide/crawling.html', link: '/guide/security', group: 'Security &amp; vulnerability testing' },
+  { page: 'guide/assertions.html', link: '/guide/functional', group: 'API' },
+  { page: 'guide/browser-basics.html', link: '/guide/browser', group: 'Browser' },
+  { page: 'guide/load-testing.html', link: '/guide/performance', group: 'Load' },
+  // Both halves of `D655`'s split, not just the one that kept the URL.
+  { page: 'guide/load-results.html', link: '/guide/performance', group: 'Load' },
+  { page: 'guide/crawling.html', link: '/guide/security', group: 'Security' },
+  { page: 'guide/debugging.html', link: '/guide/reports', group: 'Reports and CI' },
+  { page: 'guide/config.html', link: '/runbook/', group: 'Your project' },
 ];
 
 /**
@@ -155,24 +130,19 @@ for (const { page, link, group } of PILLAR_OVERVIEWS) {
   }
 }
 
-// `M253` `A`: every page in `runbook/` is in the runbook's rail. A section assembled one page per
-// milestone is exactly where a page lands on disk and never in the sidebar — reachable only from a
-// search result, which is the failure `FU-30` above describes from the reader's side. Read off the
-// directory, so a new page is asked about the day it is written.
+// Every page the site has is in one of the two lists. A section assembled one page per milestone is
+// exactly where a page lands on disk and never in the list, reachable only from a search result. Read
+// off the directory, so a new page is asked about the day it is written.
 {
-  const pages = (await readdir(join(ROOT, 'runbook'))).filter((f) => f.endsWith('.md') && f !== 'index.md').map((f) => f.replace(/\.md$/, ''));
-  let rail = '';
-  try {
-    rail = sidebarOf(await readFile(join(DIST, 'runbook/index.html'), 'utf8'));
-  } catch {
-    // reported by the EXPECTED row above
-  }
-  const missing = pages.filter((p) => !rail.includes(`/runbook/${p}.html"`) && !rail.includes(`/runbook/${p}"`));
+  const pages = (await readdir(ROOT, { recursive: true })).filter((f) => /\.mdx?$/.test(f)).map((f) => `/${f.split('\\').join('/').replace(/\.mdx?$/, '')}`.replace(/\/index$/, '/'));
+  const lists = (await Promise.all(['getting-started.html', 'grammar.html'].map((f) => readFile(join(DIST, f), 'utf8').then(sidebarOf, () => '')))).join('');
+  // The home page, the playground and the 404 page are reached from the menu, the mark and nowhere.
+  const missing = pages.filter((p) => !['/', '/playground/', '/404'].includes(p) && !lists.includes(`${p}"`));
   if (pages.length === 0 || missing.length > 0) {
-    console.error(`✗ runbook/ — ${missing.length > 0 ? `not in the rail: ${missing.join(', ')}` : 'no pages found'}`);
+    console.error(`✗ ${missing.length > 0 ? `in neither list: ${missing.join(', ')}` : 'no pages found'}`);
     failures++;
   } else {
-    console.log(`✓ runbook/ — all ${pages.length} pages are in the rail`);
+    console.log(`✓ all ${pages.length} pages are in Learn or in Reference`);
   }
 }
 

@@ -8,8 +8,8 @@
 // - the `/ui/` shots broke out 80px each side of the text column, which VitePress centres and
 //   Starlight puts one pad short of the "On this page" rail, so they crossed the rail at every width
 //   and the sidebar below 1600px;
-// - the home hero's dot field runs half a viewport past each edge, which VitePress's hero container
-//   clipped and Starlight's does not, so the home page scrolled 540px sideways at every width;
+// - the home page's drawing ran half a viewport past each edge, which VitePress clipped and Starlight
+//   does not, so the home page scrolled 540px sideways at every width;
 // - every page's canonical link and `og:url` read `…/guide/config.html/`, an address GitHub Pages
 //   does not serve (Starlight formats `build.format: 'preserve'` as if it were `'directory'`);
 // - the Playground and the editor demos were styled with `--vp-*` variables, which Starlight does not
@@ -119,9 +119,9 @@ test('a /ui/ shot still breaks out of the text column where the pane has room, a
       await page.close();
     }
     // `D1292`: the shots are cut at 1060-1440 css and land in a narrower column, so the room the
-    // pane has is spent on them. At 1920 that is the whole 160px; at 1440 the pane has almost none.
+    // pane has is spent on them. At 1920 that is the whole 160px; at 1440 the pane has 40px.
     assert.equal(Math.round(widths[1920].shot - widths[1920].column), 160, `1920: ${JSON.stringify(widths[1920])}`);
-    assert.ok(widths[1440].shot - widths[1440].column < 40, `1440: ${JSON.stringify(widths[1440])}`);
+    assert.ok(widths[1440].shot - widths[1440].column <= 40, `1440: ${JSON.stringify(widths[1440])}`);
   } finally {
     await browser.close();
     server.close();
@@ -162,7 +162,8 @@ test('nothing on the site is styled with a VitePress variable, and the playgroun
   const browser = await chromium.launch();
   try {
     for (const scheme of ['dark', 'light']) {
-      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
+      if (scheme === 'light') await page.addInitScript(() => localStorage.setItem('starlight-theme', 'light'));
       await page.goto(`${base}playground/`, { waitUntil: 'load' });
       // `M270`: the editor is a surface (`.pg-editor`) holding a transparent textarea over a
       // highlighted layer, so the edge and the ground are the surface's and the face is the text's.

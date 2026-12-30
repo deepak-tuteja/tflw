@@ -6,8 +6,17 @@ import Playground from '../../../components/Playground.vue';
 
 # Playground
 
-Write a `.tflw` file and see what `tflw check` says about it as you type: the same parser and the
-same checks the CLI and the [editor extension](/editor) run. Pick a starting point, or clear it and
-write your own. Nothing here sends a request: the page has no backend.
+Change the test, press **Run**, and see what tflw says. This is the real tflw and a small coffee shop,
+both running inside this page, so nothing is sent anywhere. Mistakes are marked as you type, by the
+same checks as `tflw check` and the [editor extension](/editor).
 
 <Playground client:only="vue" />
+
+## What it can't do here
+
+- **Browser tests** are checked but not run: a web page can't start another browser.
+- **Load tests** are checked but not run: they would measure this page, not the shop.
+- **It only knows the shop.** To test something of your own, [install tflw](/getting-started).
+
+The shop has three items for sale at `/items`, and you can place a `POST` to `/baskets` and `/orders`.
+It starts afresh on every run.

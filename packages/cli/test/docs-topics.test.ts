@@ -84,5 +84,5 @@ test('a word finds the section a reader meant: a whole title first, then a title
 
 test('the listing\'s groups are the site sidebar\'s, in its order', () => {
   const groups = [...new Set(Object.values(DOCS_TOPICS).map((t) => t.group))];
-  assert.deepEqual(groups, ['Start here', 'Functional testing', 'Performance testing', 'Security & vulnerability testing', 'Running & reporting', 'Reference']);
+  assert.deepEqual(groups, ['Start here', 'API', 'Browser', 'Load', 'Security', 'Reports and CI', 'Your project', 'Reference']);
 });

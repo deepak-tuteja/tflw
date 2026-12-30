@@ -1,0 +1,27 @@
+---
+import Code from './Code.astro';
+import Links from './Links.astro';
+import crawl from '../../tops/data/crawl.json';
+import source from '../../../example/crawl/crawl.tflw?raw';
+
+// What each finding means for this shop. A finding without a sentence here stops the build.
+const plain: Record<string, string> = {
+  'sec/authz-object-leak': "One customer can read another's order",
+  'sec/authz-collection-leak': "Any customer can download everyone's orders",
+  'sec/cookie-not-httponly': 'Scripts on the page can read the basket cookie',
+};
+const findings = crawl.findings.map(({ rule, path }) => {
+  if (!plain[rule]) throw new Error(`the Security page has no words for ${rule}`);
+  return { path, says: plain[rule] };
+});
+---
+
+<div class="copy">
+  <h1 id="_top" data-page-title>Find the door <em>left open</em>.</h1>
+  <p class="tag">tflw follows every link in your app as a customer, and says which pages answer when they should not.</p>
+  <Code source={source} />
+  <p class="count"><b class="visited">{crawl.walked}</b> <span class="pages">pages</span> visited</p>
+  <ul class="find">{findings.map(({ path, says }) => <li class="in"><button type="button" data-path={path} disabled><b>{path}</b><span>{says}</span></button></li>)}</ul>
+  <Links first={['Scan your app', '/guide/crawling']} second={['What it checks', '/guide/security-scanning']} />
+</div>
+<div class="call" aria-hidden="true"></div>

@@ -1,0 +1,11 @@
+---
+// The buttons of a top. `does` is the one that moves the scene, shown only while there is a scene to move.
+const { does, first, second } = Astro.props;
+const href = (path: string) => import.meta.env.BASE_URL.replace(/\/$/, '') + path;
+---
+
+<div class="act">
+  {does && <button type="button" class="do main">{does}</button>}
+  {first && <a class:list={{ main: !does }} href={href(first[1])}>{first[0]}</a>}
+  {second && <a href={href(second[1])}>{second[0]}</a>}
+</div>

@@ -128,13 +128,14 @@ test('a page title is its first # H1 outside a fence, and inline code is kept ap
   assert.deepEqual(titleFrom('Patterns: `if`'), { title: 'Patterns: if', titleSource: 'Patterns: `if`' });
 });
 
-test('navigation: one group per section, a pillar overview first, and the longest prefix wins', () => {
-  const groups = starlightSidebar();
-  const guide = groups.find((g) => g.label === '/guide/');
-  const functional = guide.items.find((g) => g.label === 'Functional testing');
-  assert.deepEqual(functional.items[0], { label: 'Overview', link: '/guide/functional' });
-  assert.equal(sectionFor('/guide/assertions'), '/guide/');
-  assert.equal(sectionFor('/getting-started'), '/getting-started');
-  assert.equal(sectionFor('/ui/'), '/ui/');
-  assert.equal(sectionFor('/grammar'), '/');
+test('navigation: two lists, a main page first in its group, and an address in the list that names it', () => {
+  const [learn, reference] = starlightSidebar();
+  assert.deepEqual([learn.label, reference.label], ['Learn', 'Reference']);
+  const api = learn.items.find((g) => g.label === 'API');
+  assert.deepEqual(api.items[0], { label: 'Overview', link: '/guide/functional' });
+  assert.equal(sectionFor('/guide/assertions'), 'Learn');
+  assert.equal(sectionFor('/getting-started'), 'Learn');
+  assert.equal(sectionFor('/runbook/glossary'), 'Reference', 'by its place in a list, not by its address');
+  assert.equal(sectionFor('/grammar'), 'Reference');
+  assert.equal(sectionFor('/playground/'), 'Playground');
 });

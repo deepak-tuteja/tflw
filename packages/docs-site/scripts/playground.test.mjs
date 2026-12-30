@@ -16,7 +16,7 @@ import { chromium } from 'playwright';
 import { analyze } from '../src/components/editor/analysis.js';
 import { serveDist } from './serve-dist.mjs';
 
-const STARTERS = { api: [], browser: [], load: [], mistakes: ['TF011', 'TF014', 'TF030'] };
+const STARTERS = { api: [], security: [], browser: [], load: [], mistakes: ['TF011', 'TF014', 'TF030'] };
 
 const withPage = async (run) => {
   const { server, base } = await serveDist();

@@ -20,7 +20,7 @@ const allText = (page: { intro: unknown[]; sections: { title: string; body: unkn
   [...page.intro, ...page.sections.flatMap((s) => [s.title, ...s.body])].filter((s) => typeof s === 'string').join('\n');
 
 const SIDEBAR = {
-  GUIDE_SIDEBAR: [
+  LEARN: [
     {
       collapsed: false,
       text: 'Start here',
@@ -35,9 +35,7 @@ const SIDEBAR = {
       items: [{ text: 'Patterns: what to write instead of an `if`', link: '/guide/patterns' }],
     },
   ],
-  SIDEBARS: {
-    '/reference/': [{ text: 'Reference', items: [{ text: 'CLI flags', link: '/reference/cli' }] }],
-  },
+  REFERENCE: [{ text: 'Reference', items: [{ text: 'CLI flags', link: '/reference/cli' }, { text: 'Changelog', link: '/changelog' }] }],
 };
 
 test('the sidebar is read in order, with each group overview first and pages outside guide/reference left out', () => {
@@ -135,7 +133,7 @@ test('the real sidebar lists every Guide and Reference page exactly once, in the
   const slugs = pages.map((p: { slug: string }) => p.slug);
   assert.equal(new Set(slugs).size, slugs.length);
   assert.equal(slugs[0], 'first-test');
-  assert.deepEqual(slugs.slice(-4), ['matchers', 'generators', 'cli', 'diagnostics']);
+  assert.deepEqual(slugs.slice(-4), ['cli', 'matchers', 'generators', 'diagnostics']);
   const onDisk = ['guide', 'reference'].flatMap((d) => readdirSync(`${DOCS}${d}`).filter((f) => f.endsWith('.md')));
   assert.equal(pages.length, onDisk.length);
 });

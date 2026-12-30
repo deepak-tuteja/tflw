@@ -1,0 +1,274 @@
+---
+// Four failures from real runs (`example/run.mjs`), one of each kind: the test with the line that
+// broke, and the proof beside it. Without scripts all four show, one under the other.
+import apiAndBrowser from '../../../example/shop/shop.tflw?raw';
+import crowdSource from '../../../example/crowd/crowd.tflw?raw';
+import crowds from '../../tops/data/crowd.json';
+import { api, browser, cookie } from '../../tops/data/failures.json';
+import run from '../../tops/data/shop.json';
+import { html } from '../../tops/highlight.mjs';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+const blocks = apiAndBrowser.trim().split('\n\n');
+const { finding } = run;
+const crowd = crowds.at(-1)!;
+const limit = Number(/less than (\d+)ms/.exec(crowdSource)![1]);
+if (crowd.p95 <= limit) throw new Error('the largest crowd no longer breaks its limit: this page has no load failure to show');
+
+// The same test at every size of crowd it was run with, up to the one that fails.
+const WIDE = 320 / crowds.length;
+const tall = (ms: number) => (ms / crowd.p95) * 92;
+
+const answer = JSON.stringify(api.body, null, 2).split('\n');
+/** `from` is the test's first line in its file; `broke` is the line that failed. Load and crawl tests run every line. */
+const failures = [
+  { id: 'api', tab: 'A wrong answer', file: 'shop.tflw', from: 1, source: blocks[0], broke: api.line, wanted: ['Expected', String(api.expected)], got: ['Got', String(api.got)], proof: 'What the shop sent back' },
+  { id: 'browser', tab: 'A missing button', file: 'shop.tflw', from: 6, source: blocks[1], broke: browser.line, wanted: ['Looked for', browser.looked], got: ['Closest on the page', browser.nearest], proof: 'The page at that moment' },
+  { id: 'load', tab: 'A slow shop', file: 'crowd.tflw', from: 1, source: crowdSource.trim().replace('hold 1 users', `hold ${crowd.users} users`), broke: 3, wanted: ['Limit', `${limit} ms`], got: ['95 of 100 answers took up to', `${crowd.p95} ms`], proof: 'The same test with 1 to 100 people' },
+  { id: 'security', tab: 'An open door', file: 'shop.tflw', from: finding.line - 3, source: blocks[3], broke: finding.line, wanted: ['Expected', 'no serious problems'], got: ['Found', finding.says], proof: `What ${finding.endpoint} sent` },
+].map((f) => ({ ...f, lines: f.source.split('\n').map((text, i) => ({ n: f.from + i, text })) }));
+---
+
+<div class="fails not-content">
+  <div class="tabs" role="tablist" aria-label="Kinds of failure" hidden>
+    {failures.map(({ id, tab }, i) => <button type="button" role="tab" id={`tab-${id}`} aria-controls={`fail-${id}`} aria-selected={String(i === 0)} tabindex={i === 0 ? 0 : -1}>{tab}</button>)}
+  </div>
+  {failures.map(({ id, tab, file, lines, broke, wanted, got, proof }) => (
+    <section class="fail" id={`fail-${id}`} aria-label={tab}>
+      <div class="test">
+        <p class="cap">{file}:{broke}</p>
+        <ol>{lines.map(({ n, text }) => (
+          <li class:list={{ broke: n === broke, after: n > broke }}><span>{n}</span><code set:html={html(text)} /></li>
+        ))}</ol>
+      </div>
+      <div class="proof">
+        <dl>
+          <div><dt>{wanted[0]}</dt><dd>{wanted[1]}</dd></div>
+          <div class="got"><dt>{got[0]}</dt><dd>{got[1]}</dd></div>
+        </dl>
+        <p class="cap">{proof}</p>
+        {id === 'api' && <pre>{answer.filter((l) => /^[{}]|^  "(id|currency|subtotal|discount|total)"/.test(l)).map((l) => <Fragment>{/"total"/.test(l) ? <mark>{l}</mark> : l}{'\n'}</Fragment>)}</pre>}
+        {id === 'browser' && <img src={`${base}/tops/form-renamed.webp`} width="400" height="210" loading="lazy" alt="The order form, filled in, with a button that says Save this order" />}
+        {id === 'load' && (
+          <svg viewBox="0 0 320 128" role="img" aria-label={`With more people the shop slows down, and passes the ${limit} ms limit at ${crowds.find((c) => c.p95 > limit)!.users} people`}>
+            {crowds.map(({ users, p95 }, i) => (
+              <Fragment>
+                <rect x={i * WIDE + 3} y={104 - tall(p95)} width={WIDE - 6} height={tall(p95)} rx="2" class={p95 > limit ? 'late' : ''} />
+                <text x={(i + 0.5) * WIDE} y="121" text-anchor="middle">{users}</text>
+              </Fragment>
+            ))}
+            <line x1="0" x2="320" y1={104 - tall(limit)} y2={104 - tall(limit)} />
+            <text class="limit" x="2" y={98 - tall(limit)}>{limit} ms limit</text>
+          </svg>
+        )}
+        {id === 'security' && <><pre class="wrap">set-cookie: {cookie} <mark>HttpOnly is missing</mark></pre><p class="why">Without it, a harmful script on the page could copy this cookie and use it.</p></>}
+      </div>
+    </section>
+  ))}
+</div>
+
+<script is:inline>
+  {
+    const box = document.querySelector('.fails');
+    const tabs = [...box.querySelectorAll('[role=tab]')];
+    const panels = [...box.querySelectorAll('.fail')];
+    const pick = (i, focus) => {
+      tabs.forEach((t, j) => {
+        t.setAttribute('aria-selected', String(i === j));
+        t.tabIndex = i === j ? 0 : -1;
+        panels[j].hidden = i !== j;
+      });
+      if (focus) tabs[i].focus();
+    };
+    tabs.forEach((t, i) => {
+      panels[i].setAttribute('role', 'tabpanel');
+      t.addEventListener('click', () => pick(i));
+      t.addEventListener('keydown', (e) => {
+        const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (by) pick((i + by + tabs.length) % tabs.length, true);
+      });
+    });
+    box.querySelector('.tabs').hidden = false;
+    pick(0);
+  }
+</script>
+
+<style>
+  .fails {
+    --mono: var(--sl-font-mono, var(--sl-font-system-mono));
+    margin-top: 1.25rem;
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.875rem;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  .tabs button {
+    padding: 0.4rem 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 99px;
+    background: none;
+    color: var(--sl-color-gray-2);
+    font: inherit;
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+  .tabs button:hover {
+    border-color: var(--sl-color-gray-3);
+  }
+  .tabs button[aria-selected='true'] {
+    border-color: #ff7565;
+    background: #ff75651f;
+    color: var(--sl-color-white);
+  }
+  .fail {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    min-height: 21rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 14px;
+    background: var(--tflw-code-ground);
+    color: var(--sl-color-white);
+    overflow: hidden;
+  }
+  .fail + .fail {
+    margin-top: 1rem;
+  }
+  .test,
+  .proof {
+    padding: 1.125rem 1.25rem;
+    min-width: 0;
+  }
+  .proof {
+    border-inline-start: 1px solid var(--sl-color-gray-5);
+  }
+  .cap {
+    margin: 0 0 0.625rem;
+    color: var(--sl-color-gray-3);
+    font-size: 0.8125rem;
+  }
+  .test .cap {
+    font-family: var(--mono);
+  }
+  ol {
+    margin: 0 -1.25rem;
+    padding: 0;
+    list-style: none;
+    font: 0.8125rem/1.6 var(--mono);
+  }
+  li {
+    display: flex;
+    gap: 0.875rem;
+    padding: 0.2rem 1.25rem;
+  }
+  li > span {
+    flex: none;
+    width: 1.25rem;
+    color: var(--sl-color-gray-3);
+    text-align: right;
+    user-select: none;
+  }
+  li code {
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  li :global(i) {
+    color: var(--sl-color-accent);
+    font-style: normal;
+  }
+  li :global(s) {
+    color: #a8d49a;
+    text-decoration: none;
+  }
+  .broke {
+    background: #ff75651f;
+    box-shadow: inset 3px 0 #ff7565;
+  }
+  .broke > span {
+    color: #ff9b8e;
+  }
+  dl {
+    display: grid;
+    gap: 0.875rem;
+    margin: 0 0 1.25rem;
+  }
+  dt {
+    color: var(--sl-color-gray-3);
+    font-size: 0.8125rem;
+  }
+  dd {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 650;
+    line-height: 1.4;
+  }
+  .got dd {
+    color: #ff9b8e;
+  }
+  pre {
+    margin: 0;
+    font: 0.8125rem/1.6 var(--mono);
+    white-space: pre;
+    overflow-x: auto;
+    color: var(--sl-color-gray-2);
+  }
+  pre.wrap {
+    white-space: pre-wrap;
+  }
+  mark {
+    padding: 0.1rem 0.25rem;
+    margin-inline-start: -0.25rem;
+    border-radius: 4px;
+    background: #ff756533;
+    color: #ffb0a5;
+  }
+  .why {
+    margin: 0.75rem 0 0;
+    color: var(--sl-color-gray-2);
+    font-size: 0.875rem;
+  }
+  img {
+    display: block;
+    width: 100%;
+    max-width: 22rem;
+    height: auto;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 8px;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    max-width: 24rem;
+  }
+  rect {
+    fill: #7fb0e8;
+  }
+  rect.late {
+    fill: #ff7565;
+  }
+  line {
+    stroke: #ffb0a5;
+    stroke-dasharray: 3 3;
+  }
+  text {
+    fill: var(--sl-color-gray-3);
+    font: 11px var(--mono);
+  }
+  text.limit {
+    fill: #ffb0a5;
+  }
+  @media (max-width: 899.98px) {
+    .fail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .proof {
+      border-inline-start: 0;
+      border-top: 1px solid var(--sl-color-gray-5);
+    }
+  }
+</style>

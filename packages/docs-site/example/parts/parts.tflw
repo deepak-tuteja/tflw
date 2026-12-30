@@ -1,0 +1,30 @@
+test "every part of the answer can be checked"
+  api POST /baskets body { lines: [{ itemId: 1, qty: 2 }] }
+  expect status equals 201
+  expect body.id matches "^bsk_"
+  expect body.currency equals "GBP"
+  expect body.customer.name equals null
+  expect body.lines has count 1
+  expect body.lines[0].name equals "Filter coffee, 1kg"
+  expect body.lines[0].unitPrice equals 1400
+  expect body.lines[0].qty equals 2
+  expect body.lines[0].lineTotal equals 2800
+  expect body.subtotal equals 2800
+  expect body.discount equals 0
+  expect body.total equals 2800
+  expect duration is less than 500ms
+
+test "every part of the page has a name"
+  open "/order"
+  fill field "Email" with "sam@example.com"
+  fill field "Name" with "Sam Okonjo"
+  fill field "Address" with "14 Bridge Street"
+  fill field "Town" with "Bristol"
+  fill field "Postcode" with "BS1 4ST"
+  select "Espresso" from field "Grind"
+  tick field "Gift wrap this order"
+  untick field "Send me offers"
+  click button "Save for later"
+  expect text "Your order is saved" is visible
+  expect text "Delivering to Bristol" is visible
+  expect text "Ground for Espresso" is visible

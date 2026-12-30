@@ -1,0 +1,12 @@
+---
+// A test beside a scene. `ticked` gives every line a place for the tick its scene draws.
+import { html } from '../../tops/highlight.mjs';
+const { source, ticked = false } = Astro.props;
+const lines = source.trim().split('\n');
+---
+
+{ticked ? (
+  <div class="code" tabindex="0">{lines.map((line: string) => <div class="ok"><u></u><Fragment set:html={html(line)} /></div>)}</div>
+) : (
+  <pre class="code" tabindex="0" set:html={lines.map(html).join('\n')} />
+)}

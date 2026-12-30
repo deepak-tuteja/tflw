@@ -1,0 +1,15 @@
+---
+import { KINDS } from '../../lib/kinds.mjs';
+import Links from './Links.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<div class="copy">
+  <h1 id="_top" data-page-title>One file. <em>Four kinds</em> of test.</h1>
+  <div class="kinds">
+    {KINDS.map(({ name, says, link }) => (
+      <a href={base + link}><b>{name}</b><span>{says}</span></a>
+    ))}
+  </div>
+  <Links first={['Get started', '/getting-started']} second={['Try it here', '/#try-it']} />
+</div>

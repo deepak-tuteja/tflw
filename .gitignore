@@ -32,6 +32,10 @@ packages/cli/src/docs-data.generated.ts
 # build output.
 packages/docs-site/.astro/
 
+# The engine and the example shop bundled for the playground (packages/docs-site/scripts/build-engine.mjs),
+# made by every site build.
+packages/docs-site/public/engine/
+
 # Internal dev-tracking docs (decision log + build tracker) — not part of the public project
 PLAN.md
 PROGRESS.md

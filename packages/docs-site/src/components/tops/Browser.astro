@@ -1,0 +1,16 @@
+---
+import Code from './Code.astro';
+import Links from './Links.astro';
+import parts from '../../../example/parts/parts.tflw?raw';
+
+const source = parts.slice(parts.indexOf('test "every part of the page')).replace('every part of the page has a name', 'a customer can save an order');
+---
+
+<div class="copy">
+  <h1 id="_top" data-page-title>Finds things by <em>what they say</em>.</h1>
+  <p class="tag">Not by where they sit in the page. Move everything around: the same test still passes.</p>
+  <Code source={source} ticked />
+  <Links does="Move everything around" first={['Write a browser test', '/runbook/start/browser-test']} />
+</div>
+<div class="call" aria-hidden="true"></div>
+<svg class="cursor" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 2v17l4.5-4 3 7 3-1.3-3-6.7H18z" fill="#111" stroke="#fff" stroke-width="1.5"></path></svg>

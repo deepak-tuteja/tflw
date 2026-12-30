@@ -60,7 +60,7 @@
 //     measured whole (91.10/89.94/82.02). It catches a collapse, and it is deliberately the weaker
 //     of the two. It stays `check-coverage: true` because a reader of `ci.yml` must be able to find
 //     a real floor in the file that comment names.
-//   · `coverage-floors.json` — the **gate**, run below. Nine populations spanning 68.87% to 98.22%
+//   · `coverage-floors.json` — the **gate**, run below. Ten populations spanning 68.87% to 98.22%
 //     on lines and 39.56% to 100% on functions; no single figure can hold a spread like that, and
 //     an average over it is exactly `M86`'s *a number about the wrong thing*.
 //

@@ -1,0 +1,10 @@
+---
+// Dark is what a new reader sees; the header's button changes it and the choice is kept. A main page
+// is always dark, because what it draws is, so it leaves the reader's choice alone.
+const alwaysDark = Boolean(Astro.locals.starlightRoute.entry.data.top);
+---
+
+{/* Inline, so the page is never drawn in the wrong colours first. */}
+<script is:inline define:vars={{ alwaysDark }}>
+  document.documentElement.dataset.theme = !alwaysDark && localStorage.getItem('starlight-theme') === 'light' ? 'light' : 'dark';
+</script>

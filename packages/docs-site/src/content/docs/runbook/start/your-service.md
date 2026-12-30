@@ -1,15 +1,12 @@
 # 10. Your own service
 
-Everything so far ran against the Coffee Shelf. This last chapter is about the service you actually
-want to test: pointing the suite at it, keeping one config for every place it runs, keeping secrets
-out of files, and upgrading tflw.
+This last chapter leaves the Coffee Shelf for the service you want to test: where it is, one config for
+every place the tests run, secrets that stay out of files, and upgrading tflw.
 
 ## Starting a project of your own
 
-`npx tflw init` in an empty directory writes a project with one test, against a service called
-`tflw://demo`. That is a small server tflw starts for the run and stops after it, so the first run is
-green before you have pointed anything anywhere. It answers `GET /health` and nothing else. Its job
-is to prove the install works; the first edit you make is to replace it with your service:
+`npx tflw init` in an empty folder writes a project with one test against the demo service,
+`tflw://demo`. Your first edit replaces that with your own service:
 
 ```tflw-config
 env local default

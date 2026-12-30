@@ -1,3 +1,9 @@
+---
+top: load
+template: splash
+hero: {}
+---
+
 # Performance testing
 
 A functional test runs its body once and reports one outcome. A load test runs the same kind of

@@ -1,0 +1,19 @@
+---
+import Links from './Links.astro';
+import { html } from '../../tops/highlight.mjs';
+import { CHECKS } from '../../tops/checks.mjs';
+import run from '../../tops/data/shop.json';
+
+const [{ source, steps }] = run.tests;
+const checks = CHECKS(steps[0].body!);
+const shown = [checks[0], checks[7], checks[8]].map((c) => `  ${c.check}`);
+const code = [`<u></u>${html(source[0])}`, ...[source[1], ...shown].map((line) => `<u class="ok">✓</u>${html(line)}`)].join('\n');
+---
+
+<div class="copy">
+  <h1 id="_top" data-page-title>Check <em>any part</em> of the answer.</h1>
+  <p class="tag">Click a part and tflw writes the check. Then break the shop and see who notices.</p>
+  <pre class="code" tabindex="0" set:html={code} />
+  <p class="says">3 checks, all pass</p>
+  <Links does="Break the shop" first={['Write an API test', '/runbook/start/api-test']} />
+</div>

@@ -1,0 +1,7 @@
+test "the subtotal is right"
+  api POST /baskets body { lines: [{ itemId: 1, qty: 2 }] }
+  expect body.subtotal equals 2800
+
+test "the total is right"
+  api POST /baskets body { lines: [{ itemId: 1, qty: 2 }] }
+  expect body.total equals 2800

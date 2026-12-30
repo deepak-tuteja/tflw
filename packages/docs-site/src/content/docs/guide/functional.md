@@ -1,3 +1,9 @@
+---
+top: api
+template: splash
+hero: {}
+---
+
 # Functional testing
 
 A functional test runs its body **once** and comes out pass or fail. That is the whole execution
