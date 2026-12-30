@@ -18,6 +18,10 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 - **A skipped test gets no `✓` in the list at the end of a run.** It shows `-` and its reason, as it does
   while the run goes on.
 - **`--verbose` prints the time of a request once**, where it was there twice.
+- **`--workers` keeps its report.** A busy run could end with `load worker … exited unexpectedly`, exit 1
+  and no numbers, because a worker stopped before its result had been sent in full. Ctrl-C in a terminal
+  did the same to every `--workers` run; it now gives the partial report and exit 130, as without `--workers`.
+- **The VS Code extension bundles `minimatch` 11.0.31**, for a moderate advisory in the version before it.
 
 ## [0.6.1] — 2026-12-27
 

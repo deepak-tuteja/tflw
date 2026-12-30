@@ -2220,8 +2220,20 @@ type LoadWorkerToParentMessage =
  * 'ignore', 'ignore', 'ipc']`) — the parent already printed the file's scenario listing once;
  * N workers doing it again would just be noise. `message` stays a persistent listener (not `once`,
  * M32) so an `abort` message arriving after `start` is still handled — it flips the same
- * `AbortController` `runLoadShard`'s own VU loops already check. */
+ * `AbortController` `runLoadShard`'s own VU loops already check.
+ *
+ * The last message is waited for: `process.exit` drops whatever the channel still has queued, and a
+ * busy run's result is large enough to be cut, which the parent can only read as a crash. Ctrl-C in
+ * a terminal reaches this process too; the parent answers it and sends `abort`, so it is ignored
+ * here. When the parent is gone (a second Ctrl-C) the channel closes, and so does this process. */
 async function loadWorkerCommand(): Promise<number> {
+  process.on('SIGINT', () => {});
+  process.on('disconnect', () => process.exit(EXIT_ABORTED));
+  const sendLast = (msg: LoadWorkerToParentMessage): Promise<void> =>
+    new Promise((resolve) => {
+      if (process.send) process.send(msg, undefined, undefined, () => resolve());
+      else resolve();
+    });
   return new Promise<number>((resolvePromise) => {
     const controller = new AbortController();
     let started = false;
@@ -2238,7 +2250,7 @@ async function loadWorkerCommand(): Promise<number> {
           if (msg.seedRaw !== undefined) seedArg = Number(msg.seedRaw);
           const loaded = await loadAndValidate(msg.cwd, [msg.file], msg.env, false, undefined, msg.allowPublicTargets ?? []);
           if (typeof loaded === 'number') {
-            process.send?.({ type: 'error', message: `worker failed to load ${msg.file}` } satisfies LoadWorkerToParentMessage);
+            await sendLast({ type: 'error', message: `worker failed to load ${msg.file}` });
             resolvePromise(EXIT_USAGE);
             return;
           }
@@ -2263,10 +2275,10 @@ async function loadWorkerCommand(): Promise<number> {
             // passed through here too, not just the parent's single-process call site.
             environ,
           });
-          process.send?.({ type: 'done', result } satisfies LoadWorkerToParentMessage);
+          await sendLast({ type: 'done', result });
           resolvePromise(EXIT_OK);
         } catch (e) {
-          process.send?.({ type: 'error', message: e instanceof Error ? e.message : String(e) } satisfies LoadWorkerToParentMessage);
+          await sendLast({ type: 'error', message: e instanceof Error ? e.message : String(e) });
           resolvePromise(EXIT_FAIL);
         }
       })();
