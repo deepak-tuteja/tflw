@@ -9,7 +9,8 @@
 //
 // **The schema knows the fields this site's pages use that Starlight's does not:** `pageClass`
 // (the page-scoped style hooks, `D1443`), and `top`, the animated opening one of the six main pages
-// has (`src/tops/`, `M281`). Zod drops unknown keys, so an unlisted field would vanish
+// has (`src/tops/`, `M281`), and `scroll`, the kind of picture that follows the reader down a page
+// (`src/components/scroll/`, `M283`). Zod drops unknown keys, so an unlisted field would vanish
 // without an error.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -44,7 +45,9 @@ export const collections = {
     schema: docsSchema({
       extend: z.object({
         titleSource: z.string().optional(),
+        titleId: z.string().optional(),
         pageClass: z.string().optional(),
+        scroll: z.enum(['answer', 'run', 'terminal']).optional(),
         top: z.enum(['home', 'api', 'browser', 'load', 'security', 'report']).optional(),
       }),
     }),

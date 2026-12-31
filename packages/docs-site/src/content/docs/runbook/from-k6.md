@@ -166,7 +166,7 @@ requests at `hold 20 rps` sends 40 requests a second.
 - **A run can end without a verdict.** If tflw could not send fast enough, the run is *inconclusive*
   and exits 3, because the numbers would describe tflw. This is easy to see with `users` against a very
   fast service on the same machine, and it is why the test below uses a fixed rate.
-- **There is no JavaScript in a test.** [Patterns](/guide/patterns) shows what to write instead, and
+- **There is no JavaScript in a test.** [What to write instead of if](/guide/patterns) shows what to write instead, and
   [a helper file](/guide/actions) holds real code when you need it.
 
 How closely the two agree on the same service was measured: see

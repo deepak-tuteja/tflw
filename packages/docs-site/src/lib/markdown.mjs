@@ -12,7 +12,8 @@
 //    `parseScript`/`parseTable` that `gen-docs.mjs` uses for the terminal, with rows from
 //    `spec-data.ts`, drawn as entries rather than tables since `M270` (`entries.mjs`).
 //  - `![…](…){.light-only}` — a class on a picture (`M233` `I`).
-//  - `## Heading {#id}` — an explicit anchor.
+//  - `## Heading {#id}` — an explicit anchor, and `{#id #old-id}` for a heading that keeps the
+//    addresses of others.
 //
 // Two more things are VitePress's behaviour rather than its syntax, and both are about URLs:
 //
@@ -59,6 +60,31 @@ export function rowsOf({ table }) {
   const rows = (SPEC[table.source] ?? []).filter((r) => !table.where || r[table.where.key] === table.where.value);
   if (rows.length === 0) throw new Error(`a reference table over ${table.source} has no rows — the page would draw nothing`);
   return rows;
+}
+
+// ---- remark: *When you need more* ----------------------------------------------------------------
+
+/** The section of a guide page that holds its special cases (`M283`). */
+export const MORE = 'When you need more';
+
+/**
+ * Under a `## When you need more`, every `###` becomes a fold: its heading is what the reader
+ * presses, and what follows it up to the next heading is inside. The page stays plain markdown, so
+ * `tflw docs` prints all of it.
+ */
+export function foldMore(children) {
+  const at = children.findIndex((n) => n.type === 'heading' && n.depth === 2 && headingText(n) === MORE);
+  if (at === -1) return children;
+  const out = children.slice(0, at + 1);
+  let fold = null;
+  for (const node of children.slice(at + 1)) {
+    if (node.type === 'heading' && node.depth === 2) fold = null;
+    if (node.type === 'heading' && node.depth === 3) {
+      fold = { type: 'fold', data: { hName: 'details', hProperties: { className: ['more'] } }, children: [{ type: 'fold', data: { hName: 'summary' }, children: [node] }] };
+      out.push(fold);
+    } else (fold?.children ?? out).push(node);
+  }
+  return out;
 }
 
 // ---- remark: the page constructs ----------------------------------------------------------------
@@ -129,10 +155,12 @@ export function remarkTflwPages() {
       const last = node.children.at(-1);
       let id = null;
       if (last?.type === 'text') {
-        const m = /\s*\{#([\w-]+)\}\s*$/.exec(last.value);
+        // `{#id}`, or `{#id #old-id}` when a heading also stands for ones that are gone.
+        const m = /\s*\{#([^\s}]+)((?: #[^\s}]+)*)\}\s*$/.exec(last.value);
         if (m) {
           last.value = last.value.slice(0, m.index);
           id = unique(m[1], true);
+          for (const old of m[2].split(' #').slice(1)) node.children.push({ type: 'oldId', data: { hName: 'span', hProperties: { id: unique(old, true) } }, children: [] });
         }
       }
       // An entry heading (`entries.mjs`) arrives with its id already chosen, and it is explicit.
@@ -143,6 +171,7 @@ export function remarkTflwPages() {
       if (node.depth === 1 && title === null) title = node;
     }
     if (title !== null) tree.children = tree.children.filter((n) => n !== title);
+    tree.children = foldMore(tree.children);
 
     // 5. `{.class}` straight after a picture.
     for (const [node] of walk(tree)) {

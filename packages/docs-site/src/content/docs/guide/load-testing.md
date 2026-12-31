@@ -388,8 +388,7 @@ force-quits immediately, for a run that's genuinely stuck.
   saturated generator does to a verdict, and the measured comparison against k6 and Artillery.
 - **The two execution models side by side:** [Performance testing](/guide/performance), this
   pillar's overview.
-- **The body inside the workload:** a load test's steps are ordinary steps, and [Functional
-  testing](/guide/functional) is where they are taught.
+- **The body inside the workload:** a load test's steps are ordinary steps, and [API testing](/guide/functional) is where they are taught.
 
 Full reference: [SPEC.md
 §4.5](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#45-load-testing--workload-bearing-tests-m29m30-m50-m56-d16-d19d24ad26d70d93-d122).

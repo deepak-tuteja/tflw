@@ -42,7 +42,7 @@ For when you know what you want to do and need the page for it.
 | Once per machine | [Installing tflw](/runbook/install): Node, the package, the browsers, and upgrading |
 | When a new version is out | [Releases](/runbook/releases): what one contains, what its number promises, checking a file |
 | Once per project | [Setting up a project](/runbook/project): `tflw.config`, envs, sessions, secrets |
-| Every change | [Running a suite](/runbook/running): locally, sharded, in CI, and what the report holds |
+| Every change | [Run a whole suite](/runbook/running): locally, sharded, in CI, and what the report holds |
 | Writing tests | [Working with Claude](/runbook/with-claude): a prompt to start with, and what to look at afterwards |
 | Writing tests | [Working on the page](/runbook/page): `tflw ui`, Compose and Source, a run followed live |
 | Writing tests | [Working in the editor](/runbook/editor): diagnostics, the Test Explorer, refactors |

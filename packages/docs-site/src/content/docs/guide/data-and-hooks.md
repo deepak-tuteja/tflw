@@ -1,105 +1,16 @@
-# Data-driven tests & hooks
+---
+scroll: run
+---
 
-Two features that get used together constantly: a hook puts data in place around a test, and a data
-table runs the same test once per set of it.
+# Same test, many inputs {#data-driven-tests-hooks}
 
-## The four hooks
+Write a test once and run it with every line of a table. You can also set things up before a test, and
+clean up after it.
 
-| hook | runs |
-| --- | --- |
-| `before file` | once, before the file's first test |
-| `before` | before every test in the file |
-| `after` | after every test |
-| `after file` | once, after the file's last test |
+## Run a test once for each row {#data-driven-tests}
 
-`before`/`after` are the **each-scope** pair, and they share the scope of the test they wrap — seed
-data in `before`, clean it up in `after`, no manual plumbing between them:
-
-```tflw
-import "./shared/create.tflw"
-
-before
-  let widgetId = create widget(unique("Widget"), 9.99)
-
-test "seeded widget is fetchable"
-  api GET /widgets/{widgetId}
-  expect status equals 200
-  expect body.name contains "Widget"
-
-after
-  api DELETE /widgets/{widgetId}
-  expect status equals 200
-```
-
-There is no `before each`/`after each`. `before`/`after` **are** the each-scope hooks, and `each` is
-exclusively a `with each` keyword (below), a different job.
-
-## What a hook can hand to a test
-
-Worth learning before you write your first `before file`, because the two pairs differ in exactly
-one way and only one of them can hand a value to a test.
-
-**Each-scope hooks share the test's scope.** `widgetId` above is bound in `before`, read in the test
-body, and read again in `after` — one scope, three places, which is the whole reason the pattern
-above needs no plumbing.
-
-**File-scope hooks share what they make, read-only.** A `let` or a `capture` in `before file` is
-readable by every test in the file, by every row of a table, by the each-scope hooks and by
-`after file` — made once, before anything else runs:
-
-```tflw
-before file
-  api POST /widgets body { name: unique("Fixture"), price: 1.00 }
-  expect status equals 201
-  capture body.id as fixtureId
-
-test "reads the shared fixture"
-  api GET /widgets/{fixtureId}
-  expect status equals 200
-
-after file
-  api DELETE /widgets/{fixtureId}
-```
-
-Read-only means what it says: a test that binds `fixtureId` again — a `let`, a `capture`, a table
-column of that name — is `TF091`, because the name would then mean two things depending on where it
-was read. Each test starts from its own copy of the shared values, so nothing a test binds reaches
-another test.
-
-A shared value is the right tool for **one thing many tests look at** — a fixture, a coupon a race is
-run over, the product whose stock it drains. Data a test changes still belongs to that test: each
-test building its own is what keeps the file runnable in any order, and in parallel.
-
-### Two hooks with the same label
-
-Several hooks of one label are allowed. They run in declaration order and **share one scope**, so a
-`let` in the first `before file` is readable in the second:
-
-```tflw
-before file
-  let region = "eu-west"
-
-before file
-  api POST /warmup body { region: {region} }
-  expect status equals 200
-
-test "the suite is warm"
-  api GET /health
-  expect status equals 200
-```
-
-`after file` starts from what `before file` made and binds into its own scope, so it can clean up
-the shared fixture by its id, and never sees what a test bound.
-
-## Data-driven tests
-
-`with each` runs **one reported case per row** — its own pass/fail line in the report, not one
-aggregate assertion for the whole loop. The inline table is introduced in
-[Writing your first test](/guide/first-test); what follows is what the table itself can hold.
-
-**Cells take the full value grammar, not just literals.** A generator in a cell is evaluated once
-per row, at that case's start — so the two rows below get two different addresses, not one shared
-one:
+Put a table under `with each`. Each row is a test of its own in the report. The column names work as
+values, in the test's name too.
 
 ```tflw
 with each
@@ -111,18 +22,66 @@ test "invite a {role}"
   expect status equals 201
 ```
 
-Column names interpolate into the **test name** as well as into its steps, which is what makes each
-row legible as its own line in the report.
+## Take the rows from a file {#rows-from-a-file}
 
-**Column names are unique within a header** (`TF072`). A repeated `| name |` binds once, so every
-cell under the earlier column would be read and thrown away — silently, with the test still passing.
-The caret lands on the second occurrence, because that is the one to rename.
+A CSV or JSON file works like a table. Numbers in it are numbers in your test.
 
-## Rows at once — `with each concurrently` {#concurrently}
+```csv
+# data/products.csv
+name,price
+"Coffee, dark roast",9.99
+Filter papers,3.50
+```
 
-Some questions are only asked by several requests at the same time: two buyers reserving the last
-unit, five refunds against one order, ten logins racing one rate limit. `concurrently` on the table
-runs its rows at once instead of one after another:
+```tflw
+with each from "./data/products.csv"
+test "add {name}"
+  api POST /products body { name: {name}, price: {price} }
+  expect status equals 201
+  expect body.price equals {price}
+```
+
+## Set up before, clean up after {#the-four-hooks}
+
+`before` runs before each test in the file, and `after` runs after each one. What `before` names, the
+test and `after` can use.
+
+```tflw
+before
+  api POST /products body { name: unique("Mug") }
+  capture body.id as id
+
+test "a new product can be read"
+  api GET /products/{id}
+  expect body.name contains "Mug"
+
+after
+  api DELETE /products/{id}
+```
+
+## Make one thing for all tests {#what-a-hook-can-hand-to-a-test}
+
+`before file` runs once, before the first test. Every test in the file can read what it made, and none
+can change it.
+
+```tflw
+before file
+  api POST /products body { name: "House blend" }
+  capture body.id as blend
+
+test "the blend can be read"
+  api GET /products/{blend}
+  expect status equals 200
+
+test "the blend has a name"
+  api GET /products/{blend}
+  expect body.name equals "House blend"
+```
+
+## Send the rows at the same moment {#concurrently}
+
+Three people want the last mug. `concurrently` runs the rows at once, and the test after them checks
+who got it.
 
 ```tflw
 with each concurrently
@@ -130,29 +89,88 @@ with each concurrently
   | "ana"   |
   | "ben"   |
   | "chloe" |
-test "{buyer} tries to reserve the last unit"
+test "{buyer} wants the last mug"
   api POST /reservations body { sku: "LAST-1", buyer: {buyer} }
   expect status is less than 500
 
-test "exactly one reservation won"
+test "only one mug was sold"
   api GET /stock/LAST-1
   expect body.reserved equals 1
 ```
 
-Each row accepts either answer — a `201` for the winner, a `409` for the others — because which row
-wins is the race. Each row is still its own case with its own hooks and its own line in the report,
-in row order. A row that fails stops nothing — the others run to their end. What the rows raced over
-is asserted **afterwards**, as state: the test below the table reads the one number the race
-decides. A table of one row marked `concurrently` is `TF090`, because nothing runs beside it.
+## When you need more
 
-`concurrently` is about a table's rows. `parallel` on a test header runs neighbouring *tests* beside
-each other, and `--parallel N` runs *files*.
+### All four hooks
 
-### Meeting before the race — `together` {#together}
+| Hook | Runs |
+| --- | --- |
+| `before file` | once, before the first test of the file |
+| `before` | before every test |
+| `after` | after every test |
+| `after file` | once, after the last test |
 
-A row often needs its own setup before the request that races — its own shopper, its own cart. That
-setup takes a different time on every row, so the racing requests would leave one setup apart and a
-server that is not atomic would usually pass. `together` is where the rows wait for one another:
+There is no `before each`: `before` is that already.
+
+### What a hook shares with the tests
+
+- `before`, the test and `after` share their values.
+- What `before file` made can be read by every test, every row, `before`, `after` and `after file`. Each
+  test gets its own copy, so nothing a test names reaches another test.
+- You can't use the same name again in a test, with `let`, `capture` or a column. That is error `TF091`,
+  because the name would mean two things.
+- `after file` can read what `before file` made, so it can clean up. It can't see what a test named.
+- Share something that many tests only look at. If a test changes something, let that test make its own.
+  Then the tests can run in any order, or at the same time.
+
+### Two hooks of the same kind {#two-hooks-with-the-same-label}
+
+They run in the order you wrote them, and share their values:
+
+```tflw
+before file
+  let region = "eu-west"
+
+before file
+  api POST /warmup body { region: {region} }
+  expect status equals 200
+
+test "the service is ready"
+  api GET /health
+  expect status equals 200
+```
+
+### More about tables
+
+- A cell can hold any value you can write in a test. A made-up value is made again for each row, so two
+  rows get two different emails.
+- Two columns can't have the same name (`TF072`). The second one would hide the first.
+
+### More about files {#what-the-checker-catches-and-what-the-run-catches}
+
+- In a CSV file, put quotes around a text that has a comma in it, and write `""` for a quote. A JSON file
+  is a list of objects.
+- `with each from "…" concurrently` sends the rows of a file at once.
+- A file with no rows is an error (`TF099`), because the test would never run.
+- A missing file is only a warning (`TF043`) from `tflw check`. A hook or an earlier step may still
+  create it.
+- `tflw check` doesn't look at the columns of a file. If you misspell one, the run tells you:
+  ``unknown table column "nmae" … did you mean `name`?``
+- A row with too many or too few cells stops the run, with the row's number and both counts.
+
+### More about rows at the same moment
+
+- Any row may win, so each one only checks that the server didn't break. Check the result **afterwards**,
+  in the next test.
+- Each row keeps its own hooks and its own line in the report, in the order of the table. If one fails,
+  the others still finish.
+- With only one row, `concurrently` is an error (`TF090`).
+- It is about the rows of one table. `parallel` on a test runs it beside the tests next to it, and
+  `--parallel 4` runs four files at once.
+
+### Prepare first, then all at once: `together` {#together}
+
+Often each row has to prepare something, such as filling a cart. That takes some rows longer than
+others. At `together` they wait for each other, and then all go on at the same moment:
 
 ```tflw
 before file
@@ -175,18 +193,13 @@ test "the coupon was used once"
   expect body.used equals 1
 ```
 
-A row may be told the coupon is gone, so it asks only that the server did not break; the last test
-judges who got it. Every row runs up to `together`, waits until each row still running has reached it, then all go on
-at once. A row whose setup fails no longer holds the others, and the step says how many rows went on
-together. The coupon is made once in `before file`, so every row and the test after the race name the
-same one. `together` belongs at the top level of a `with each concurrently` test; anywhere else it
-is `TF092`, because there are no rows to meet.
+A row that fails before `together` doesn't hold up the others, and the report says how many went on.
+`together` works only in a `with each concurrently` test, and not inside another block (`TF092`).
 
-### Judging the rows together — `rows` {#rows}
+### Count the rows' answers: `rows` {#rows}
 
-Some races leave nothing behind to read. Register one email five times at once and the server keeps
-one account — but no route lists accounts by email, and each row only ever sees its own answer. A
-`rows` block, written directly under the test, sees all of them:
+Sometimes there is nothing to look up afterwards. Then count the answers, in a `rows` block right under
+the test:
 
 ```tflw
 before file
@@ -208,53 +221,10 @@ rows
   expect 4 rows status equals 409
 ```
 
-Each line counts the rows whose last response — or, for a `{value}` subject, whose bindings —
-satisfy it: `exactly N`, `N`, `at least N`, `at most N`, `no` or `every`. The block runs once, after
-the last row, and reports as its own entry, `register attempt {n} — rows`, naming the rows that
-matched. Every row above passes on its own either way; only the count can see that two of them won.
-A `rows` block needs a `with each` table (`TF095`), and it reads responses and bindings, not pages:
-a row's page is closed by the time it is judged (`TF096`).
+- You can write `exactly 3`, `3`, `at least 3`, `at most 3`, `no` or `every`.
+- It looks at the last answer of each row, or at a value the row named, such as `{total}`.
+- It runs once, after the last row, and has its own line in the report, with the rows that fitted.
+- It needs a `with each` table (`TF095`), and can't look at a web page, because the pages are closed by
+  then (`TF096`).
 
-## Rows from a file
-
-`with each from` reads rows from a file instead — same one-case-per-row reporting, CSV or JSON:
-
-```csv
-# data/widgets.csv
-name,price
-"Widget, Standard",9.99
-Widget Pro,19.99
-```
-
-```tflw
-with each from "./data/widgets.csv"
-test "creates {name} from a CSV row"
-  api POST /widgets body { name: {name}, price: {price} }
-  expect status equals 201
-  expect body.price equals {price}
-```
-
-`with each from "…" concurrently` runs a file's rows at once, the same way.
-
-Numeric-looking cells (`price` above) are coerced to real numbers, which is what lets
-`expect body.price equals {price}` compare against a JSON number rather than a string — and it
-matches what a `.json`-backed table would have bound natively. Quoted fields carry embedded commas
-and `""`-escaped quotes (minimal RFC-4180). `.json` rows work the same way, as an array of objects.
-
-### What the checker catches, and what the run catches
-
-The split is worth knowing because a file-backed table is checked less than an inline one, and
-deliberately so.
-
-- **A file with no rows is an error** (`TF099`). Its test would never run, and a run of nothing is
-  not a pass.
-- **A missing file is a warning** (`TF043`), not an error. The table is read when the test runs, so
-  a hook or a build step may still produce it — predicting otherwise made valid suites unrunnable.
-- **Columns are not checked at all.** Unlike the inline form they are not known until the file is
-  read, and a warning about a missing file does not read it. So a misspelled column is the **run's**
-  message instead — ``unknown table column "nmae" … did you mean `name`?`` — because by then the
-  row is loaded and its real columns are known.
-- **Every row's cell count is validated against the header**, at run time, naming the row number and
-  both counts. A short or long row is never silently padded or truncated.
-
-Full reference: [SPEC.md §4](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#4-tests--structure-).
+Every rule in full is in [SPEC.md §4](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#4-tests--structure-).

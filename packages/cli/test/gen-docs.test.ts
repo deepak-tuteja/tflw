@@ -56,7 +56,7 @@ test('frontmatter and <script setup> are not printed; the # title is the title a
   const page = render('---\ntitle: X\n---\n\n<script setup>\nconst a = 1;\n</script>\n\n# The page\n\nIntro text.\n\n## `unique` vs. `random` {#uvr}\n\nBody.\n');
   assert.equal(page.title, 'The page');
   assert.deepEqual(page.intro, ['Intro text.']);
-  assert.deepEqual(page.sections, [{ slug: 'unique-vs-random', title: '`unique` vs. `random`', body: ['Body.'] }]);
+  assert.deepEqual(page.sections, [{ slug: 'unique-vs-random', also: ['uvr'], title: '`unique` vs. `random`', body: ['Body.'] }]);
   assert.doesNotMatch(allText(page), /title: X|const a|\{#uvr\}/);
 });
 

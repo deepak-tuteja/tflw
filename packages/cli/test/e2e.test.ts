@@ -80,8 +80,11 @@ function envWithout(...keys: string[]): NodeJS.ProcessEnv {
   return env;
 }
 
-async function withFixtureServer<T>(fn: (baseUrl: string) => Promise<T>): Promise<T> {
+async function withFixtureServer<T>(fn: (baseUrl: string, firstRequest: Promise<void>) => Promise<T>): Promise<T> {
+  let onFirstRequest = (): void => {};
+  const firstRequest = new Promise<void>((resolve) => (onFirstRequest = resolve));
   const server: Server = createServer((req, res) => {
+    onFirstRequest();
     if (req.url === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
     } else {
@@ -92,7 +95,7 @@ async function withFixtureServer<T>(fn: (baseUrl: string) => Promise<T>): Promis
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
   try {
-    return await fn(`http://127.0.0.1:${address.port}`);
+    return await fn(`http://127.0.0.1:${address.port}`, firstRequest);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
@@ -2926,7 +2929,7 @@ test('--verbose prints one indented line per step under a test-name header (Trac
       const lines = stdout.split('\n');
       const headerIdx = lines.indexOf('health check');
       assert.notEqual(headerIdx, -1, 'expected a bare test-name header line in verbose mode');
-      assert.match(lines[headerIdx + 1] ?? '', /✓ GET .*\/health → 200 \(\d+ms\)/);
+      assert.match(lines[headerIdx + 1] ?? '', /✓ GET .*\/health → 200 \([\d.]+ms\)$/, 'a request says its time once');
       assert.match(lines[headerIdx + 2] ?? '', /✓ status to equal 200 \(\d+ms\)/);
       assert.match(lines[headerIdx + 3] ?? '', /✓ done = true \(\d+ms\)/);
       assert.match(lines[headerIdx + 4] ?? '', /✓ health check \(\d+ms\)/);
@@ -3010,7 +3013,7 @@ test('`M263`: a topic and a word print one section; a word that is no topic find
   assert.match(run.stdout, /^CLI flags reference › `tflw run`\n/);
   assert.match(run.stdout, /^ {2}`--seed <n>`$/m);
   const unique = await execFileAsync('node', [cliEntry, 'docs', 'unique']);
-  assert.match(unique.stdout, /^Variables, generators & expressions › `unique` vs\. `random`\n/);
+  assert.match(unique.stdout, /^Variables and made-up data › Make up a value\n/);
   assert.match(unique.stdout, /\(part of `tflw docs variables`\)\n$/);
 });
 
@@ -4678,30 +4681,32 @@ test('`tflw load --workers 0` (or any non-positive-integer) is a usage error, sa
 // PLAN_REPORTS_PERF_SECURITY.md R1-R6/R11), now unified into report.html/junit.xml/results.json
 // by M56 (Phase 3, D121) rather than separate load-report.html/load-junit.xml files -------------
 
-/** Spawns `tflw load`, sends SIGINT after `killAfterMs`, and resolves once the process exits with
- * everything it printed. `execFileAsync` can't do this — it has no way to deliver a signal partway
+/** Spawns `tflw load`, sends SIGINT `killAfterMs` after the run's first request, and resolves once
+ * the process exits with everything it printed. Counted from the request and not from the spawn: on a
+ * slow machine tflw can take longer than that to start, and a signal that lands before its handler
+ * exists just kills the process. `asTerminal` signals the whole process group, as a terminal does. `execFileAsync` can't do this — it has no way to deliver a signal partway
  * through a run — so this is `spawn` + manual stdout/stderr collection instead. */
-function runLoadAndSigint(loadArgs: string[], cwd: string, killAfterMs: number): Promise<{ code: number | null; output: string }> {
+function runLoadAndSigint(loadArgs: string[], cwd: string, firstRequest: Promise<void>, killAfterMs: number, asTerminal = false): Promise<{ code: number | null; output: string }> {
   return new Promise((resolvePromise) => {
-    const child = spawn('node', [cliEntry, 'run', ...loadArgs, '--no-color'], { cwd });
+    const child = spawn('node', [cliEntry, 'run', ...loadArgs, '--no-color'], { cwd, detached: asTerminal });
     let output = '';
     child.stdout.on('data', (d: Buffer) => (output += d.toString()));
     child.stderr.on('data', (d: Buffer) => (output += d.toString()));
-    setTimeout(() => child.kill('SIGINT'), killAfterMs);
+    void firstRequest.then(() => setTimeout(() => (asTerminal ? process.kill(-child.pid!, 'SIGINT') : child.kill('SIGINT')), killAfterMs));
     child.on('exit', (code) => resolvePromise({ code, output }));
   });
 }
 
 test('`tflw load`: Ctrl-C flushes a partial report (exit 130) instead of losing the run', { skip: SIGNALS_UNOBSERVABLE }, async () => {
-  await withFixtureServer(async (baseUrl) => {
+  await withFixtureServer(async (baseUrl, firstRequest) => {
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-load-sigint-'));
     try {
       await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
       // A long planned duration (4s) so "aborted well before the end" isn't a race against natural
-      // completion — SIGINT fires at 300ms, under 1/10th of the plan.
+      // completion — SIGINT fires 300ms after the first request, under 1/10th of the plan.
       await writeFile(join(dir, 'load.tflw'), 'test "long"\n  ramp to 5 users over 4000ms\n  api GET /health\n  expect status equals 200\n  threshold error rate is less than 1%\n', 'utf8');
 
-      const { code, output } = await runLoadAndSigint(['load.tflw'], dir, 300);
+      const { code, output } = await runLoadAndSigint(['load.tflw'], dir, firstRequest, 300);
       assert.equal(code, 130);
       assert.match(output, /aborting… flushing a partial report/);
       assert.match(output, /⚠ aborted — aborted at \d+s of 4s planned/);
@@ -4734,13 +4739,13 @@ test('`tflw load`: Ctrl-C flushes a partial report (exit 130) instead of losing 
 // assertion on the test above. Worth the extra 300ms: `--format ndjson` is the mode built to be
 // consumed by something other than a person, which is exactly who was being lied to.
 test('`--format ndjson`: an aborted run\'s `run:end` event carries `ok: false`, like every other sink', { skip: SIGNALS_UNOBSERVABLE }, async () => {
-  await withFixtureServer(async (baseUrl) => {
+  await withFixtureServer(async (baseUrl, firstRequest) => {
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-sigint-ndjson-'));
     try {
       await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
       await writeFile(join(dir, 'load.tflw'), 'test "long"\n  ramp to 5 users over 4000ms\n  api GET /health\n  expect status equals 200\n  threshold error rate is less than 1%\n', 'utf8');
 
-      const { code } = await runLoadAndSigint(['load.tflw', '--format', 'ndjson'], dir, 300);
+      const { code } = await runLoadAndSigint(['load.tflw', '--format', 'ndjson'], dir, firstRequest, 300);
       assert.equal(code, 130);
 
       const runEnd = (await readFile(join(dir, 'report', 'events.ndjson'), 'utf8'))
@@ -4758,7 +4763,7 @@ test('`--format ndjson`: an aborted run\'s `run:end` event carries `ok: false`, 
 });
 
 test('`tflw load --workers 2`: Ctrl-C propagates to forked workers and still merges a partial report', { skip: SIGNALS_UNOBSERVABLE }, async () => {
-  await withFixtureServer(async (baseUrl) => {
+  await withFixtureServer(async (baseUrl, firstRequest) => {
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-load-sigint-workers-'));
     try {
       await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
@@ -4770,7 +4775,7 @@ test('`tflw load --workers 2`: Ctrl-C propagates to forked workers and still mer
       // too now, so a kill delay this short can occasionally (legitimately) read as "inconclusive"
       // rather than "aborted (partial)" on a loaded CI box. 900ms gives the fork overhead room to
       // fall outside `MIN_SATURATION_WINDOW_MS`'s ratio before Ctrl-C fires.
-      const { code, output } = await runLoadAndSigint(['load.tflw', '--workers', '2'], dir, 900);
+      const { code, output } = await runLoadAndSigint(['load.tflw', '--workers', '2'], dir, firstRequest, 900);
       assert.equal(code, 130);
       assert.match(output, /running across 2 generator processes/);
       assert.match(output, /⚠ aborted — aborted at \d+s of 4s planned/);
@@ -4778,6 +4783,42 @@ test('`tflw load --workers 2`: Ctrl-C propagates to forked workers and still mer
       const results = JSON.parse(await readFile(join(dir, 'report', 'results.json'), 'utf8')) as UnifiedResultsJson;
       assert.equal(results.aborted, true);
       assert.ok(workloadEntries(results)[0]!.metrics.iterations > 0, 'at least one of the two workers must have completed real iterations before the abort');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test('`--workers 2`: Ctrl-C in a terminal, which signals every process at once, still keeps the partial report', { skip: SIGNALS_UNOBSERVABLE }, async () => {
+  await withFixtureServer(async (baseUrl, firstRequest) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-load-sigint-group-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      await writeFile(join(dir, 'load.tflw'), 'test "long"\n  ramp to 6 users over 4000ms\n  api GET /health\n  expect status equals 200\n  threshold error rate is less than 1%\n', 'utf8');
+
+      const { code, output } = await runLoadAndSigint(['load.tflw', '--workers', '2'], dir, firstRequest, 900, true);
+      assert.doesNotMatch(output, /exited unexpectedly/);
+      assert.equal(code, 130);
+
+      const results = JSON.parse(await readFile(join(dir, 'report', 'results.json'), 'utf8')) as UnifiedResultsJson;
+      assert.equal(results.aborted, true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test('`--workers 2`: a busy run that ends by itself reports every process, however large its result', async () => {
+  await withFixtureServer(async (baseUrl) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-load-workers-busy-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      await writeFile(join(dir, 'load.tflw'), 'test "busy"\n  ramp to 6 users over 3000ms\n  api GET /health\n  expect status equals 200\n  threshold error rate is less than 1%\n', 'utf8');
+
+      const { code, stdout, stderr } = await execFileAsync('node', [cliEntry, 'run', 'load.tflw', '--workers', '2', '--no-color'], { cwd: dir }).then(withCode).catch((e) => e as CliOutcome);
+      assert.doesNotMatch(stdout + stderr, /exited unexpectedly/);
+      // 3 is "inconclusive": a fixture this quick can keep tflw itself busy, which is not the subject here.
+      assert.ok(code === 0 || code === 3, `exit ${code}\n${stdout}${stderr}`);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -4,44 +4,37 @@ template: splash
 hero: {}
 ---
 
-# Functional testing
+# API testing {#functional-testing}
 
-A functional test runs its body **once** and comes out pass or fail. That is the whole execution
-model, and every chapter in this pillar is a way of writing that body — the requests, the
-assertions that judge them, the values that travel between them, the setup and teardown around
-them, and, when the subject is a page rather than an endpoint, the steps that drive a browser.
+A test sends a request and says what the answer should be. It passes or it fails.
 
-The other two pillars are the same block seen differently. [Performance
-testing](/guide/performance) keeps the body and changes how many times it runs;
-[security testing](/guide/security) keeps the body and adds assertions that judge the responses it
-already produced. Neither is a second language, which is why this pillar comes first.
+```tflw
+test "an order can be placed"
+  api POST /orders body { item: "Mug", qty: 2 }
+  expect status equals 201
+  expect body.item equals "Mug"
+```
 
-If you have not written a test yet, start at [Writing your first test](/guide/first-test) — it is
-the entrance, and this page is the map.
+New here? [Write your first test](/guide/first-test) first.
 
-## What each chapter answers
+## What do you want to do? {#what-each-chapter-answers}
 
-| chapter | the question it answers |
+| I want to | Read |
 | --- | --- |
-| [Assertions in depth](/guide/assertions) | how do I say what "correct" means, and what happens when it isn't? |
-| [Variables, generators & expressions](/guide/variables) | where does a value come from, and how does it travel between steps? |
-| [Data-driven tests & hooks](/guide/data-and-hooks) | how do I run one test over many rows, and set up and tear down around it? |
-| [Retry, polling & flaky handling](/guide/retry-and-polling) | what do I do about something that is not true *yet*? |
-| [Actions, imports & the JS/TS escape hatch](/guide/actions) | how do I stop repeating myself, and what if the language cannot express it? |
-| [Browser testing: interacting with a UI](/guide/browser-basics) | how do I drive a page, and how does a step find the thing it acts on? |
-| [Browser testing: advanced scenarios](/guide/browser-advanced) | frames, tabs, downloads, network stubbing, accessibility, visual regression |
+| say what a good answer is | [Check the answer](/guide/assertions) |
+| keep a value for the next step, or make one up | [Variables and made-up data](/guide/variables) |
+| run a test with many inputs, or prepare and clean up | [Same test, many inputs](/guide/data-and-hooks) |
+| wait for something that takes a while | [Wait and try again](/guide/retry-and-polling) |
+| stop writing the same steps again | [Reuse steps](/guide/actions) |
+| write an `if` or a loop | [What to write instead of if](/guide/patterns) |
+| sign a request, as for a webhook | [Signed requests](/guide/signed-requests) |
+| sign in | [Sessions & auth](/guide/sessions) |
+| set addresses, environments and secrets | [Config & environments](/guide/config) |
 
-Two chapters that belong to no pillar sit under *Start here* and are worth reading before any of
-these: [Config & environments](/guide/config) for where services, environments and secrets are
-declared, and [Sessions & auth](/guide/sessions) for the single auth concept the whole language
-has.
+## API and page in one test {#one-file-both-halves}
 
-## One file, both halves
-
-Each chapter shows its own construct on its own. This is what they look like joined — the shape
-the front page claims and the reason the browser steps live in this language rather than beside
-it. Seed over the API, drive the UI, then assert against the backend that the UI actually changed
-something:
+One test can use both. This one makes a product through the API, fills in a form on its page, and asks the
+API if the form arrived:
 
 ```tflw
 import "./shared/create.tflw"
@@ -67,38 +60,23 @@ after
   api DELETE /widgets/{widgetId}
 ```
 
-Four things in that file are worth naming, each with a chapter behind it.
+- `create widget` is an [action](/guide/actions) from another file. `before` and `after` are
+  [hooks](/guide/data-and-hooks#the-four-hooks).
+- `unique` makes a new value each time, so two runs don't get in each other's way.
+- `as admin` signs in once, for the requests and for the page.
+  [It works when your app signs in with a cookie](/guide/sessions#a-session-signs-the-browser-in).
 
-- **The setup is a call, not a copy.** `create widget(...)` is an [action](/guide/actions)
-  imported from another file; `before` and `after` are [hooks](/guide/data-and-hooks).
-- **`unique("Widget")` and `unique email` are generators, not fixtures** — see
-  [variables](/guide/variables) for what that buys and what it costs on a retry.
-- **`as admin` signs in both halves.** The session gives the `api` steps its headers and cookie
-  jar, and hands the same cookies to the browser, so the catalog page opens signed in as admin with
-  no form login in the test. A session that signs in by header alone reaches only the `api` steps —
-  see [Sessions & auth](/guide/sessions#a-session-signs-the-browser-in) for that and the other
-  limits.
-- **The last assertion is the point.** Everything before it proves the page did something;
-  `api GET …/watchers` proves the something reached the backend. That crossing is what stays
-  awkward when the UI and the API are two tools.
+The same tests can also [run under load](/guide/performance) and [look for security
+problems](/guide/security).
 
-## Where to go next
+## Where to go next {#where-to-go-next}
 
-- **New to the language:** [Writing your first test](/guide/first-test), then
-  [Assertions in depth](/guide/assertions).
-- **Porting an existing suite:** [Config & environments](/guide/config) and
-  [Sessions & auth](/guide/sessions) first — most of the work of a port is declaring the surface,
-  not rewriting the tests.
-- **Already running tests and want them in CI:** [CI, reporting &
-  safety](/guide/ci-and-reporting), and [Running & debugging tests](/guide/debugging) for what to
-  do when one goes red.
-- **Ready for the other pillars:** [Performance testing](/guide/performance) and [Security
-  testing](/guide/security).
+- Moving a suite to tflw? Start with [the config](/guide/config) and [sessions](/guide/sessions). That is
+  most of the work.
+- Something is red? [Run tests and find the fault](/guide/debugging).
+- Ready for CI? [Run a whole suite](/runbook/running).
 
-## The same work, in the page
+## Write it on a page {#the-same-work-in-the-page}
 
-`tflw ui` reads a project of these tests back as a page, with a form per request and the assertions
-that read it beside the response they judge. It writes ordinary `.tflw` — the file it produces is
-the file this chapter teaches, and the Source tab shows you the bytes before they are written. It
-is the fastest way to see what a construct looks like without memorising it first. See
-[The page](/ui/).
+`tflw ui` opens a page with a form for each request, and shows your checks beside the answer. It writes the
+same `.tflw` files, and you see the text before it is saved. See [the page](/ui/).

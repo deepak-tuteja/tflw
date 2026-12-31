@@ -78,4 +78,4 @@ parser from a `session` block in `tflw.config` only, and the printer has no case
 there is no file this pane edits that could hold one. Sessions live in `tflw.config` and are edited
 in the **Config** panel; **Auth** shows which one a test runs as.
 
-Next: [Assertions in depth](/guide/assertions) teaches the language this pane writes.
+Next: [Check the answer](/guide/assertions) teaches the language this pane writes.

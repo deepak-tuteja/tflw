@@ -45,3 +45,9 @@ test('report.html: a grey row with a `skipped` badge and the reason, never a gre
 test('the summary line counts a skip on its own', () => {
   assert.match(renderCliSummary(report, false), /1\/2 passed, 1 skipped/);
 });
+
+test('the list at the end gives a skipped test its reason and no tick', () => {
+  const text = renderCliSummary(report, false);
+  assert.match(text, /^ {2}✓ runs \(20 ms\)$/m);
+  assert.match(text, /^ {2}- waits for the sandbox \(skipped: down until the 3rd\)$/m);
+});

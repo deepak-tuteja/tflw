@@ -177,7 +177,7 @@ npx tflw docs unique
 ```
 
 ```text runbook-output
-Variables, generators & expressions › `unique` vs. `random`
+Variables and made-up data › Make up a value
 …
 (part of `tflw docs variables`)
 ```

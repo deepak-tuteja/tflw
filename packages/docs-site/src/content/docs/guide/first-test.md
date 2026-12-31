@@ -182,8 +182,8 @@ test "creates a {category} product" as admin retry 1
 Each row shows up as its own pass/fail line in the report — not one aggregate assertion for the
 whole loop. `retry N` re-runs a failing test up to `N` more times; a pass on a later attempt is
 reported passed-but-flagged-`flaky`, never silently green. See
-[Data-driven tests & hooks](/guide/data-and-hooks) and
-[Retry, polling & flaky handling](/guide/retry-and-polling) for the full story.
+[Same test, many inputs](/guide/data-and-hooks) and
+[Wait and try again](/guide/retry-and-polling) for the full story.
 
 ## Tags and running a subset
 
@@ -199,9 +199,9 @@ test "pay for an order" as admin
 not tagged `@slow`, and `--tag smoke,!slow` the smoke tests that are not slow.
 
 Secrets (`env(NAME)`) are redacted from every report automatically — see
-[CI, reporting & safety](/guide/ci-and-reporting). For what a run actually prints, `--verbose`,
+[Reports and CI in detail](/guide/ci-and-reporting). For what a run actually prints, `--verbose`,
 isolating a failing test, and reading `report.html`, see
-[Running & debugging tests](/guide/debugging).
+[Run tests and find the fault](/guide/debugging).
 
 ## Worked examples
 

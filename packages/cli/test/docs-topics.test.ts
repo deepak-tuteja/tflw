@@ -77,8 +77,9 @@ test('the CLI reference prints every flag of every command it has a table for', 
 
 test('a word finds the section a reader meant: a whole title first, then a title it opens', () => {
   const unique = findSections('unique');
-  assert.deepEqual(unique.map((m) => `${m.topic} ${m.section.slug}`), ['variables unique-vs-random']);
+  assert.deepEqual(unique.map((m) => `${m.topic} ${m.section.slug}`), ['variables make-up-a-value'], 'by the name the section had before');
   assert.deepEqual(findSections('run', 'cli').map((m) => m.section.slug), ['tflw-run']);
+  assert.deepEqual(findSections('visual').map((m) => m.section.title), ['Notice when a page looks different']);
   assert.deepEqual(findSections('nothing like this at all'), []);
 });
 

@@ -106,6 +106,7 @@ export default defineConfig({
       components: {
         Hero: './src/components/Hero.astro',
         MarkdownContent: './src/components/MarkdownContent.astro',
+        PageSidebar: './src/components/PageSidebar.astro',
         PageTitle: './src/components/PageTitle.astro',
         SocialIcons: './src/components/HeaderNav.astro',
         Header: './src/components/Header.astro',

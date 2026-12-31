@@ -2,18 +2,22 @@
 // number, a message or a finding on those pages is one a run produced.
 //
 //   node example/run.mjs            run them and write the data and the pictures
+//   node example/run.mjs --pages    only the pictures beside the guide's pages
 //   node example/run.mjs --check    run them and compare with what is written, times aside. The shop
 //                                   answers at once then, so a slow computer changes no result
 //
 // Every example gets a shop of its own on a free port, so they run side by side. Needs the built
 // CLI (`npm run build`) and Playwright's Chromium.
 import { spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { hostname, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
+import { runPage } from './pages.mjs';
+import { pictureOf, samplesOf, testsOf } from './scroll.mjs';
 import { startMembers } from './members.mjs';
 import { startShop } from './shop.mjs';
 
@@ -40,7 +44,7 @@ async function run(name, server, edit = (source) => source) {
       const child = spawn(process.execPath, [CLI, 'run', '--no-color'], { cwd: dir, env: { ...process.env, SHOP_URL: addressOf(server) } });
       child.stdout.on('data', (c) => (output += c));
       child.stderr.on('data', (c) => (output += c));
-      child.on('exit', done);
+      child.on('close', done);
     });
     try {
       return JSON.parse(readFileSync(join(dir, 'report/results.json'), 'utf8'));
@@ -49,13 +53,16 @@ async function run(name, server, edit = (source) => source) {
     }
   } finally {
     stop(server);
-    rmSync(dir, { recursive: true, force: true });
+    // On Windows a browser that has just ended can hold its folder for a moment.
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 }
 
 const must = (ok, what) => {
   if (!ok) throw new Error(what);
 };
+// A check run says whether the pages are still true, not how fast this computer is right now.
+const patient = (source) => (checking ? source.replace(/(duration is less than) \w+/, '$1 60s') : source);
 const pathOf = (url) => url?.replace(/^https?:\/\/[^/]+/, '');
 const requestMs = (step) => Number(/\(([\d.]+)ms\)/.exec(step.detail)?.[1]);
 const round = (n) => Math.round(n * 100) / 100;
@@ -110,11 +117,47 @@ async function shop() {
 
 /** Every check and step the API and Browser pages offer, run once; then the same page rearranged. */
 async function parts() {
-  // A check run says whether the pages are still true, not how fast this computer is right now.
-  const patient = (source) => (checking ? source.replace(/(duration is less than) \w+/, '$1 60s') : source);
   const [plain, moved] = await Promise.all([run('parts', await startShop(0), patient), run('parts', await startShop(0, { shuffled: true }), patient)]);
   must(plain.failed === 0, `parts.tflw should pass: ${JSON.stringify(plain.tests.flatMap((t) => t.steps.filter((s) => !s.ok).map((s) => s.detail)))}`);
   must(moved.failed === 0, 'parts.tflw should still pass when the order form is rearranged');
+}
+
+/** The pages whose picture follows the scroll: every one with a `scroll:` in its frontmatter. */
+const DOCS = join(here, '../src/content/docs');
+const SCROLL = readdirSync(DOCS, { recursive: true })
+  .map((f) => f.replaceAll('\\', '/'))
+  .filter((f) => f.endsWith('.md'))
+  .sort()
+  .map((f) => [f.replace('.md', ''), /^---\n[\s\S]*?^scroll: (\w+)$[\s\S]*?^---$/m.exec(readFileSync(join(DOCS, f), 'utf8'))?.[1]])
+  .filter(([, kind]) => kind);
+async function scroll() {
+  const pictures = SCROLL.map(async ([page, kind]) => {
+    if (kind !== 'answer') return [page, await runPage(page)];
+    const samples = samplesOf(page);
+    const report = await run('sums', await startShop(0), () => patient(testsOf(samples)));
+    return [page, pictureOf(samples, report)];
+  });
+  const pages = Object.fromEntries(await Promise.all(pictures));
+  // The pictures of web pages become files, named by where they stand.
+  const shots = {};
+  for (const [page, { sections }] of Object.entries(pages)) {
+    for (const [i, s] of sections.entries()) {
+      for (const [j, t] of (s.tests ?? []).entries()) {
+        if (!t.shot) continue;
+        const name = `${page.replace('/', '-')}-${i + 1}${j ? `-${j + 1}` : ''}.webp`;
+        shots[name] = await sharp(Buffer.from(t.shot, 'base64')).webp({ quality: 70 }).toBuffer();
+        t.shot = name;
+      }
+    }
+  }
+  return [pages, shots];
+}
+
+const SHOTS = join(here, '../public/runs');
+function writeShots(shots) {
+  rmSync(SHOTS, { recursive: true, force: true });
+  mkdirSync(SHOTS, { recursive: true });
+  for (const [name, bytes] of Object.entries(shots)) writeFileSync(join(SHOTS, name), bytes);
 }
 
 /** What tflw says when the basket's sum is wrong. */
@@ -256,27 +299,41 @@ async function form() {
   }
 }
 
-/** What must not differ between two runs: everything except how long things took. */
+/** What must not differ between two runs: everything except how long things took, a signature, which has
+ * the second it was made in it, and the `\` that Windows has in a path where the pages show `/`. */
 const TIMES = new Set(['ms', 'p50', 'p95', 'crowdPassed', 'requests', 'histogram', 'boxes']);
 const facts = (value) =>
+  typeof value === 'string' ? value.replace(/\d+(\.\d+)? ?ms/g, 'some ms').replace(/t=\d+,v1=\w+/, 'a signature').replace(/(?<=\w)\\(?=\w)/g, '/') :
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
-const [ran, wrong, broken, crowds, map, { pictures, ...page }] = await Promise.all([shop(), sums(), failures(), crowd(), crawl(), form(), parts()]);
-const files = { 'shop.json': { ...ran, wrong }, 'failures.json': broken, 'crowd.json': crowds, 'crawl.json': map, 'form.json': page };
+/** Every place where two recordings differ, as `where: was …, is …`. */
+const differences = (was, is, at = '') =>
+  was && is && typeof was === 'object' && typeof is === 'object'
+    ? [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap((k) => differences(was[k], is[k], `${at}/${k}`))
+    : Object.is(was, is) ? [] : [`${at}: was ${JSON.stringify(was)}, is ${JSON.stringify(is)}`];
+
+if (process.argv.includes('--pages')) {
+  const [pages, shots] = await scroll();
+  writeFileSync(join(DATA, 'scroll.json'), `${JSON.stringify(pages)}\n`);
+  writeShots(shots);
+  process.exit();
+}
+
+const [ran, wrong, broken, crowds, map, [beside, shots], { pictures, ...page }] = await Promise.all([shop(), sums(), failures(), crowd(), crawl(), scroll(), form(), parts()]);
+const files = { 'shop.json': { ...ran, wrong }, 'failures.json': broken, 'crowd.json': crowds, 'crawl.json': map, 'scroll.json': beside, 'form.json': page };
 
 // The report these come from names the person and the computer that ran it. None of it may get here.
 const text = JSON.stringify(files);
 for (const name of [userInfo().username, hostname(), hostname().split('.')[0]]) must(!text.toLowerCase().includes(name.toLowerCase()), 'the name of this computer or its user is in the examples\' data');
 
 if (checking) {
-  for (const [name, value] of Object.entries(files)) {
-    const written = JSON.parse(readFileSync(join(DATA, name), 'utf8'));
-    must(JSON.stringify(facts(written)) === JSON.stringify(facts(value)), `src/tops/data/${name} no longer says what tflw answers. Run: node example/run.mjs`);
-  }
+  const stale = Object.entries(files).flatMap(([name, value]) => differences(facts(JSON.parse(readFileSync(join(DATA, name), 'utf8'))), facts(value)).map((d) => `${name}${d}`));
+  must(stale.length === 0, `src/tops/data/ no longer says what tflw answers. Run: node example/run.mjs\n${stale.join('\n')}`);
   console.log('the main pages show what tflw answers today');
 } else {
   mkdirSync(DATA, { recursive: true });
   mkdirSync(PICTURES, { recursive: true });
+  writeShots(shots);
   for (const [name, value] of Object.entries(files)) writeFileSync(join(DATA, name), `${JSON.stringify(value)}\n`);
   for (const [name, bytes] of Object.entries(pictures)) writeFileSync(join(PICTURES, name), bytes);
   console.log(crowds.map((c) => `${c.users} users: p95 ${c.p95} ms`).join('\n'));

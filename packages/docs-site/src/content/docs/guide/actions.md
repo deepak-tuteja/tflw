@@ -1,85 +1,133 @@
-# Actions, imports & the JS/TS escape hatch
+---
+scroll: run
+---
 
-Factor a repeated step sequence into an `action` and reuse it across files with `import`; drop
-into real JS/TS with `use` when a value needs computing (hashing, signing, formatting) rather than
-declaring:
+# Reuse steps {#actions-imports-the-js-ts-escape-hatch}
+
+When the same steps turn up in many tests, give them a name and call them. When a step needs real code,
+write it in JavaScript.
+
+## Give steps a name
+
+An `action` is a group of steps with a name. It can take values, and `give` hands one back.
 
 ```tflw
-# shared/create.tflw
-action create widget(name, price)
-  api POST /widgets body { name: {name}, price: {price} }
+action add product(name, price)
+  api POST /products body { name: {name}, price: {price} }
+  expect status equals 201
+  capture body.id as id
+  give id
+
+test "a new product can be read"
+  let id = add product("Filter coffee", 12.50)
+  api GET /products/{id}
+  expect body.name equals "Filter coffee"
+```
+
+## Share it between files
+
+Put the action in a file of its own. `import` that file in every test file that needs it.
+
+```tflw
+# shared/orders.tflw
+action place order(item)
+  api POST /orders body { item: {item} }
   expect status equals 201
   capture body.id as id
   give id
 ```
 
+```tflw
+import "./shared/orders.tflw"
+
+test "an order starts as packing"
+  let id = place order("Espresso blend")
+  api GET /orders/{id}
+  expect body.status equals "packing"
+```
+
+## Use your own code
+
+For anything tflw can't work out itself, write a function in JavaScript or TypeScript. Load it with
+`use`, and call it like an action.
+
 ```ts
-// helpers/label.ts
-export function makeLabel(ctx: { env: NodeJS.ProcessEnv }, id: string, price: number): string {
-  return `widget ${id} at $${price.toFixed(2)}`;
+// helpers/price.ts
+export function withTax(ctx: { env: NodeJS.ProcessEnv }, price: number): number {
+  return Math.round(price * 1.19 * 100) / 100;
 }
 ```
 
 ```tflw
-import "./shared/create.tflw"
-use "./helpers/label.ts"
+use "./helpers/price.ts"
 
-test "reuses an action and a JS helper"
-  let price = 12.5
-  let widgetId = create widget("Gadget", price)
-  let label = make label(widgetId, price)
-
-  # the helper's return value is an ordinary bound value — assert on it directly
-  expect {label} contains "widget"
-
-  api POST /widgets body { name: "Gadget", price: {price}, description: {label} }
-  expect status equals 201
+test "the price has the tax in it"
+  let total = with tax(12.50)
+  api POST /products body { name: "Filter coffee", price: {total} }
+  expect body.price equals 14.88
 ```
 
-Space-separated call names (`create widget(...)`, `make label(...)`) resolve to the action/export's
-camelCase name (`createWidget`/`makeLabel`) under the hood.
+## Let tflw find what repeats {#finding-extracting-duplication-automatically}
 
-:::tip[This page used to say the opposite]
-Until tflw 0.2 a bound value could not stand on the left of a matcher, and this page told you to
-route it through a request `body` or `header` field and assert on *that*. Don't. That workaround
-made the system under test carry back a value your test already had — an extra round-trip, and a
-real dependency, in order to check something local. Worse, it made the assertion pass or fail for
-reasons that had nothing to do with what you were checking. Use `expect {name} …`.
-:::
+You don't have to look for it yourself. `tflw check` points out steps that look the same in several
+tests, and can turn them into an action for you.
 
-## Keywords never take a name away from you
+```tflw
+test "Sam sees the products"
+  api POST /login body { email: "sam@example.com" }
+  expect status equals 200
+  expect body.accessToken matches "^tok_"
+  api GET /products
 
-**A leading keyword never reserves that word for an action name — disambiguation is always by what
-follows.** `run` leads a workload clause in [load testing](/guide/load-testing), and `action run
-checkout(id)` is still both declarable and callable:
+test "Ana sees the categories"
+  api POST /login body { email: "ana@example.com" }
+  expect status equals 200
+  expect body.accessToken matches "^tok_"
+  api GET /categories
+```
+
+```sh
+npx tflw check
+```
+
+## When you need more
+
+### More about names {#keywords-never-take-a-name-away-from-you}
+
+- A name can have several words. In JavaScript, `with tax` is the function `withTax`.
+- You can use tflw's own words too. `run` means something in a load test, and this still works, because
+  a call always has `(` after its name. A word added to tflw later can't break an action you already
+  have.
 
 ```tflw
 action run checkout(orderId)
   api POST /orders/{orderId}/checkout
   expect status equals 201
 
-test "an action named after a keyword is still callable"
-  run checkout("order-1")         # a call — the parser scans past the name to the `(`
+test "an action with one of tflw's words in its name"
+  run checkout("order-1")
 ```
 
-Every keyword in tflw is a *soft* keyword, recognised by position rather than reserved by the
-lexer, and this is the promise that makes that useful instead of incidental: **a keyword added in a
-future release can never make an action name you already use uncallable.**
+### More about your own code
 
-**`action`/`use` calls don't work inside `session` blocks** in `v0.1` — a session runs with an
-empty call registry, so `create widget(...)` there fails with `unknown call \`create
-widget(...)\` — no action (\`import\`) or JS helper (\`use\`) defines it`, even though the
-identical call works in a test in the same file. Keep session bodies to plain `api` steps.
+- The function gets a `ctx` first, with the environment variables in `ctx.env`, and then your values.
+- What it returns is a value like any other, so you can check it: `expect {total} equals 14.88`.
+- If it throws an error, the step fails with that message.
 
-## `check` propagates as soft through an action
+### `check` inside an action {#check-propagates-as-soft-through-an-action}
 
-A `check` failing *inside* an imported action propagates back to the caller as soft — the
-caller's own later steps still run, and the whole test only fails at the end, exactly as if the
-`check` had been written inline.
+A failed [`check`](/guide/assertions#hard-vs-soft) in an action counts as if it stood in the test. The
+steps after it still run, and the test fails at the end.
 
-## An action can't call itself
+### Not inside a session
 
-Not directly, and not the long way round:
+A `session` can't call an action or your own code. Use plain `api` steps there. Otherwise tflw says
+`unknown call`, even if the same call works in a test in that file.
+
+### An action can't call itself {#an-action-can-t-call-itself}
+
+There is no `if` in tflw, so such a call would never end. `tflw check` refuses it, also when the way
+back goes through another action or file:
 
 ```console
 error[TF044]: this call completes a cycle: `retry login → retry login`
@@ -92,13 +140,7 @@ error[TF044]: this call completes a cycle: `retry login → retry login`
           the steps that should run once into a second action
 ```
 
-Most languages let you write this and trust you to add a base case. tflw can't, because it has no
-`if` — no branching construct of any kind. There is nowhere to put the base case, so a cycle here
-isn't *potentially* infinite, it always is, and `tflw check` refuses it before the run rather than
-letting it end in a stack overflow.
-
-A cycle that leaves through an `import` and comes back is caught too, and reported against the call
-in *your* file that hands control out — the only line here you can delete to break it:
+When other files are part of it, the error points at the call in **your** file, the one you can change:
 
 ```console
 error[TF044]: this call enters a cycle: `a → b → a`
@@ -112,8 +154,7 @@ error[TF044]: this call enters a cycle: `a → b → a`
           here or in that file
 ```
 
-The check needs the imported file to be readable — if it isn't, the run's own guard still stops the
-recursion at the second frame and prints the same path:
+If tflw can't read the imported file during the check, the run stops at the second call instead:
 
 ```console
 ✗ t (1 ms)
@@ -121,32 +162,20 @@ recursion at the second frame and prints the same path:
     at checkout.tflw:4, called from checkout.tflw:7
 ```
 
-If you were reaching for recursion to repeat work, use `with each` over a data table
-([Data & hooks](/guide/data-and-hooks)) or a `workload` ([Load testing](/guide/load-testing)) —
-both loop a known number of times, which is the shape a test suite actually wants.
+To do something many times, use [a table](/guide/data-and-hooks) or a [load test](/guide/load-testing).
 
-## Finding & extracting duplication automatically
+### What `refactor apply` changes
 
-Writing steps by hand and only extracting an `action` once you've noticed the duplication yourself
-doesn't scale past a handful of files. `tflw check` also looks for near-identical step windows
-*across* the whole suite and surfaces them as advisory hints (never blocking, exit 0 regardless):
+`tflw refactor apply RF001` writes the action into a new shared file and replaces the steps with a call
+to it. `RF001` is the name in the hint.
 
-```sh
-npx tflw check
-```
+- tflw looks for three or more steps in a row, in the tests themselves. Steps with `let` or `capture` are
+  not part of it.
+- It only touches steps that are the same, or differ in a value. That value becomes one of the action's
+  inputs.
+- A step that uses a value only one test has is left alone.
+- The hint is advice. It never makes `tflw check` fail.
+- Run `tflw check` and `tflw run` afterwards.
 
-```console
-hint[RF001]: 3 tests share a near-identical 4-step sequence — extract into an action?
- --> tests/checkout.tflw:12, tests/returns.tflw:8, tests/admin.tflw:21
-  = help: run `tflw refactor apply RF001` to extract it automatically
-```
-
-`tflw refactor apply <id>` then does the extraction for real — writes a new shared `action` file,
-rewrites every matched call site to call it, and only ever touches what it's certain is
-byte-identical or safely parameterizable (a literal that differs between occurrences becomes an
-action parameter; a step referencing a variable bound only in one caller's own scope is never
-pulled into the shared action, since that would break at runtime). Always re-run `tflw check`/
-`tflw run` after applying to confirm the rewritten suite still passes.
-
-Full reference: [SPEC.md §8](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#8-actions-imports-element-aliases-p2-p1718-),
-[§11 (JS escape hatch)](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#11-js-escape-hatch-p11-).
+Every rule in full is in [SPEC.md §8](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#8-actions-imports-element-aliases-p2-p1718-)
+and [§11](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#11-js-escape-hatch-p11-).

@@ -353,7 +353,7 @@ each test and each step — over OTLP/HTTP's JSON encoding. It reads `results.js
 directory (`report/` when none is named). A report records the run's start and every duration but
 not when each test started, so the spans are laid end to end and each carries `tflw.timing =
 "reconstructed"`. Exits 0 when the collector answers 2xx, 1 when it answers anything else, and 2
-for a usage problem. See [CI, reporting & safety](/guide/ci-and-reporting#otlp).
+for a usage problem. See [Reports and CI in detail](/guide/ci-and-reporting#otlp).
 
 ## `tflw merge <report-dir>...`
 

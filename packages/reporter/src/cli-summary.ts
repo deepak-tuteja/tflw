@@ -241,6 +241,8 @@ function warningLines(test: TestResult, c: typeof C): string[] {
 }
 
 function testLine(test: TestResult, c: typeof C, history?: History): string {
+  // A test that ran nothing gets no tick here either, the same line it had while the run went on.
+  if (test.kind === 'functional' && test.skipped !== undefined) return `  ${c.dim}- ${test.name} (skipped: ${test.skipped})${c.reset}`;
   const mark = test.ok ? `${c.green}✓${c.reset}` : `${c.red}✗${c.reset}`;
   const flaky = test.flaky ? ` ${c.dim}(flaky)${c.reset}` : '';
   const past = !test.ok && history ? historyClause(history, test.file, test.name) : '';

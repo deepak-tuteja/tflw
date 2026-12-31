@@ -148,7 +148,7 @@ test('the main pages show what tflw answers today', async () => {
     const child = spawn(process.execPath, [fileURLToPath(new URL('../example/run.mjs', import.meta.url)), '--check']);
     child.stdout.on('data', (c) => (said += c));
     child.stderr.on('data', (c) => (said += c));
-    child.on('exit', done);
+    child.on('close', done);
   });
   assert.equal(code, 0, said);
 });

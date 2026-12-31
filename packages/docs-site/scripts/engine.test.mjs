@@ -3,7 +3,8 @@
 // the same, step by step. In every browser that is installed; Chromium always is.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
@@ -50,7 +51,8 @@ const staging = stagedSetup(async () => {
   } finally {
     shop.close();
     shop.closeAllConnections();
-    rmSync(dir, { recursive: true, force: true });
+    // On Windows a browser that has just ended can hold its folder for a moment.
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
 before(staging.begin);
@@ -76,7 +78,9 @@ for (const engine of [chromium, firefox, webkit]) {
       const { report } = await page.evaluate(async (source) => JSON.parse(JSON.stringify(await (await import('/tflw/engine/engine.js')).run(source))), SOURCE);
       assert.equal(expected.length, 3);
       assert.deepEqual(said(report), expected);
-      assert.deepEqual(sent.filter((u) => !u.endsWith('.js') && !u.endsWith('.css')), [], 'no request leaves the page');
+      // Firefox asks for the page's own icon when it gets to it, which can be after the page has loaded.
+      const own = /\/tflw\/(?:.+\.(?:js|css)|favicon[\w-]*\.(?:svg|png)|apple-touch-icon\.png)$/;
+      assert.deepEqual(sent.filter((u) => !(u.startsWith(site.base) && own.test(u))), [], 'no request leaves the page');
     } finally {
       await browser.close();
     }

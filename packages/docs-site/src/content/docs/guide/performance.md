@@ -72,7 +72,7 @@ Two consequences follow, and both are why the models were not split into separat
   k6 and Artillery](/guide/load-results#validated-against-k6-and-artillery).
 - **Never written a tflw test at all:** [Writing your first test](/guide/first-test) first. A load
   test is a body plus two lines, and the body is the part this pillar does not teach.
-- **The other pillars:** [Functional testing](/guide/functional) and [Security
+- **The other pillars:** [API testing](/guide/functional) and [Security
   testing](/guide/security).
 
 ## The same work, in the page

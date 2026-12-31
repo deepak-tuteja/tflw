@@ -6,11 +6,11 @@
 import { vitepressSlug } from '../lib/slug.mjs';
 import { inline } from '../lib/mdCode.ts';
 
-const { title, titleSource } = Astro.locals.starlightRoute.entry.data;
+const { title, titleSource, titleId } = Astro.locals.starlightRoute.entry.data;
 // Starlight's own id for the title, which its table of contents links as "Overview".
 const PAGE_TITLE_ID = '_top';
 // The id VitePress gave this H1 (`D1441`), so a link to `page#title` still lands on the title.
-const legacyId = vitepressSlug(title);
+const legacyId = titleId ?? vitepressSlug(title);
 ---
 
 <h1 id={PAGE_TITLE_ID} set:html={`<span id="${legacyId}"></span>${inline(titleSource ?? title)}`} />

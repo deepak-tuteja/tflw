@@ -1,0 +1,162 @@
+---
+// The answer the samples of a page look at, beside them. It follows the scroll: the parts the section
+// being read checks are lit, and what tflw said about them stands under it. All of it was recorded
+// by running the page's own samples (`example/scroll.mjs`).
+import data from '../../tops/data/scroll.json';
+const { page } = Astro.props;
+const picture = (data as Record<string, any>)[page];
+if (!picture) throw new Error(`no picture recorded for ${page}: add it to SCROLL in example/run.mjs and run it`);
+
+/** The JSON a line at a time, each line with the path of the field it shows. */
+function lines(value: unknown, path = '', indent = '', name = '', last = true): { path: string; text: string }[] {
+  const lead = indent + (name === '' ? '' : `"${name}": `);
+  const end = last ? '' : ',';
+  if (value === null || typeof value !== 'object') return [{ path, text: `${lead}${JSON.stringify(value)}${end}` }];
+  const list = Array.isArray(value);
+  const entries = Object.entries(value);
+  return [
+    { path, text: `${lead}${list ? '[' : '{'}` },
+    ...entries.flatMap(([k, v], i) => lines(v, list ? `${path}[${k}]` : path === '' ? k : `${path}.${k}`, `${indent}  `, list ? '' : k, i === entries.length - 1)),
+    { path, text: `${indent}${list ? ']' : '}'}${end}` },
+  ];
+}
+const shown = lines(picture.body);
+const sections = picture.sections.map(({ id, checks }: any) => ({ id, checks: checks.map(({ ok, at, says }: any) => ({ ok, at, says })) }));
+---
+
+<div class="answer" data-sections={JSON.stringify(sections)} aria-hidden="true">
+  <div class="sheet">
+    <p class="asked"><b>{picture.method}</b> {picture.request.replace(/^api \S+ /, '')}</p>
+    <p class="status"><span data-path="status">{picture.status}</span><span data-path="duration">{picture.ms} ms</span></p>
+    <div class="json">{shown.map(({ path, text }) => <div data-path={path}>{text}</div>)}</div>
+  </div>
+  <div class="verdict"></div>
+</div>
+
+<script>
+  import { follow } from './follow';
+  type Check = { ok: boolean; at: string[]; says?: string };
+  const box = document.querySelector<HTMLElement>('.answer');
+  if (box) {
+    const sections: { id: string; checks: Check[] }[] = JSON.parse(box.dataset.sections!);
+    const parts = [...box.querySelectorAll<HTMLElement>('[data-path]')];
+    const json = box.querySelector<HTMLElement>('.json')!;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const verdict = box.querySelector<HTMLElement>('.verdict')!;
+    // `lines.name` in a check is the name of every item, which the answer spells `lines[0].name`.
+    const same = (part: string, at: string): boolean => part === at || (!at.includes('[') && part.replace(/\[\d+\]\./g, '.') === at);
+    const show = (i: number): void => {
+      const { checks } = sections[i];
+      for (const part of parts) {
+        const path = part.dataset.path!;
+        const on = checks.filter((c) => path !== '' && c.at.some((at) => same(path, at)));
+        part.classList.toggle('lit', on.length > 0);
+        part.classList.toggle('bad', on.some((c) => !c.ok));
+      }
+      // On a low screen the answer is taller than its place, so it moves to the lit part.
+      const lit = json.querySelectorAll<HTMLElement>('.lit');
+      if (lit.length > 0) json.scrollTo({ top: lit[0].offsetTop - json.offsetTop - 24, behavior: calm ? 'auto' : 'smooth' });
+      const wrong = checks.filter((c) => !c.ok);
+      const passed = checks.length - wrong.length;
+      const line = (className: string, textContent: string): HTMLElement => Object.assign(document.createElement('p'), { className, textContent });
+      verdict.replaceChildren(
+        ...(passed > 0 ? [line('ok', `✓ ${passed === 1 ? '1 check passes' : `${passed} checks pass`}`)] : []),
+        ...wrong.map((c) => line('no', `✗ ${c.says}`)),
+      );
+    };
+    follow(sections.map((s) => s.id), show);
+  }
+</script>
+
+<style>
+  .answer {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    font: 0.8125rem/1.7 var(--sl-font-mono, var(--sl-font-system-mono));
+  }
+  p {
+    margin: 0;
+  }
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 14px;
+    background: var(--tflw-code-ground);
+    overflow: hidden;
+  }
+  .asked {
+    padding: 0.75rem 1.125rem;
+    border-bottom: 1px solid var(--sl-color-gray-5);
+    color: var(--sl-color-gray-3);
+    overflow-wrap: anywhere;
+  }
+  .asked b {
+    color: var(--sl-color-accent);
+    font-weight: 500;
+  }
+  .status {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.625rem 1.125rem 0;
+    color: var(--sl-color-gray-3);
+  }
+  .status span {
+    margin-inline: -0.5rem;
+    padding: 0.05rem 0.5rem;
+    border-radius: 6px;
+  }
+  .json {
+    min-height: 0;
+    overflow: hidden;
+    padding: 0.5rem 0 0.75rem;
+  }
+  .json div {
+    padding: 0 1rem;
+    border-inline-start: 3px solid transparent;
+    color: var(--sl-color-gray-3);
+    font-size: 0.78125rem;
+    line-height: 1.6;
+    white-space: pre;
+  }
+  .sheet [data-path] {
+    transition:
+      background-color 0.3s,
+      color 0.3s,
+      border-color 0.3s;
+  }
+  .sheet .lit {
+    border-color: var(--sl-color-accent);
+    background: color-mix(in srgb, var(--sl-color-accent) 14%, transparent);
+    color: var(--sl-color-white);
+  }
+  .sheet .bad {
+    border-color: var(--tflw-bad);
+    background: color-mix(in srgb, var(--tflw-bad) 14%, transparent);
+  }
+  .verdict {
+    flex: none;
+    display: grid;
+    gap: 0.375rem;
+    min-height: 4.5rem;
+    align-content: start;
+    margin-top: 0.875rem;
+    padding: 0.75rem 1.125rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 12px;
+    background: var(--tflw-code-ground);
+  }
+  .verdict :global(.ok) {
+    color: var(--tflw-ok);
+  }
+  .verdict :global(.no) {
+    color: var(--tflw-bad);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sheet [data-path] {
+      transition: none;
+    }
+  }
+</style>

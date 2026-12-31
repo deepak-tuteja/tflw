@@ -1,41 +1,57 @@
-# Running a suite
+---
+scroll: terminal
+---
 
-## Locally
+# Run a whole suite {#running-a-suite}
+
+Check it, run it, and let your CI do the same. tflw's exit code says if it is good.
+
+## Run everything {#locally}
+
+Look for mistakes first, then run. `check` sends nothing.
+
+```tflw
+# tests/shop.tflw
+@smoke
+test "the shop answers"
+  api GET /products
+  expect status equals 200
+
+test "delivery takes two days"
+  api GET /delivery
+  expect body.days equals 2
+```
+
+```tflw
+# tests/orders.tflw
+@smoke
+test "an order can be placed"
+  api POST /orders body { item: "Mug" }
+  expect status equals 201
+
+test "an order can be read"
+  api POST /orders body { item: "Mug" }
+  capture body.id as id
+  api GET /orders/{id}
+  expect status equals 200
+```
 
 ```sh
-npx tflw check          # parse and check every file; no request is sent
-npx tflw run            # every discovered .tflw file, under the default env
-npx tflw run --env staging --tag smoke
+npx tflw check
+npx tflw run
 ```
 
-`report/` holds the last run: `report.html` to read, `results.json` for scripts, `junit.xml` for CI.
-Every run is also **kept** under `report/runs/<id>/` — the newest `runs keep N` in `tflw.config`, 50
-when it says nothing. `--no-keep` skips that for a scratch run.
+## Run a part of it
 
-## Exit codes
+Tests marked `@smoke` are the quick ones here. With `--env` you choose the environment.
 
-| Exit | Means |
-|---|---|
-| 0 | every test passed |
-| 1 | a test failed |
-| 2 | it could not run — a usage error, a config that does not check, a file that does not parse |
-| 3 | a load test was inconclusive — tflw's own generator could not keep up, so no verdict |
-| 130 | the run was interrupted before a verdict (Ctrl+C, or Cancel on the page): nothing new started after it, the tests in flight finished, and the partial report was kept |
-
-## History, and flaky tests
-
-A failing test's summary line says how often it failed before:
-
-```text
-  ✗ checkout applies the coupon (412 ms) — failed in 3 of its last 10 kept runs, flaky
+```sh
+npx tflw run --tag smoke
 ```
 
-*Flaky* means the verdict changed between two kept runs **of the same file**. A test that started
-failing because someone edited it is a change, not a flake, so the word is withheld. The page's Run
-tab draws the same history: a dot per kept run, oldest on the left, and a *flaky across runs* pill.
-Each load threshold gets a sparkline of its last values.
+## Run it in CI {#in-ci}
 
-## In CI
+Put these lines in your workflow. The report is kept even when a test fails.
 
 ```yaml
 - run: npx --no-install tflw check
@@ -45,35 +61,71 @@ Each load threshold gets a sparkline of its last values.
   with: { name: tflw-report, path: report/ }
 ```
 
-`--forbid-insecure` refuses to run an env that turns certificate checks off. The
-[CI guide](/guide/ci-and-reporting) covers `junit.xml`, SARIF, evidence levels and redaction.
+## Split it over several jobs {#sharded}
 
-### Linux, macOS and Windows
-
-tflw's own CI runs its whole test suite on all three, on Node 22 — and on Node 24 on Linux — with
-Chromium and Firefox, and runs one real UI test under WebKit on Linux. A suite that passes on one
-of them is expected to pass on the others; a difference is a tflw bug, and worth reporting with the
-platform named.
-
-On Linux, `npx playwright install --with-deps chromium` installs the browser and the system
-libraries it needs; a CI image built for browsers usually has the libraries already, and then
-`tflw install-browsers` alone is enough.
-
-### The GitHub Action
-
-A composite Action ships with 1.0. It installs tflw and its two peers into the project, downloads
-the browsers the suite's UI steps use, runs `tflw` with the arguments you give it, uploads
-`report/` whatever happened, marks each failing test's file with an annotation, and exits with
-tflw's own code. Until then the four lines above are the same run without the annotations.
-
-## Sharded
+Each job takes its part of the files. Together they run everything once.
 
 ```sh
-npx tflw run --shard 2/4          # in each of four jobs
-npx tflw merge shard-*/report --out report   # in one job after them
+npx tflw run --shard 1/2
+npx tflw run --shard 2/2
 ```
 
-`--shard i/n` deals the suite's files round-robin, so the jobs are disjoint and together run
-everything once. `tflw merge` joins their report directories into one, and its exit code is the
-suite's verdict — the one check a branch protection rule needs to name. See
-[splitting a suite across CI jobs](/guide/ci-and-reporting#shard).
+## When you need more
+
+### Exit codes {#exit-codes}
+
+| Exit | Means |
+| --- | --- |
+| 0 | every test passed |
+| 1 | a test failed |
+| 2 | it could not run: a wrong option, or a mistake in the config or in a file |
+| 3 | a load test has no result, because tflw itself could not keep up |
+| 130 | you stopped it. Nothing new was started, the running tests finished, and the report is kept |
+
+### Join the reports of several jobs
+
+```sh
+npx tflw merge shard-*/report --out report   # in one job, after the others
+```
+
+This makes one report. Its exit code is the result of the whole suite, so it is the one check your
+branch rules need. See [splitting a suite](/guide/ci-and-reporting#shard).
+
+### What is in `report/`
+
+- `report.html` is for reading, `results.json` for scripts, and `junit.xml` for your CI.
+- Every run is also kept in `report/runs/<id>/`. tflw keeps the newest 50, or as many as `runs keep 10` in
+  your config says. `--no-keep` leaves one run out.
+
+### Has it failed before? {#history-and-flaky-tests}
+
+A failing test says how often it failed lately:
+
+```text
+  ✗ checkout applies the coupon (412 ms) — failed in 3 of its last 10 kept runs, flaky
+```
+
+*Flaky* means that it passed and failed **with the same file**. If you changed the file in between, tflw
+doesn't call it flaky. The page of `tflw ui` shows a dot for each run, with the oldest on the left, and
+a small chart for each limit of a load test.
+
+### The options in that workflow
+
+`--forbid-insecure` refuses to run where certificate checks are switched off. The
+[CI page](/guide/ci-and-reporting) has the rest: `junit.xml`, results for code scanning, how much the
+report keeps, and hiding secrets.
+
+### The GitHub Action {#the-github-action}
+
+tflw has an action that does it all in one step. It installs tflw and the browsers your tests need, runs
+tflw, keeps `report/`, marks the failing tests on the pull request, and ends with tflw's own exit code.
+[Run it in CI](/runbook/start/ci) shows how to use it.
+
+### Linux, macOS and Windows {#linux-macos-and-windows}
+
+tflw is tested on all three with Node 22, and on Linux with Node 24 too, in Chromium and Firefox. WebKit
+gets one real page test, on Linux. A suite that passes on one system should pass on the others. If it
+doesn't, that is a bug in tflw. Please report it and name the system.
+
+On Linux, `npx playwright install --with-deps chromium` installs the browser and what it needs from the
+system. A CI image made for browsers often has that already. Then `npx tflw install-browsers` is enough.

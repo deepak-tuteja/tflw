@@ -18,7 +18,7 @@ the same manifest that regenerates [SPEC.md §6.2](https://github.com/deepak-tut
 `not` negates any of them, and `is` is an optional copula that may sit on either side of it — so
 `is not visible`, `not is visible`, `is visible` and `not visible` all parse. Every matcher operand
 below takes the full value grammar, not just literals: `has count {expected}` works exactly like
-`equals {expected}`. See [Assertions in depth](/guide/assertions) for the full walkthrough.
+`equals {expected}`. See [Check the answer](/guide/assertions) for the full walkthrough.
 
 <table>
   <thead>

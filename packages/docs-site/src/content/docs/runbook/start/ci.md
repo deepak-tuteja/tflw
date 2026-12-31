@@ -163,7 +163,7 @@ A project CI can install, the four lines that make a job, a suite split in two a
 ## Next, or instead
 
 - **Next:** [10. Your own service](/runbook/start/your-service).
-- Everything about running in CI, including flaky-test history: [Running a suite](/runbook/running).
+- Everything about running in CI, including flaky-test history: [Run a whole suite](/runbook/running).
 - Reports, JUnit, SARIF, evidence levels and redaction: [CI and reporting](/guide/ci-and-reporting).
 - Every flag: [`tflw run`](/reference/cli#tflw-run), [`tflw merge`](/reference/cli#tflw-merge-report-dir),
   [`tflw export`](/reference/cli#tflw-export).
