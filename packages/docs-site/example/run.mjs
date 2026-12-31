@@ -297,24 +297,18 @@ async function form() {
   }
 }
 
-/** What must not differ between two runs: everything except how long things took, and a signature, which
- * has the second it was made in it. */
+/** What must not differ between two runs: everything except how long things took, a signature, which has
+ * the second it was made in it, and the `\` that Windows has in a path where the pages show `/`. */
 const TIMES = new Set(['ms', 'p50', 'p95', 'crowdPassed', 'requests', 'histogram', 'boxes']);
 const facts = (value) =>
-  typeof value === 'string' ? value.replace(/\d+(\.\d+)? ?ms/g, 'some ms').replace(/t=\d+,v1=\w+/, 'a signature') :
+  typeof value === 'string' ? value.replace(/\d+(\.\d+)? ?ms/g, 'some ms').replace(/t=\d+,v1=\w+/, 'a signature').replace(/(?<=\w)\\(?=\w)/g, '/') :
   Array.isArray(value) ? value.map(facts) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([k]) => !TIMES.has(k)).map(([k, v]) => [k, facts(v)])) : value;
 
-/** The first place where two recordings differ, as `where: was …, is …`. */
-const difference = (was, is, at = '') => {
-  if (was && is && typeof was === 'object' && typeof is === 'object') {
-    for (const k of new Set([...Object.keys(was), ...Object.keys(is)])) {
-      const found = difference(was[k], is[k], `${at}/${k}`);
-      if (found) return found;
-    }
-    return undefined;
-  }
-  return Object.is(was, is) ? undefined : `${at}: was ${JSON.stringify(was)}, is ${JSON.stringify(is)}`;
-};
+/** Every place where two recordings differ, as `where: was …, is …`. */
+const differences = (was, is, at = '') =>
+  was && is && typeof was === 'object' && typeof is === 'object'
+    ? [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap((k) => differences(was[k], is[k], `${at}/${k}`))
+    : Object.is(was, is) ? [] : [`${at}: was ${JSON.stringify(was)}, is ${JSON.stringify(is)}`];
 
 if (process.argv.includes('--pages')) {
   const [pages, shots] = await scroll();
@@ -331,11 +325,8 @@ const text = JSON.stringify(files);
 for (const name of [userInfo().username, hostname(), hostname().split('.')[0]]) must(!text.toLowerCase().includes(name.toLowerCase()), 'the name of this computer or its user is in the examples\' data');
 
 if (checking) {
-  for (const [name, value] of Object.entries(files)) {
-    const written = JSON.parse(readFileSync(join(DATA, name), 'utf8'));
-const differs = difference(facts(written), facts(value));
-    must(differs === undefined, `src/tops/data/${name} no longer says what tflw answers. Run: node example/run.mjs\n${differs}`);
-  }
+  const stale = Object.entries(files).flatMap(([name, value]) => differences(facts(JSON.parse(readFileSync(join(DATA, name), 'utf8'))), facts(value)).map((d) => `${name}${d}`));
+  must(stale.length === 0, `src/tops/data/ no longer says what tflw answers. Run: node example/run.mjs\n${stale.join('\n')}`);
   console.log('the main pages show what tflw answers today');
 } else {
   mkdirSync(DATA, { recursive: true });

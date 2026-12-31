@@ -76,7 +76,9 @@ for (const engine of [chromium, firefox, webkit]) {
       const { report } = await page.evaluate(async (source) => JSON.parse(JSON.stringify(await (await import('/tflw/engine/engine.js')).run(source))), SOURCE);
       assert.equal(expected.length, 3);
       assert.deepEqual(said(report), expected);
-      assert.deepEqual(sent.filter((u) => !u.endsWith('.js') && !u.endsWith('.css')), [], 'no request leaves the page');
+      // Firefox asks for the page's own icon when it gets to it, which can be after the page has loaded.
+      const own = /\/tflw\/(?:.+\.(?:js|css)|favicon[\w-]*\.(?:svg|png)|apple-touch-icon\.png)$/;
+      assert.deepEqual(sent.filter((u) => !(u.startsWith(site.base) && own.test(u))), [], 'no request leaves the page');
     } finally {
       await browser.close();
     }
