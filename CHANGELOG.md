@@ -11,7 +11,14 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
-## [Unreleased]
+## [0.6.2] — 2027-01-01
+
+Fixes only. The first is worth the upgrade if you run load tests with `--workers`.
+
+- **`tflw run --workers` no longer loses its report** on a busy run or on Ctrl-C.
+- **`hold 20 rps for 5s` sends 100 requests**, not sometimes 101.
+- **To upgrade:** `npx tflw upgrade`. The VS Code extension and the GitHub Action name their own version,
+  so move those too.
 
 ### Fixed
 

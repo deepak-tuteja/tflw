@@ -96,7 +96,7 @@ and tokens out of the test files.
 In any project with Node 22 or newer and an API you want to test:
 
 ```sh
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.1/tflw-0.6.1.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.2/tflw-0.6.2.tgz
 ```
 
 ```sh
