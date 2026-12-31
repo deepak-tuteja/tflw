@@ -10,6 +10,7 @@
 // CLI (`npm run build`) and Playwright's Chromium.
 import { spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { hostname, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +44,7 @@ async function run(name, server, edit = (source) => source) {
       const child = spawn(process.execPath, [CLI, 'run', '--no-color'], { cwd: dir, env: { ...process.env, SHOP_URL: addressOf(server) } });
       child.stdout.on('data', (c) => (output += c));
       child.stderr.on('data', (c) => (output += c));
-      child.on('exit', done);
+      child.on('close', done);
     });
     try {
       return JSON.parse(readFileSync(join(dir, 'report/results.json'), 'utf8'));
@@ -52,7 +53,8 @@ async function run(name, server, edit = (source) => source) {
     }
   } finally {
     stop(server);
-    rmSync(dir, { recursive: true, force: true });
+    // On Windows a browser that has just ended can hold its folder for a moment.
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 }
 

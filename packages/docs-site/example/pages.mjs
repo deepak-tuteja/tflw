@@ -12,7 +12,8 @@
 // A `fragment` is not run, and a section with nothing to run has no picture of its own: the one before
 // it stays. The seed and the clock are fixed, so a made-up value is the same at every recording.
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,7 +94,7 @@ function tflw(dir, command) {
     const child = spawn(process.execPath, [CLI, ...args, '--no-color'], { cwd: dir, env: { ...env, STRIPE_WEBHOOK_SECRET: SECRET, ADMIN_EMAIL: 'admin@example.com', ADMIN_PW: 'a-password' } });
     child.stdout.on('data', (c) => (output += c));
     child.stderr.on('data', (c) => (output += c));
-    child.on('exit', () => done(output));
+    child.on('close', () => done(output));
   });
 }
 
@@ -141,7 +142,8 @@ async function runSection({ id, terminal, commands, files }) {
   } finally {
     server.close();
     server.closeAllConnections();
-    rmSync(dir, { recursive: true, force: true });
+    // On Windows a browser that has just ended can hold its folder for a moment.
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 }
 

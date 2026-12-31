@@ -3,7 +3,8 @@
 // the same, step by step. In every browser that is installed; Chromium always is.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
@@ -50,7 +51,8 @@ const staging = stagedSetup(async () => {
   } finally {
     shop.close();
     shop.closeAllConnections();
-    rmSync(dir, { recursive: true, force: true });
+    // On Windows a browser that has just ended can hold its folder for a moment.
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 });
 before(staging.begin);
