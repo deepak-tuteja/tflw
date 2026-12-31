@@ -4,7 +4,7 @@
 // tflw answers, and that nothing about the computer it was recorded on is in the built site.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, hostname, userInfo } from 'node:os';
 import { join, relative } from 'node:path';
@@ -164,6 +164,19 @@ test('nothing in the built site names a computer or a person whose files it was 
     for (const name of names) if (text.includes(name.toLowerCase())) found.push(`${relative(DIST, path)}: ${name}`);
   }
   assert.deepEqual(found, []);
+});
+
+test('every picture, script and style a page asks this site for is in the built site', () => {
+  const missing = new Set();
+  let asked = 0;
+  for (const file of readdirSync(DIST, { recursive: true }).filter((f) => f.endsWith('.html'))) {
+    for (const [, url] of readFileSync(join(DIST, file), 'utf8').matchAll(/<(?:img|script|source|link)\b[^>]*?\s(?:src|href)="\/tflw\/([^"?#]+\.\w+)"/g)) {
+      asked++;
+      if (!existsSync(join(DIST, url))) missing.add(`${file}: ${url}`);
+    }
+  }
+  assert.ok(asked > 100, `only ${asked} found, so this reads the pages wrongly`);
+  assert.deepEqual([...missing], []);
 });
 
 test('the words can be read: enough contrast in the dark version and in the light one', async () => {

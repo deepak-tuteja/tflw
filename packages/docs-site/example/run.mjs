@@ -153,7 +153,7 @@ async function scroll() {
   return [pages, shots];
 }
 
-const SHOTS = join(here, '../public/runs');
+const SHOTS = join(here, '../public/shots');
 function writeShots(shots) {
   rmSync(SHOTS, { recursive: true, force: true });
   mkdirSync(SHOTS, { recursive: true });

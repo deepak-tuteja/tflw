@@ -32,7 +32,7 @@ const sections = picture.sections.map((s: any) => {
         ))}
         {tests?.map((t: any) => (
           <div class="test">
-            {t.shot && <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/runs/${t.shot}`} width="480" height="400" alt="" loading="lazy" />}
+            {t.shot && <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/shots/${t.shot}`} width="480" height="400" alt="" loading="lazy" />}
             <p class:list={['name', t.skipped ? 'skipped' : t.ok ? 'ok' : 'no']} style={`--at:${t.at}`}>
               <i>{t.skipped ? '–' : t.ok ? '✓' : '✗'}</i>
               <span>{t.name}{t.flaky && <em>flaky</em>}{t.why && <small>skipped: {t.why}</small>}</span>
