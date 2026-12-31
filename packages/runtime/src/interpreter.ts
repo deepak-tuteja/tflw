@@ -964,6 +964,23 @@ async function runClosedPopulationVus(
   await Promise.all(vuPromises);
 }
 
+/** When `runOpenPopulationArrivals` wakes, in ms from its start, and whether a request goes out then.
+ *
+ * `20 rps for 5s` is 100 requests. Each time is the one before plus `1000/rate`, and a sum like that can
+ * end a hair under the end of the schedule instead of on it, which sent a 101st. So what is left has to
+ * be more than a thousandth of a gap for another request to start. */
+export function* openSchedule(scheduleMs: number, targetRpsAt: (elapsedMs: number) => number): Generator<{ readonly atMs: number; readonly arrives: boolean }> {
+  let atMs = 0;
+  while (atMs < scheduleMs) {
+    // Rounded for the same reason: at the end of a stage, a hair under it is still that stage's rate.
+    const rps = targetRpsAt(Math.round(atMs * 1e6) / 1e6);
+    const gapMs = rps > 0 ? 1000 / rps : POPULATION_POLL_INTERVAL_MS;
+    if (scheduleMs - atMs <= gapMs / 1000) return;
+    atMs += gapMs;
+    yield { atMs, arrives: rps > 0 };
+  }
+}
+
 /** M52 — the shared arrival scheduler for `hold`/`step`/`spike`'s open (rps) variants: repeatedly
  * re-samples the *current* target rate (`targetRpsAt`) and schedules the next arrival `1000/rate`
  * ms later — a self-adjusting approximation of a time-varying-rate arrival process. Unlike `ramp to
@@ -979,25 +996,16 @@ async function runOpenPopulationArrivals(
   runIteration: () => Promise<void>,
   abortSignal?: AbortSignal,
 ): Promise<void> {
-  const scheduleEnd = runStart + scheduleMs;
   const vuPromises: Promise<void>[] = [];
-  let cursor = runStart;
-  while (cursor < scheduleEnd && !abortSignal?.aborted) {
-    const rps = targetRpsAt(cursor - runStart);
-    if (rps <= 0) {
-      cursor += POPULATION_POLL_INTERVAL_MS;
-      const waitMs = cursor - performance.now();
-      if (waitMs > 0) await sleep(waitMs, abortSignal);
-      continue;
-    }
-    cursor += 1000 / rps;
-    const waitMs = cursor - performance.now();
+  for (const { atMs, arrives } of openSchedule(scheduleMs, targetRpsAt)) {
+    if (abortSignal?.aborted) break;
+    const waitMs = runStart + atMs - performance.now();
     if (waitMs > 0) await sleep(waitMs, abortSignal);
     if (abortSignal?.aborted) break;
     // Fire-and-forget, same reasoning as `RampRpsWorkload`'s own loop: the arrival schedule doesn't
     // wait on an iteration's completion, but its promise is still collected so this scenario's task
     // waits for every fired iteration before returning.
-    vuPromises.push(runIteration());
+    if (arrives) vuPromises.push(runIteration());
   }
   await Promise.all(vuPromises);
 }

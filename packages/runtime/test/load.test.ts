@@ -23,7 +23,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseSource, parseConfigSource } from '@tflw/lang';
-import { runProgram, runLoadShard, mergeLoadShardReports, shareOfWorkloadTarget, globalIterationIndex, computeBackOff, workloadOf, type LoadTest, type RunOptions } from '../src/interpreter.js';
+import { runProgram, runLoadShard, mergeLoadShardReports, shareOfWorkloadTarget, globalIterationIndex, computeBackOff, openSchedule, workloadOf, type LoadTest, type RunOptions } from '../src/interpreter.js';
 import { LatencyHistogram } from '../src/histogram.js';
 import { resolveConfig, selectEnv } from '../src/resolve.js';
 import type { LoadIterationResult, LoadShardResult, RunReport, SelfDiagnosis, SerializedHistogram, WorkloadTestResult } from '../src/types.js';
@@ -392,6 +392,28 @@ test('a `hold N rps for <dur>` workload schedules a constant arrival rate', asyn
   // scales, unlike `ramp`'s exact closed-form schedule — see `runOpenPopulationArrivals`'s doc).
   assert.ok(s.metrics.iterations >= 4 && s.metrics.iterations <= 12, `expected ~8 iterations, got ${s.metrics.iterations}`);
   await server.close();
+});
+
+test('a rate held for whole seconds sends exactly rate × seconds requests, whatever the rate', () => {
+  const wrong: string[] = [];
+  for (let rps = 1; rps <= 500; rps++) {
+    for (const seconds of [1, 3, 5, 7, 60]) {
+      const sent = [...openSchedule(seconds * 1000, () => rps)].filter((a) => a.arrives).length;
+      if (sent !== rps * seconds) wrong.push(`${rps} rps for ${seconds}s sent ${sent}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('rates that change in steps send each step its own number of requests, and a rate of 0 sends none', () => {
+  const wrong: string[] = [];
+  for (let first = 0; first <= 60; first++) {
+    for (let second = 0; second <= 60; second++) {
+      const sent = [...openSchedule(2000, (ms) => (ms < 1000 ? first : second))].filter((a) => a.arrives).length;
+      if (sent !== first + second) wrong.push(`${first} then ${second} sent ${sent}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('a `step users` staircase runs more iterations at its higher stages than a flat run at the lowest level would', async () => {

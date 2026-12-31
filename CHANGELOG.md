@@ -21,6 +21,8 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 - **`--workers` keeps its report.** A busy run could end with `load worker … exited unexpectedly`, exit 1
   and no numbers, because a worker stopped before its result had been sent in full. Ctrl-C in a terminal
   did the same to every `--workers` run; it now gives the partial report and exit 130, as without `--workers`.
+- **A held rate sends the exact number of requests.** `hold 20 rps for 5s` is 100; a rounding error made
+  many rates send one more. The same goes for `step rps` and `spike rps`.
 - **The VS Code extension bundles `minimatch` 11.0.31**, for a moderate advisory in the version before it.
 
 ## [0.6.1] — 2026-12-27
