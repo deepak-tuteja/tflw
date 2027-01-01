@@ -84,6 +84,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FILES = [
   'packages/cli/test/ui-page.test.ts',
   'packages/cli/test/ui-appearance.test.ts',
+  'packages/cli/test/ui-next-change.test.ts',
   'packages/cli/test/ui-next-see.test.ts',
   'packages/cli/test/ui-next-understand.test.ts',
 ];

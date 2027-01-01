@@ -87,7 +87,7 @@ const FAULTS = `(() => {
     const e = walk.currentNode.parentElement;
     if (t === '' || !e.checkVisibility() || e.closest('script, .sr, .skip, svg')) continue;
     // The page's own words: what a test is called or holds is its author's.
-    if (!e.closest('[data-test], .r, .test h1, .src, .words, .tree, [data-failed], h3, pre, .tag')) words += t.split(/\\s+/).length;
+    if (!e.closest('[data-test], .r, .test h1, .src, .cm-editor, .words, .tree, [data-failed], h3, pre, .tag')) words += t.split(/\\s+/).length;
     const s = getComputedStyle(e);
     const px = parseFloat(s.fontSize);
     if (px < 11) faults.add('small text: ' + t);
@@ -107,7 +107,10 @@ const FAULTS = `(() => {
   }
   for (const q of ['html', '.top', 'main', 'nav', 'aside']) {
     const e = document.querySelector(q);
-    if (e && e.scrollWidth > e.clientWidth) faults.add('wider than its window: ' + q + ' at ' + innerWidth);
+    if (!e || e.scrollWidth <= e.clientWidth) continue;
+    const edge = e.getBoundingClientRect().left + e.clientLeft + e.clientWidth - e.scrollLeft;
+    const out = [...e.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > edge + 0.5).at(-1);
+    faults.add('wider than its window: ' + q + ' at ' + innerWidth + ', by ' + (out ? out.tagName + '.' + out.className + ' ' + out.textContent.slice(0, 30) : '?'));
   }
   for (const n of document.body.innerText.match(/\\b[MD]\\d{3,4}\\b/g) ?? []) faults.add('a design record: ' + n);
   if (document.getAnimations().length > 0) faults.add('something moves');

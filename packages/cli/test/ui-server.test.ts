@@ -585,6 +585,33 @@ test('PUT /api/file creates, updates on a matching etag, and refuses a stale one
   });
 });
 
+test('PUT /api/file writes text as it is when it is told to, and still not over a file that changed', async () => {
+  await withFixtureServer(async (baseUrl) => {
+    const dir = await fixtureProject(baseUrl);
+    const ui = new UiServer({ token: TOKEN, root: dir, cliEntry, execArgv: ['--import', tsxLoader], staticDir: join(dir, 'no-static') });
+    try {
+      const port = await ui.listen(0);
+      const put = (text: string, etag: string, extra: object) =>
+        api(`http://127.0.0.1:${port}/api/file`, { method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': etag }, body: JSON.stringify({ path: 'health.tflw', text, ...extra }) });
+      const at = join(dir, 'health.tflw');
+      const etag = etagOf(await readFile(at, 'utf8'));
+      const half = 'test "half a thought"\n    api GET   /x\n    expect sta\n';
+      assert.equal((await put(half, etag, {})).status, 422);
+      assert.equal((await put(half, etag, { asWritten: 'yes' })).status, 422, 'only `true` is a yes');
+      const made = await put(half, etag, { asWritten: true });
+      assert.equal(made.status, 200);
+      assert.equal(await readFile(at, 'utf8'), half);
+      const theirs = 'test "theirs"\n  api GET /health\n';
+      await writeFile(at, theirs);
+      assert.equal((await put(`${half}# more\n`, etagOf(half), { asWritten: true })).status, 409);
+      assert.equal(await readFile(at, 'utf8'), theirs);
+    } finally {
+      await ui.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 test('PUT /api/file refuses text that does not parse or is not formatted, and leaves the file alone', async () => {
   await withFixtureServer(async (baseUrl) => {
     const dir = await fixtureProject(baseUrl);

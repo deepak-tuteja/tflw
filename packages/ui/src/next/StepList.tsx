@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { ReportEntry, StepResult } from '../contract';
-import { Coloured, num, plural, took } from './bits';
+import { Coloured, num, plural, took, Use } from './bits';
 import { explains, Why } from './failure';
 import { ofConfig, wordsOf, type Card, type Line } from './steps';
 
@@ -11,7 +11,7 @@ export const Words = ({ source }: { readonly source: string }): ReactNode => {
   return (
     <span className="words">
       {verb !== '' && <em>{verb} </em>}
-      {/^(wait until )?[A-Z]+$/.test(verb) ? rest.split(/(\{[^{}]*\})/).map((s, i) => (i % 2 === 1 ? <span key={i} className="c-var">{s}</span> : s)) : <Coloured text={rest} />}
+      {/^(wait until )?[A-Z]+$/.test(verb) ? rest.split(/(\{[^{}]*\})/).map((s, i) => (i % 2 === 1 ? <Use key={i} name={s} /> : s)) : <Coloured text={rest} />}
     </span>
   );
 };
@@ -21,7 +21,7 @@ export const lookOf = (l: Line, now: boolean): Look => (l.step === null ? (now ?
 const SAID: Readonly<Record<Look, string>> = { ok: 'passed', bad: 'failed', wait: 'not reached', now: 'running' };
 
 /** What a `capture` kept: tflw's own words without the part that says it did. */
-const kept = (s: StepResult): string => (s.kind === 'capture' ? (s.detail ?? '').replace(/ \(captured\)$/, '') : '');
+export const kept = (s: StepResult): string => (s.kind === 'capture' ? (s.detail ?? '').replace(/ \(captured\)$/, '') : '');
 
 export const Mark = ({ look, line }: { readonly look: Look; readonly line: Line }): ReactNode => (
   <>

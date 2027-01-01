@@ -1140,19 +1140,25 @@ export function resolveWritablePath(root: string, requested: string): string | F
  * The write itself goes to a sibling temp file and is renamed over the target. `rename` within a
  * directory is atomic on every filesystem tflw runs on, so a reader — `tflw run` in another
  * terminal, most likely — sees either the old file or the new one and never a half-written one.
+ *
+ * `asWritten` leaves out the two checks on the text, and nothing else. It is for a person typing in
+ * the file itself: they can save half a thought, as in any editor, and a file nobody has formatted
+ * is not rewritten from top to bottom because one line of it changed. The page sends it only for
+ * those two, so a mistake in what the page writes by itself is still refused here.
  */
 export async function writeProjectFile(
   root: string,
   requested: string,
   text: string,
   ifMatch: string | null,
+  asWritten = false,
 ): Promise<{ readonly path: string; readonly etag: string } | FileWriteRefusal> {
   const resolved = resolveWritablePath(root, requested);
   if (typeof resolved !== 'string') return resolved;
 
   // Parse before anything else: the page is the author, and this is the claim the page cannot be
   // trusted to make about itself.
-  const { diagnostics } = parseSource(text);
+  const { diagnostics } = asWritten ? { diagnostics: [] } : parseSource(text);
   const error = diagnostics.find((d) => d.severity === 'error');
   if (error) {
     return { status: 422, error: error.message, code: error.code, line: error.span.start.line };
@@ -1161,7 +1167,7 @@ export async function writeProjectFile(
   // holds and the bytes on disk are the same bytes, so the next `If-Match` the page sends is
   // computed over something that exists. A server that silently reformatted would hand back an
   // etag for a file the page has never seen.
-  const formatted = format(text);
+  const formatted = asWritten ? { ok: true as const, formatted: text } : format(text);
   if (!formatted.ok) return { status: 422, error: formatted.reason ?? 'the text cannot be formatted' };
   if (formatted.formatted !== text) return { status: 422, error: 'the text is not formatted — run format() before sending it' };
 
@@ -2103,9 +2109,9 @@ export class UiServer {
     }
 
     if (path === '/api/file' && method === 'PUT') {
-      let request: { path?: unknown; text?: unknown };
+      let request: { path?: unknown; text?: unknown; asWritten?: unknown };
       try {
-        request = JSON.parse(await readBody(req)) as { path?: unknown; text?: unknown };
+        request = JSON.parse(await readBody(req)) as { path?: unknown; text?: unknown; asWritten?: unknown };
       } catch {
         return json(res, 400, { error: 'the write request is not JSON' });
       }
@@ -2118,7 +2124,7 @@ export class UiServer {
       const header = req.headers['if-match'];
       const ifMatch = typeof header === 'string' && header !== '*' ? header.replaceAll('"', '') : null;
       if (header === '*') return json(res, 400, { error: 'If-Match must name a version, not `*`' });
-      const result = await writeProjectFile(this.opts.root, request.path, request.text, ifMatch);
+      const result = await writeProjectFile(this.opts.root, request.path, request.text, ifMatch, request.asWritten === true);
       if ('status' in result) {
         const { status, ...rest } = result;
         return json(res, status, rest);

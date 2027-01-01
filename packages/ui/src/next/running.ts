@@ -115,6 +115,12 @@ export function during(tests: readonly Test[], run: Running): readonly Test[] {
     }
     out.push(run.end === null && run.planned?.has(t.key) ? { ...t, state: 'wait' } : t);
   }
+  // A row whose values were changed runs under a name no run has had yet.
+  for (const [key, x] of run.going) {
+    if (shown.has(key)) continue;
+    const t = tests.find((o) => o.file === x.file && o.written.name.includes('{') && isRunOf(o.written.name, x.name));
+    if (t !== undefined) out.push(live({ ...t, key, name: x.name }, x));
+  }
   return out;
 }
 

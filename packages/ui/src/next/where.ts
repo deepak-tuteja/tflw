@@ -35,10 +35,12 @@ const listen = (fn: () => void): (() => void) => {
   return () => removeEventListener('hashchange', fn);
 };
 
-export function useWhere(): readonly [Where, (to: Where) => void] {
+/** `instead` takes the place of the address before, for a test that is called something else now. */
+export function useWhere(): readonly [Where, (to: Where, instead?: boolean) => void] {
   const hash = useSyncExternalStore(listen, () => location.hash);
-  const go = useCallback((to: Where) => {
-    location.hash = hashOf(to);
+  const go = useCallback((to: Where, instead = false) => {
+    if (instead) location.replace(hashOf(to));
+    else location.hash = hashOf(to);
   }, []);
   return [readHash(hash), go];
 }

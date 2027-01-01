@@ -171,9 +171,9 @@ test('a failed test: the line, both values, the answer, and the steps it did not
   await page.getByRole('button', { name: 'Flow', exact: true }).click();
   await page.locator('[data-flow] [data-card="bad"] [data-why]').waitFor();
   await page.getByRole('button', { name: 'Source', exact: true }).click();
-  await settles('the line that failed', () => page.locator('main .src li.bad').getAttribute('data-line'), '12');
-  await says('main .src', /^@shop @slow\ntest "an order is packed"[\s\S]*GET \/orders\/1/m);
-  await settles('and not the test below it', async () => (await text('main .src')).includes('with each'), false);
+  await settles('the line that failed', () => page.locator('main .cm-bad').innerText(), '  expect status equals 200');
+  await says('main .cm-content', /^@shop @slow\ntest "an order is packed"[\s\S]*GET \/orders\/1/m);
+  await settles('and not the test below it', async () => (await text('main .cm-content')).includes('with each'), false);
   await page.getByRole('button', { name: 'Steps', exact: true }).click();
 });
 
@@ -293,7 +293,7 @@ test('the keyboard reaches everything: skip, search, arrows, open, and back', as
   await press('Enter');
   await settles('into the wall', () => page.locator('main :focus').count(), 1);
   await openTest('the shelf has coffee');
-  await press('/');
+  await press('f');
   await page.keyboard.type('cup');
   await settles('the search', () => page.locator('nav .r').count(), 2);
   await press('ArrowDown', 'ArrowDown', 'Enter');
@@ -357,7 +357,7 @@ test('every screen can be read: contrast, sizes, width, words and no motion, lig
         if (views.length === 0) await look(name, 150);
         for (const view of views) {
           await p.getByRole('button', { name: view, exact: true }).click();
-          await p.locator({ Steps: '[data-steps]', Flow: '[data-flow]', Source: 'main .src' }[view]).waitFor();
+          await p.locator({ Steps: '[data-steps]', Flow: '[data-flow]', Source: 'main .cm-content' }[view]).waitFor();
           await look(`${name}, ${view}`, 150);
         }
       }

@@ -1,32 +1,58 @@
-// One test: what it did, as steps, as a picture or as its text, and what came back beside it.
+// One test: what it did, as steps, as a picture or as its text, and what came back beside it. Every
+// one of the three can be changed in place; nothing is written to the file before Save.
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { getFile } from '../api';
-import type { KeptRun } from '../contract';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ProgramCheckOptions } from '@tflw/lang';
+import type { KeptRun, StepResult } from '../contract';
 import { chosen, KIND_NAME, type Choice, type Test } from './model';
 import { isStill, type Running } from './running';
-import { num, plural, Source, took } from './bits';
-import { reasonOf, Why } from './failure';
+import { Menu, num, plural, RowValues, Source, took, type Item } from './bits';
+import { reasonOf, Repair, Why } from './failure';
 import { cardsOf, restOf, textOf } from './steps';
 import { Steps } from './StepList';
 import { Flow } from './Flow';
-import { Aside } from './Answer';
+import { Aside, ValueActs } from './Answer';
 import { LiveLoad, LoadResult } from './LoadView';
+import { useDrafts, type Drafts } from './drafts';
+import * as edit from './edit';
+import { formOf, sourceOf, type Form } from './forms';
+import { mistakesIn, repaired, tidied, type Mistake } from './mistakes';
+import { offersFor } from './offers';
+import { writtenCards } from './written';
+import { EditSteps, MistakeCard, StepForm } from './EditSteps';
+import { TableCard } from './TableCard';
+import { TextEditor } from './TextEditor';
+import { AddList } from './AddList';
+import { NoteDialog, SettingsDialog, TableDialog } from './Dialog';
+import { pressed } from './keys';
 import type { View } from './where';
 
 const VIEWS: readonly (readonly [View, string])[] = [['steps', 'Steps'], ['flow', 'Flow'], ['source', 'Source']];
+const NO_MISTAKES: readonly Mistake[] = [];
+/** A line half typed is always a mistake, so it is told once the typing stops. */
+const PAUSE_MS = 250;
 
-/** The file's text, read again after each run and when the reader comes back. */
-function useText(file: string, stamp: unknown): string | null {
-  const [text, setText] = useState<{ readonly file: string; readonly text: string } | null>(null);
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
   useEffect(() => {
-    let gone = false;
-    getFile(file).then((f) => !gone && setText({ file, text: f.text })).catch(() => undefined);
-    return () => {
-      gone = true;
-    };
-  }, [file, stamp]);
-  return text?.file === file ? text.text : null;
+    if (ms === 0) return setSettled(value);
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return ms === 0 ? value : settled;
+}
+
+/** What is being typed in the boxes of one step. `fresh` was added a moment ago and goes if it is cancelled. */
+interface Editing {
+  readonly st: number;
+  readonly form: Form;
+  readonly fresh: boolean;
+}
+
+/** The text being typed is part of a file: where it starts there, and how many lines follow it. */
+interface Slice {
+  readonly from: number;
+  readonly after: number;
 }
 
 export interface TestPageProps {
@@ -45,78 +71,481 @@ export interface TestPageProps {
   readonly view: View;
   readonly toView: (v: View) => void;
   readonly start: (c: Choice) => void;
+  readonly drafts: Drafts;
+  readonly check: (file: string) => ProgramCheckOptions;
+  readonly sessions: readonly string[];
+  readonly save: (files: readonly string[], over?: boolean) => void;
+  readonly open: (key: string) => void;
+  readonly say: (text: string) => void;
 }
 
-export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start }: TestPageProps): ReactNode {
+export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save, open, say }: TestPageProps): ReactNode {
+  const { file } = test;
   const [picked, setPicked] = useState<number | null>(null);
-  const text = useText(test.file, stamp);
+  const [chose, setChose] = useState<number | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [whole, setWhole] = useState(false);
+  const [goTo, setGoTo] = useState<{ readonly line: number } | null>(null);
+  const [asks, setAsks] = useState<{ readonly kind: 'settings' | 'table' } | { readonly kind: 'add'; readonly after: number } | { readonly kind: 'note'; readonly st: number } | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
+
+  const { drafts, disk } = useDrafts(store);
+  useEffect(() => void store.read(file), [store, file, stamp]);
+  const draft = drafts.get(file);
+  const was = draft?.was ?? disk.get(file)?.text ?? null;
+  const text = draft?.text ?? was;
+  const now = useMemo(() => (text === null ? [] : edit.declsOf(text)), [text]);
+  const then = useMemo(() => (was === null ? [] : edit.declsOf(was)), [was]);
+  const setUp = /\u0000(before|after) file$/.test(test.key);
+  const decl = useMemo(() => (setUp ? null : edit.declNamed(now, then, test.written.name)), [now, then, test, setUp]);
+  const before = then.find((d) => d.name === test.written.name) ?? null;
+
   const going = run?.going.get(test.key) ?? null;
   const live = test.state === 'run';
   const entry = test.entry;
   const load = test.kind === 'load' || entry?.kind === 'workload';
-  const steps = useMemo(() => (live ? (going?.steps ?? []) : entry !== null && 'steps' in entry ? entry.steps : []), [live, going, entry]);
+  /** Changed here and now: not while it runs, and not in a run of the past. */
+  const can = old === null && run === null && text !== null && decl !== null;
+  const cardsCan = can && decl.kind === 'test' && !load;
+  const dirty = draft !== undefined;
+  const changedHere = dirty && (decl === null || before === null || text!.split('\n').slice(decl.from - 1, decl.to).join('\n') !== was!.split('\n').slice(before.from - 1, before.to).join('\n'));
+
+  const steps = useMemo<readonly StepResult[]>(() => (live ? (going?.steps ?? []) : entry !== null && 'steps' in entry ? entry.steps : []), [live, going, entry]);
   const skipped = entry !== null && 'skipped' in entry ? entry.skipped : undefined;
-  const cards = useMemo(() => cardsOf(steps, test.file, text === null || !same ? [] : restOf(text, test.written, steps, test.file)), [steps, test, text, same]);
+  const written = useMemo(() => {
+    if (!cardsCan) return null;
+    const failed = steps.some((s) => !s.ok);
+    const had = new Set(before?.body.map((s) => s.source));
+    // A line no result belongs to is new, unless it was there and a failure came before it.
+    const reached = <L extends { readonly step: StepResult | null; readonly source: string; readonly fresh: boolean }>(l: L): L => (l.step === null && failed && had.has(l.source) ? { ...l, fresh: false } : l);
+    return writtenCards(text, decl, steps, file).map((c) => ({ ...c, acts: c.acts.map(reached), checks: c.checks.map(reached) }));
+  }, [cardsCan, text, decl, steps, file, before]);
+  const plainCards = useMemo(() => cardsOf(steps, file, text === null || !same ? [] : restOf(text, test.written, steps, file)), [steps, file, test, text, same]);
+  const cards = written ?? plainCards;
+  const resultOf = useCallback((st: number): number => written?.flatMap((c) => [...c.acts, ...c.checks]).find((l) => l.st === st)?.at ?? -1, [written]);
+
   const bad = steps.findIndex((s) => !s.ok);
-  const at = picked !== null && picked < steps.length ? picked : live ? steps.length - 1 : bad !== -1 ? bad : 0;
-  const rows = chosen(tests, { kind: 'test', written: test.written }).length;
+  const firstSel = written?.flatMap((c) => [...c.acts, ...c.checks]).find((l) => l.st !== -1 && (bad === -1 || l.at === bad))?.st ?? 0;
+  const sel = Math.min(chose ?? firstSel, Math.max(0, (decl?.body.length ?? 1) - 1));
+  /** The result nearest before a statement: what it is looked at beside. */
+  const near = (st: number): number => {
+    for (let i = st; i >= 0; i--) if (resultOf(i) !== -1) return resultOf(i);
+    return -1;
+  };
+  const at = live ? steps.length - 1 : cardsCan && chose !== null ? near(sel) : picked !== null && picked < steps.length ? picked : bad !== -1 ? bad : 0;
+  /** The answer a line is about: the last request before it, if that one is still as it ran. */
+  const answerOf = (st: number): StepResult | null => {
+    for (let i = st; i >= 0; i--) {
+      const r = resultOf(i);
+      if (r !== -1 && steps[r]!.response !== undefined) return steps[r]!;
+      if (/^(wait until )?api /.test(decl!.body[i]!.source) && i !== st) return null;
+    }
+    return null;
+  };
+
+  // ---- its table ----
+  const table = useMemo(() => (decl === null || text === null ? null : edit.tableOf(text, decl)), [decl, text]);
+  const names = useMemo(() => (decl === null || text === null ? [] : edit.namesOf(text, decl)), [decl, text]);
+  const mine = chosen(tests, { kind: 'test', written: test.written });
+  const wasNames = useMemo(() => (before === null || was === null ? [] : edit.namesOf(was, before)), [before, was]);
+  const row = Math.min(Math.max(0, names.includes(test.name) ? names.indexOf(test.name) : wasNames.indexOf(test.name)), Math.max(0, (table?.rows.length ?? 1) - 1));
+  const rowTest = (i: number): Test | undefined => mine.find((t) => t.name === names[i]);
+  const values = useMemo(() => (table === null ? null : new Map(table.columns.map((c, k) => [c, edit.fromCell(table.rows[row]?.[k] ?? '')]))), [table, row]);
+
+  // ---- changing it ----
+  const change = useCallback((to: string, how?: 'new' | 'typing' | 'same') => store.change(file, to, how), [store, file]);
+  const declIn = (t: string): edit.Decl | null => edit.declNamed(edit.declsOf(t), then, test.written.name);
+  const go = (to: { readonly text: string; readonly line: number }, how?: 'same'): number => {
+    change(to.text, how);
+    const st = declIn(to.text)?.body.findIndex((s) => s.line === to.line) ?? -1;
+    if (st !== -1) setChose(st);
+    return st;
+  };
+  /** What is in the boxes goes into the text: when Done is pressed, and when something else is. */
+  const commit = (): void => {
+    if (editing === null || decl === null || text === null) return;
+    const s = decl.body[editing.st];
+    setEditing(null);
+    const source = sourceOf(editing.form);
+    if (s !== undefined && source.trim() !== '' && source !== s.source) change(edit.replace(text, s, source), editing.fresh ? 'same' : 'new');
+  };
+  const cancel = (): void => {
+    const fresh = editing?.fresh === true;
+    setEditing(null);
+    if (fresh) store.undo(file);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-st][aria-current]')?.focus({ preventScroll: true }));
+  };
+  const openStep = (st: number): void => {
+    commit();
+    setChose(st);
+    const s = declIn(store.text(file) ?? '')?.body[st];
+    if (s !== undefined) setEditing({ st, form: formOf(s.source), fresh: false });
+  };
+  const addAt = (after: number, source: string, openIt: boolean): void => {
+    if (decl === null || text === null) return;
+    const st = go(edit.insert(text, decl, after, source));
+    if (!openIt || st === -1) return;
+    setEditing({ st, form: formOf(source.split('\n')[0]!), fresh: true });
+    if (view !== 'steps') toView('steps');
+  };
+  const askAdd = (after: number): void => {
+    commit();
+    setAsks({ kind: 'add', after });
+  };
+
+  // ---- what tflw says about it ----
+  const typing = view === 'source' || load;
+  const settled = useSettled(text, typing ? PAUSE_MS : 0);
+  const mistakes = useMemo(() => (old !== null || settled === null ? NO_MISTAKES : mistakesIn(settled, check(file))), [old, settled, check, file]);
+  const here = mistakes.filter((m) => decl !== null && m.line >= decl.from && m.line <= decl.to);
+  const fix = (m: Mistake): void => change(repaired(text!, m));
+  const formMistake = useMemo(() => {
+    if (editing === null || decl === null || text === null) return null;
+    const s = decl.body[editing.st];
+    if (s === undefined) return null;
+    // With the lines under it, without which some lines are only half of what they say.
+    const under = text.split('\n').slice(s.end, s.to).map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'));
+    const source = sourceOf(editing.form).split('\n');
+    return mistakesIn(['test "x"', ...source.map((l) => `  ${l}`), ...under.map((l) => `    ${l}`), ''].join('\n')).find((m) => m.unreadable && m.line <= source.length + 1) ?? null;
+  }, [editing, decl, text]);
+  const fixForm = (m: Mistake): void => {
+    if (editing === null) return;
+    const fixed = repaired(`test "x"\n${sourceOf(editing.form).split('\n').map((l) => `  ${l}`).join('\n')}`, m).split('\n').slice(1).map((l) => l.slice(2)).join('\n');
+    setEditing({ ...editing, form: editing.form.shape === 'line' ? { ...editing.form, of: { line: fixed } } : formOf(fixed) });
+  };
+
+  const runIt = (): void => {
+    commit();
+    start({ kind: 'test', written: test.written });
+  };
+
+  // What is half typed when the reader goes somewhere else is kept, as a change like any other.
+  const leave = useRef(commit);
+  leave.current = commit;
+  useEffect(() => () => leave.current(), []);
+  useEffect(() => setEditing(null), [run === null]);
+  const act = useRef<(key: string, e: KeyboardEvent) => boolean>(() => false);
+  act.current = (key, e) => {
+    if (key === 'run') runIt();
+    else if (key === 'save') {
+      commit();
+      save([file]);
+    } else if (!can) return false;
+    else if (key === 'undo') {
+      if (editing !== null) setEditing(null);
+      store.undo(file);
+    } else if (key === '/') askAdd(decl.body.length === 0 ? -1 : edit.afterGroup(decl.body, sel));
+    else if (key === 't' && !load) toView(VIEWS[(VIEWS.findIndex(([v]) => v === view) + 1) % VIEWS.length]![0]);
+    else if ((key === 'up' || key === 'down') && cardsCan && view === 'steps' && editing === null) {
+      const on = (e.target as Element).closest?.('[data-st]')?.getAttribute('data-st');
+      moveStep(on === null || on === undefined ? sel : Number(on), key === 'up' ? -1 : 1);
+    } else return false;
+    return true;
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      const name = pressed(e);
+      if (name === null || !act.current(name, e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    // Before the text editor, which has a use of its own for two of them.
+    addEventListener('keydown', key, true);
+    return () => removeEventListener('keydown', key, true);
+  }, []);
+
+  const focusStep = (st: number): void => void requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-st="${st}"]`)?.focus());
+  function moveStep(st: number, way: -1 | 1): void {
+    const to = edit.neighbour(decl!.body, st, way);
+    if (to === null) return;
+    focusStep(go(edit.move(text!, decl!, st, to)));
+  }
+  const dropStep = (st: number, on: number): void => {
+    const { body } = decl!;
+    if (edit.isCheck(body[st]!.source)) return void go(edit.moveAfter(text!, decl!, st, on));
+    let to = on;
+    while (to !== -1 && body[to]!.parent !== body[st]!.parent) to = body[to]!.parent;
+    if (to === -1) return;
+    while (edit.isCheck(body[to]!.source) && edit.neighbour(body, to, -1) !== null) to = edit.neighbour(body, to, -1)!;
+    if (edit.isCheck(body[to]!.source)) to -= 1;
+    if (to >= 0 && to !== st) go(edit.move(text!, decl!, st, to));
+  };
+
+  // ---- a value of the answer ----
+  const onValue = (path: string, value: unknown): readonly Item[] => {
+    const owner = decl!.body.findIndex((_s, st) => resultOf(st) !== -1 && steps[resultOf(st)] === answerStep);
+    const after = edit.afterGroup(decl!.body, owner === -1 ? sel : owner);
+    const shown = JSON.stringify(value);
+    const word = /(\w+)\]?$/.exec(path)![1]!;
+    const plain = value === null || typeof value !== 'string' || !/[{}\n]/.test(value);
+    return [
+      ...(plain ? [{ label: `Check it is ${shown.length > 30 ? `${shown.slice(0, 30)}…` : shown}`, pick: () => addAt(after, `expect ${path} equals ${value === null ? 'null' : typeof value === 'string' ? edit.quote(value) : shown}`, false) }] : []),
+      { label: 'Check it another way…', pick: () => addAt(after, `expect ${path} is not empty`, true) },
+      { label: 'Keep it for later…', pick: () => addAt(after, `capture ${path} as ${/^(id|\d+)$/.test(word) ? 'savedId' : word}`, true) },
+    ];
+  };
+  const answerStep = ((): StepResult | null => {
+    for (let i = Math.min(at, steps.length - 1); i >= 0; i--) if (steps[i]!.response !== undefined) return steps[i]!;
+    return steps.find((s) => s.response !== undefined) ?? null;
+  })();
+
+  // ---- drawing ----
+  const rows = mine.length;
   const reason = reasonOf(entry);
-  const range = text === null ? null : textOf(text, test.written.line);
-  const source = text !== null && range !== null && <Source text={text} from={range.from} to={range.to} bad={same ? (reason?.line ?? null) : null} />;
   const asked = run?.planned?.has(test.key) === true;
   // A failure with no step of its own to stand under: a set-up, a session, a name.
   const loose = entry !== null && !entry.ok && !live && (load || bad === -1);
   const attempts = entry !== null && 'attempts' in entry && entry.ok ? (entry.attempts?.length ?? 1) : 1;
   const wide = !load && view === 'flow';
+  const runs = table === null ? rows : table.rows.length;
 
-  const shown = { cards, entry, live, at, pick: setPicked };
+  const failing = reason?.step === null || reason === null ? -1 : (written?.flatMap((c) => [...c.acts, ...c.checks]).find((l) => l.step === reason.step)?.st ?? -1);
+  const repair = ((): ReactNode => {
+    if (!can) return null;
+    const got = reason?.gap?.got;
+    const line = failing === -1 ? undefined : decl.body[failing]!.source;
+    const plain = got !== undefined && /^(-?\d+(\.\d+)?|true|false|null|"(?:\\.|[^"\\])*")$/.test(got);
+    const column = /^expect .* equals \{(\w+)\}$/.exec(line ?? '')?.[1];
+    const k = column === undefined || table === null ? -1 : table.columns.indexOf(column);
+    return (
+      <div className="does">
+        {plain && k !== -1 && <button type="button" className="b p" data-take-answer onClick={() => {
+          change(edit.setTable(text, decl, { ...table!, rows: table!.rows.map((r, i) => (i === row ? r.map((v, j) => (j === k ? got : v)) : r)) }));
+          runIt();
+        }}>Change this row to {edit.fromCell(got)}</button>}
+        {plain && k === -1 && / equals \S.*$/.test(line ?? '') && column === undefined && <button type="button" className="b p" data-take-answer onClick={() => {
+          change(edit.replace(text, decl.body[failing]!, line!.replace(/ equals .*$/, () => ` equals ${got}`)));
+          runIt();
+        }}>Change the check to {edit.fromCell(got)}</button>}
+        <button type="button" className="b" onClick={runIt}>Run again</button>
+      </div>
+    );
+  })();
+
+  const range = text === null ? null : decl !== null ? decl : textOf(text, test.written.line);
+  const reading = text !== null && range !== null && <Source text={text} from={range.from} to={range.to} bad={same ? (reason?.line ?? null) : null} />;
+  const showMistake = (m: Mistake): void => {
+    commit();
+    if (decl === null || m.line < decl.from || m.line > decl.to) setWhole(true);
+    if (!load && (view !== 'steps' || !here.includes(m))) toView('source');
+    setGoTo({ line: m.line });
+    requestAnimationFrame(() => document.querySelector(`[data-mistake="${m.line}"]`)?.scrollIntoView({ block: 'center' }));
+  };
+  const source = !can ? reading : (
+    <TextPart
+      key={`${draft?.etag ?? disk.get(file)?.etag ?? ''}${whole}`}
+      text={text}
+      decl={decl}
+      whole={whole}
+      setWhole={setWhole}
+      change={change}
+      mistakes={mistakes}
+      badLine={failing === -1 ? null : decl.body[failing]!.line}
+      fix={fix}
+      sessions={sessions}
+      goTo={goTo}
+      tidy={() => {
+        const t = tidied(text);
+        if (t === null) say('Fix the mistake first, then it can be tidied.');
+        else if (t === text) say('It is tidy already.');
+        else {
+          change(t);
+          say('Spaces and lines are in order.');
+        }
+      }}
+    />
+  );
+  const title = decl?.name ?? test.name;
+  const pick = (i: number): void => {
+    setChose(written?.flatMap((c) => [...c.acts, ...c.checks]).find((l) => l.at === i && l.st !== -1)?.st ?? null);
+    setPicked(i);
+  };
+  const shown = { cards, entry, live, at, pick };
+  const many = runs > 1 ? `${dirty ? 'Save and run' : 'Run'} all ${num(runs)} rows` : dirty ? 'Save and run' : 'Run this test';
+  return (
+    <RowValues.Provider value={can ? values : null}>
+      <Repair.Provider value={repair}>
+        <main className={`test k-${test.kind}${wide ? ' wide' : ''}`} id="main" data-test-page={test.name} data-state={test.state}>
+          <p className="meta">
+            <b className="kind">{KIND_NAME[test.kind]}</b>
+            <span>{file}, line {decl?.from ?? test.written.line}</span>
+            {entry !== null && entry.kind !== 'workload' && !isStill(test.state) && <span>{took(entry.durationMs)}</span>}
+            {(can ? edit.headOf(text, decl).tags : test.written.tags).map((t) => <span key={t} className="tag">{t.startsWith('@') ? t : `@${t}`}</span>)}
+            {can && decl.kind === 'test' && <Menu label="More for this test" className="mo" sign="⋯" groups={[{ items: [
+              { label: 'Name, tags and sign-in…', pick: () => { commit(); setAsks({ kind: 'settings' }); } },
+              ...(table === null && !load ? [{ label: 'Run it with several values…', pick: () => { commit(); setAsks({ kind: 'table' }); } }] : []),
+            ] }]} />}
+          </p>
+          {naming !== null && can ? (
+            <h1><input className="name" autoFocus aria-label="The test’s name" value={naming} onChange={(e) => setNaming(e.target.value)}
+              onBlur={() => { setNaming(null); if (naming.trim() !== '' && naming.trim() !== decl.name) change(edit.setHead(text, decl, { name: naming.trim() })); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} /></h1>
+          ) : (
+            <h1 className={can && decl.kind === 'test' ? 'can' : undefined} title={can && decl.kind === 'test' ? 'Press to rename' : undefined} onClick={() => can && decl.kind === 'test' && setNaming(title)}>
+              {values !== null && can ? title.split(/(\{\w+\})/).map((s, i) => (i % 2 === 1 && values.has(s.slice(1, -1)) ? <mark key={i}>{values.get(s.slice(1, -1))}</mark> : s)) : decl !== null && can ? title : test.name}
+            </h1>
+          )}
+          {run === null && strip}
+          <div className="tools">
+            {old === null && <button type="button" className="b" data-run-one disabled={run !== null || (dirty && mistakes.length > 0)} title={dirty && mistakes.length > 0 ? 'There is a mistake to fix first' : undefined} onClick={runIt}>
+              {live ? 'Running…' : asked ? (test.state === 'wait' ? 'Waiting its turn' : 'Done') : many}
+            </button>}
+            {runs > 1 && old === null && !can && <small>Written once, with a table. Its {plural(runs, 'row')} run together.</small>}
+            {attempts > 1 && <small>Passed on try {attempts}.</small>}
+            <span className="sp" />
+            {!load && (
+              <div className="seg" role="group" aria-label="Show as">
+                {VIEWS.map(([v, name]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => { commit(); toView(v); }}>{name}</button>)}
+              </div>
+            )}
+          </div>
+          {test.state === 'none' && run === null && <p className="note">This test has not run yet.{load ? '' : ' This is what it will do.'}</p>}
+          {skipped !== undefined && !live && <p className="note">Skipped: {skipped}</p>}
+          {can && here.filter((m) => m.line <= decl.head).map((m) => view !== 'source' && !load && <MistakeAbove key={m.line} m={m} fix={fix} />)}
+          {table !== null && can && view !== 'source' && !load && (
+            <TableCard
+              table={table}
+              rows={table.rows.map((_r, i) => rowTest(i)?.state ?? null)}
+              row={row}
+              fixed={false}
+              unused={table.columns.filter((c) => !edit.usesColumn(text, decl, c))}
+              show={(i) => {
+                const t = rowTest(i);
+                if (t === undefined) say('This row has not run yet. Run the test to see what it does.');
+                else open(t.key);
+              }}
+              set={(t) => change(edit.setTable(text, decl, t))}
+              rename={(k, name) => change(edit.renameColumn(text, decl, table, k, name))}
+              plain={() => change(edit.untable(text, decl, table, row))}
+            />
+          )}
+          {load ? (
+            <>
+              {live && going !== null ? <LiveLoad going={going} stopping={run!.stopping} /> : entry?.kind === 'workload' ? <LoadResult entry={entry} /> : null}
+              {loose && <Why entry={entry} />}
+              {run === null && trend}
+            </>
+          ) : (
+            <>
+              {loose && <Why entry={entry} />}
+              {view === 'flow' ? (
+                <Flow {...shown} browser={test.kind === 'browser'} edit={can ? (line) => { const st = decl.body.findIndex((s) => s.line === line); if (st !== -1) { openStep(st); toView('steps'); } } : undefined} />
+              ) : view === 'source' ? (
+                <>{!same && <p className="note">This is the file as it is now. It has changed since that run.</p>}{source}{bad !== -1 && entry !== null && !changedHere && <Why entry={entry} />}</>
+              ) : written !== null ? (
+                <EditSteps
+                  cards={written}
+                  body={decl!.body}
+                  entry={entry}
+                  sel={sel}
+                  editing={editing?.st ?? null}
+                  form={editing !== null && <StepForm key={`${editing.st}${editing.form.shape}`} form={editing.form} set={(form) => setEditing({ ...editing, form })} answer={answerOf(editing.st)} mistake={formMistake} fix={fixForm} done={() => { commit(); focusStep(editing.st); }} cancel={cancel} />}
+                  mistakes={mistakes}
+                  fix={fix}
+                  open={openStep}
+                  pick={pick}
+                  add={askAdd}
+                  addCheck={(st) => addAt(edit.afterGroup(decl!.body, st), test.kind === 'browser' && !/^(wait until )?api /.test(decl!.body[st]!.source) ? 'expect text "" is visible' : 'expect status equals 200', true)}
+                  copy={(st) => go(edit.duplicate(text!, decl!, st))}
+                  note={(st) => setAsks({ kind: 'note', st })}
+                  move={moveStep}
+                  drop={dropStep}
+                  remove={(st) => { setChose(Math.max(0, st - 1)); change(edit.remove(text!, decl!, st)); }}
+                />
+              ) : (
+                <Steps {...shown} />
+              )}
+            </>
+          )}
+        </main>
+        {load ? (
+          <aside aria-label="Source">
+            <h2>Source</h2>
+            {source}
+          </aside>
+        ) : (
+          !wide && (
+            <ValueActs.Provider value={cardsCan ? onValue : null}>
+              <Aside steps={steps} at={at} browser={test.kind === 'browser'} />
+            </ValueActs.Provider>
+          )
+        )}
+        {draft !== undefined && old === null && run === null && editing === null && (
+          <div className={`save${mistakes.length > 0 || draft.moved ? ' wrong' : ''}${wide ? ' wide' : ''}`} role="group" aria-label="Changes not saved" data-save-bar>
+            {draft.moved ? (
+              <>
+                <span><b className="bad">This file was changed somewhere else</b> since you began.</span>
+                <button type="button" className="b s" onClick={() => store.drop(file)}>Take that version</button>
+                <button type="button" className="b s" onClick={() => save([file], true)}>Keep mine</button>
+              </>
+            ) : (
+              <>
+                <span>{mistakes.length > 0 ? <><b className="bad">Line {mistakes[0]!.line} has a mistake</b>{mistakes.length > 1 && `, and ${num(mistakes.length - 1)} more`}</> : `${plural(draft.back.length, 'change')}, not saved yet`}</span>
+                <button type="button" className="b q s" onClick={() => store.undo(file)}>Undo</button>
+                <button type="button" className="b q s" onClick={() => store.drop(file)}>Discard</button>
+                <button type="button" className="b s" onClick={() => save([file])}>{mistakes.length > 0 ? 'Save anyway' : 'Save'}</button>
+                {mistakes.length > 0 ? <button type="button" className="b p s" onClick={() => showMistake(mistakes[0]!)}>Show it</button> : <button type="button" className="b p s" onClick={runIt}>Save and run</button>}
+              </>
+            )}
+          </div>
+        )}
+        {can && asks?.kind === 'settings' && <SettingsDialog head={edit.headOf(text, decl)} sessions={sessions} load={load} close={() => setAsks(null)} done={(h) => change(edit.setHead(text, decl, h))} />}
+        {can && asks?.kind === 'table' && <TableDialog literals={edit.literalsOf(decl)} line={(l) => `line ${decl.body[l.at]!.line}: ${decl.body[l.at]!.source.split('\n')[0]!}`} close={() => setAsks(null)} done={(picks) => { change(edit.makeTable(text, decl, picks)); if (view === 'source') toView('steps'); }} />}
+        {can && asks?.kind === 'note' && decl.body[asks.st] !== undefined && <NoteDialog note={decl.body[asks.st]!.note} close={() => setAsks(null)} done={(n) => change(edit.setNote(text, decl.body[asks.st]!, n))} />}
+        {can && asks?.kind === 'add' && <AddList groups={offersFor(test.kind, decl.body)} close={() => setAsks(null)} add={(s, isWhole) => addAt(asks.after, s, !isWhole && !load)} />}
+      </Repair.Provider>
+    </RowValues.Provider>
+  );
+}
+
+const MistakeAbove = ({ m, fix }: { readonly m: Mistake; readonly fix: (m: Mistake) => void }): ReactNode => <div className="above"><MistakeCard m={m} fix={fix} /></div>;
+
+/** The editor over one test's lines, or over all of them. */
+function TextPart({ text, decl, whole, setWhole, change, mistakes, badLine, fix, sessions, goTo, tidy }: {
+  readonly text: string;
+  readonly decl: edit.Decl;
+  readonly whole: boolean;
+  readonly setWhole: (w: boolean) => void;
+  readonly change: (text: string, how: 'typing') => void;
+  readonly mistakes: readonly Mistake[];
+  readonly badLine: number | null;
+  readonly fix: (m: Mistake) => void;
+  readonly sessions: readonly string[];
+  readonly goTo: { readonly line: number } | null;
+  readonly tidy: () => void;
+}): ReactNode {
+  const lines = text.split('\n');
+  // Fixed when the editor opens: where a test ends moves while its last line is typed.
+  const [slice] = useState<Slice>(() => (whole ? { from: 1, after: text.endsWith('\n') ? 1 : 0 } : { from: decl.from, after: lines.length - decl.to }));
+  const top = lines.slice(0, slice.from - 1);
+  const end = slice.after === 0 ? [] : lines.slice(-slice.after);
+  const mine = lines.slice(slice.from - 1, lines.length - slice.after);
+  const around = { before: top.map((l) => `${l}\n`).join(''), after: end.map((l) => `\n${l}`).join('') };
+  const off = slice.from - 1;
+  const inHere = useMemo(() => mistakes.filter((m) => m.line > off && m.line <= off + mine.length).map((m) => ({ ...m, line: m.line - off })), [mistakes, off, mine.length]);
+  const to = useMemo(() => (goTo === null ? null : { line: goTo.line - off }), [goTo, off]);
   return (
     <>
-      <main className={`test k-${test.kind}${wide ? ' wide' : ''}`} id="main" data-test-page={test.name} data-state={test.state}>
-        <p className="meta">
-          <b className="kind">{KIND_NAME[test.kind]}</b>
-          <span>{test.file}, line {test.written.line}</span>
-          {entry !== null && entry.kind !== 'workload' && !isStill(test.state) && <span>{took(entry.durationMs)}</span>}
-          {test.written.tags.map((t) => <span key={t} className="tag">{t.startsWith('@') ? t : `@${t}`}</span>)}
-        </p>
-        <h1>{test.name}</h1>
-        {run === null && strip}
-        <div className="tools">
-          {old === null && <button type="button" className="b" data-run-one disabled={run !== null} onClick={() => start({ kind: 'test', written: test.written })}>
-            {live ? 'Running…' : asked ? (test.state === 'wait' ? 'Waiting its turn' : 'Done') : rows > 1 ? `Run all ${num(rows)} rows` : 'Run this test'}
-          </button>}
-          {rows > 1 && old === null && <small>Written once, with a table. Its {plural(rows, 'row')} run together.</small>}
-          {attempts > 1 && <small>Passed on try {attempts}.</small>}
-          <span className="sp" />
-          {!load && (
-            <div className="seg" role="group" aria-label="Show as">
-              {VIEWS.map(([v, name]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => toView(v)}>{name}</button>)}
-            </div>
-          )}
+      <div className="tbar">
+        <div className="seg" role="group" aria-label="How much of the file">
+          <button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>This test</button>
+          <button type="button" aria-pressed={whole} onClick={() => setWhole(true)}>Whole file</button>
         </div>
-        {test.state === 'none' && run === null && <p className="note">This test has not run yet.{load ? '' : ' This is what it will do.'}</p>}
-        {skipped !== undefined && !live && <p className="note">Skipped: {skipped}</p>}
-        {load ? (
-          <>
-            {live && going !== null ? <LiveLoad going={going} stopping={run!.stopping} /> : entry?.kind === 'workload' ? <LoadResult entry={entry} /> : null}
-            {loose && <Why entry={entry} />}
-            {run === null && trend}
-          </>
-        ) : (
-          <>
-            {loose && <Why entry={entry} />}
-            {view === 'flow' ? <Flow {...shown} browser={test.kind === 'browser'} /> : view === 'source' ? <>{!same && <p className="note">This is the file as it is now. It has changed since that run.</p>}{source}{bad !== -1 && entry !== null && <Why entry={entry} />}</> : <Steps {...shown} />}
-          </>
-        )}
-      </main>
-      {load ? (
-        <aside aria-label="Source">
-          <h2>Source</h2>
-          {source}
-        </aside>
-      ) : (
-        !wide && <Aside steps={steps} at={at} browser={test.kind === 'browser'} />
-      )}
+        <span className="sp" />
+        <button type="button" className="b q s" onClick={tidy}>Tidy up</button>
+      </div>
+      <TextEditor
+        value={mine.join('\n')}
+        first={slice.from}
+        around={around}
+        mistakes={inHere}
+        bad={badLine === null ? null : badLine - off}
+        label={whole ? 'The whole file as text' : 'This test as text'}
+        sessions={sessions}
+        goTo={to}
+        change={(x) => change([...top, ...x.split('\n'), ...end].join('\n'), 'typing')}
+        fix={(m) => fix({ ...m, line: m.line + off })}
+      />
     </>
   );
 }

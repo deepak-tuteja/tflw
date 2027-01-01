@@ -63,13 +63,14 @@ export const getFile = (path: string) => getJson<FileView>(`/api/file?path=${enc
  *
  * The server refuses three things and each needs different words from the page, so the refusal
  * comes back whole rather than as a thrown string: `409` the file moved under us, `422` the text
- * does not parse (with the diagnostic's code and line), `422` it is not formatted.
+ * does not parse (with the diagnostic's code and line), `422` it is not formatted. `asWritten` asks it
+ * not to look at the text, for a person who typed it themselves.
  */
-export async function putFile(path: string, text: string, ifMatch: string | null): Promise<{ ok: true; etag: string } | { ok: false; status: number; error: string; code?: string; line?: number }> {
+export async function putFile(path: string, text: string, ifMatch: string | null, asWritten = false): Promise<{ ok: true; etag: string } | { ok: false; status: number; error: string; code?: string; line?: number }> {
   const res = await fetch('/api/file', authed({
     method: 'PUT',
     headers: { 'content-type': 'application/json', ...(ifMatch === null ? {} : { 'if-match': ifMatch }) },
-    body: JSON.stringify({ path, text }),
+    body: JSON.stringify({ path, text, ...(asWritten ? { asWritten } : {}) }),
   }));
   const body = (await res.json()) as { etag?: string; error?: string; code?: string; line?: number };
   if (res.ok && body.etag) return { ok: true, etag: body.etag };

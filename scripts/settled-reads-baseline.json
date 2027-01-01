@@ -1,13 +1,13 @@
 {
   "note": "Recorded by `npm run verify:settled-reads:update`. See scripts/verify-settled-reads.mjs. An equality, not a ceiling (`M201`): a repair updates this file, and the diff is the record.",
   "totals": {
-    "reads": 992,
-    "atRisk": 897,
-    "high": 338,
+    "reads": 1014,
+    "atRisk": 918,
+    "high": 350,
     "medium": 63,
-    "low": 496,
+    "low": 505,
     "declared": 87,
-    "inPage": 111,
+    "inPage": 112,
     "inRetry": 49
   },
   "tests": {
@@ -1073,6 +1073,58 @@
         "high": 0,
         "medium": 0,
         "low": 3
+      }
+    },
+    "packages/cli/test/ui-next-change.test.ts": {
+      "a step is a sentence with boxes, opening it changes nothing, and what it writes is one line": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a wrong check takes what the service answered, and the test runs again": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "steps are added from a list, by name or as a line, and go away again when cancelled": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "a value of the answer is checked or kept with two presses": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "steps move by menu, by key and by hand, and carry their checks": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "a table: cells, rows and names are changed in place, and each row says what it did": {
+        "high": 3,
+        "medium": 0,
+        "low": 1
+      },
+      "a plain test becomes one that runs with several values": {
+        "high": 2,
+        "medium": 0,
+        "low": 0
+      },
+      "as text: a mistake stands under its line, a new line stays a line, and a fix is one press": {
+        "high": 1,
+        "medium": 0,
+        "low": 5
+      },
+      "a new test of each kind is written, read and run": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "the single keys can be turned off, and no key acts while something is typed": {
+        "high": 3,
+        "medium": 0,
+        "low": 0
       }
     },
     "packages/cli/test/ui-next-see.test.ts": {

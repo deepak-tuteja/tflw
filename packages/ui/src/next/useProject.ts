@@ -18,6 +18,7 @@ interface Read {
   readonly project: ProjectView;
   readonly history: HistoryView;
   readonly reports: ReadonlyMap<string, RunReport>;
+  readonly tests: readonly Test[];
 }
 
 export interface ProjectState {
@@ -30,6 +31,8 @@ export interface ProjectState {
   readonly ended: Ended | null;
   readonly start: (choice: Choice) => void;
   readonly stop: () => void;
+  /** Reads the project again; what is started after it is started from what it read. */
+  readonly refresh: () => Promise<void>;
 }
 
 const NO_TESTS: readonly Test[] = [];
@@ -44,11 +47,14 @@ export function useProject(): ProjectState {
   const following = useRef<string | null>(null);
   const over = useRef(new Set<string>());
   /** The newest run the page has read, and how often a newer one could not be. */
+  const known0 = useRef<readonly Test[]>(NO_TESTS);
   const newest = useRef<string | null>(null);
   const tries = useRef({ id: '', n: 0 });
   const unfollow = useRef<() => void>(() => undefined);
 
-  const refresh = useCallback(async (): Promise<void> => {
+  const asked = useRef(0);
+  const latest = useRef<Promise<void>>(Promise.resolve());
+  const reading = useCallback(async (mine: number): Promise<void> => {
     try {
       const project = await getProject();
       if (!project.configured) {
@@ -67,13 +73,17 @@ export function useProject(): ProjectState {
       };
       await Promise.all(Array.from({ length: AT_ONCE }, worker));
       for (const id of reports.current.keys()) if (!need.includes(id)) reports.current.delete(id);
+      // One that was asked later reads a newer project than this, and whoever waits wants that one.
+      if (mine !== asked.current) return await latest.current;
       setUnconfigured(null);
-      setRead({ project, history, reports: new Map(reports.current) });
+      known0.current = testsOf(project, history, reports.current);
+      setRead({ project, history, reports: new Map(reports.current), tests: known0.current });
       setProblem(null);
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     }
   }, []);
+  const refresh = useCallback((): Promise<void> => (latest.current = reading(++asked.current)), [reading]);
 
   const follow = useCallback(
     (first: Running) => {
@@ -167,14 +177,14 @@ export function useProject(): ProjectState {
     };
   }, [follow, refresh]);
 
-  const known = useMemo(() => (read === null ? NO_TESTS : testsOf(read.project, read.history, read.reports)), [read]);
+  const known = read?.tests ?? NO_TESTS;
   const tests = useMemo(() => (run === null ? known : during(known, run)), [known, run]);
 
   const starting = useRef(false);
   const start = useCallback(
     (choice: Choice) => {
       if (following.current !== null || starting.current) return;
-      const picked = chosen(known, choice);
+      const picked = chosen(known0.current, choice);
       if (picked.length === 0) return;
       starting.current = true;
       setEnded(null);
@@ -185,7 +195,7 @@ export function useProject(): ProjectState {
           starting.current = false;
         });
     },
-    [known, follow],
+    [follow],
   );
   const id = run?.id;
   const stop = useCallback(() => {
@@ -194,5 +204,5 @@ export function useProject(): ProjectState {
     void cancelRun(id);
   }, [id]);
 
-  return { read, unconfigured, problem, tests, run, ended, start, stop };
+  return { read, unconfigured, problem, tests, run, ended, start, stop, refresh };
 }

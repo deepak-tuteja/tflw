@@ -40,7 +40,7 @@ interface Wire {
   readonly y?: number;
 }
 
-export function Flow({ cards: given, entry, live, browser, at, pick }: StepsProps & { readonly browser: boolean }): ReactNode {
+export function Flow({ cards: given, entry, live, browser, at, pick, edit }: StepsProps & { readonly browser: boolean; readonly edit?: (line: number) => void }): ReactNode {
   const cards = useMemo(() => joined(given, browser), [given, browser]);
   const values = useMemo(() => keptValues(cards), [cards]);
   const box = useRef<HTMLDivElement>(null);
@@ -96,7 +96,7 @@ export function Flow({ cards: given, entry, live, browser, at, pick }: StepsProp
         const answer = c.acts.find((l) => l.step?.response !== undefined)?.step;
         const shots = c.acts.filter((l) => l.step?.screenshot !== undefined);
         return (
-          <article key={i} className={`no ${look}${[...c.acts, ...c.checks].some((l) => l.at === at && at !== -1) ? ' sel' : ''}`} data-card={look}>
+          <article key={i} className={`no ${look}${[...c.acts, ...c.checks].some((l) => l.at === at && at !== -1) ? ' sel' : ''}`} data-card={look} title={edit === undefined ? undefined : 'Double-click to edit'} onDoubleClick={() => c.acts[0] !== undefined && edit?.(c.acts[0].line)}>
             {c.acts.length > 0 && <header>
               <span className="acts">{c.acts.map((l, j) => <span key={j}><Words source={l.source} /></span>)}</span>
               {answer?.response !== undefined && <span className={`code ${answer.response.status < 400 ? 'ok' : 'bad'}`}>{answer.response.status}</span>}
@@ -111,7 +111,7 @@ export function Flow({ cards: given, entry, live, browser, at, pick }: StepsProp
                 </button>
               );
             })}
-            {c.acts[0]?.step === null && look === 'wait' && <p className="ck">{live ? 'waiting' : 'not reached'}</p>}
+            {c.acts[0]?.step === null && look === 'wait' && <p className="ck">{live ? 'waiting' : 'fresh' in c.acts[0] && c.acts[0].fresh === true ? 'not run yet' : 'not reached'}</p>}
             <Inside steps={c.inside} />
             {!live && entry !== null && explains(entry, [...[...c.acts, ...c.checks].map((l) => l.step), ...c.inside]) && <Why entry={entry} />}
             {answer?.response !== undefined && (

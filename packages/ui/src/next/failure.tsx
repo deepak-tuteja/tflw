@@ -1,6 +1,6 @@
 // A failure in one sentence, and the same failure as a card. One reading of it, for the wall and the test.
 
-import { useContext, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { ReportEntry, StepResult } from '../contract';
 import { Found, WeaknessCard } from './Security';
 import { gapOf } from './steps';
@@ -55,8 +55,12 @@ export const explains = (entry: ReportEntry | null, steps: readonly (StepResult 
   return step !== null && steps.includes(step);
 };
 
+/** What can be done about the failure, when the test can be changed. */
+export const Repair = createContext<ReactNode>(null);
+
 export function Why({ entry }: { readonly entry: ReportEntry }): ReactNode {
   const found = useContext(Found);
+  const acts = useContext(Repair);
   const r = reasonOf(entry);
   if (r === null) return null;
   if (r.weakness && found.length > 0) return <div data-why>{found.map((w) => <WeaknessCard key={w.id} w={w} />)}</div>;
@@ -77,6 +81,7 @@ export function Why({ entry }: { readonly entry: ReportEntry }): ReactNode {
           </div>
         </div>
       )}
+      {acts}
     </section>
   );
 }

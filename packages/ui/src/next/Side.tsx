@@ -25,6 +25,10 @@ export interface SideProps {
   readonly open: (key: string) => void;
   readonly toWall: () => void;
   readonly start: (c: Choice) => void;
+  /** The files with changes that are not saved. */
+  readonly unsaved: ReadonlySet<string>;
+  /** Counts up each time the search is asked for from the keyboard. */
+  readonly find: number;
 }
 
 const fold = (tests: readonly Test[], by: (t: Test) => string): readonly (readonly [string, readonly Test[]])[] => {
@@ -39,7 +43,7 @@ const fold = (tests: readonly Test[], by: (t: Test) => string): readonly (readon
 };
 const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
 
-export function Side({ tests, current, busy, open, toWall, start }: SideProps): ReactNode {
+export function Side({ tests, current, busy, open, toWall, start, unsaved, find: asked }: SideProps): ReactNode {
   const [lens, setLens] = useState<Lens | null>(null);
   const [find, setFind] = useState('');
   const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -56,15 +60,10 @@ export function Side({ tests, current, busy, open, toWall, start }: SideProps): 
   const here = tests.find((t) => t.key === current)?.file;
 
   useEffect(() => {
-    const key = (e: KeyboardEvent): void => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
-      e.preventDefault();
-      box.current?.select();
-      box.current?.focus();
-    };
-    addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
-  }, []);
+    if (asked === 0) return;
+    box.current?.select();
+    box.current?.focus();
+  }, [asked]);
   useEffect(() => {
     list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
   }, [current]);
@@ -74,7 +73,7 @@ export function Side({ tests, current, busy, open, toWall, start }: SideProps): 
     some.map(([file, mine]) => (
       <div key={file} className="file" data-file={file}>
         <div className="h">
-          <h3 title={file}>{fileName(file)}</h3>
+          <h3 title={file}>{fileName(file)}{unsaved.has(file) && <em>, not saved</em>}</h3>
           {!busy && <button type="button" className="lk" onClick={() => start({ kind: 'file', file })} aria-label={`Run ${file}`}>Run</button>}
         </div>
         {mine.map(row)}

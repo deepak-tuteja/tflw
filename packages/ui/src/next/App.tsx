@@ -10,7 +10,14 @@ import { RunButton, Wall } from './Wall';
 import { Looking, RunRow, Strip, Trend } from './Runs';
 import { Accept, Found, Security, type Accepting } from './Security';
 import { num, plural } from './bits';
+import type { ProgramCheckOptions } from '@tflw/lang';
 import { countsOf, keyOf, type Choice, type Test } from './model';
+import { Drafts, useDrafts } from './drafts';
+import { append, declNamed, declsOf, namesOf } from './edit';
+import { KeysDialog, NewTestDialog, type NewTest } from './Dialog';
+import { mistakesIn } from './mistakes';
+import { pressed } from './keys';
+import { withNew } from './written';
 import { changesOf, Past, testsIn, whenSaid } from './past';
 import { uncheckedIn, weaknessesOf, type Weakness } from './weakness';
 import { setAccepted } from './accept';
@@ -40,7 +47,20 @@ function useReport(id: string | null, have: ReadonlyMap<string, RunReport>): { r
 }
 
 export function App(): ReactNode {
-  const { read, unconfigured, problem, tests: now, run, ended, start, stop } = useProject();
+  const { read, unconfigured, problem, tests: saved, run, ended, start, stop, refresh } = useProject();
+  const [store] = useState(() => new Drafts());
+  const { drafts } = useDrafts(store);
+  const [saving, setSaving] = useState(false);
+  const held = useRef(saved);
+  // From the moment a file is written until the project is read again, a new test is in neither.
+  const now = useMemo(() => (saving ? held.current : run === null ? withNew(saved, drafts) : saved), [saving, saved, drafts, run]);
+  held.current = now;
+  const [asking, setAsking] = useState<'keys' | 'new' | null>(null);
+  const [find, setFind] = useState(0);
+  const [toast, setToast] = useState<{ readonly text: string; readonly bad: boolean } | null>(null);
+  const say = useCallback((text: string, bad = false) => setToast({ text, bad }), []);
+  /** What the open test may be called next, the likeliest first: its name or its row was changed. */
+  const follow = useRef<readonly string[]>([]);
   const [look, turn] = useLook();
   const [where, go] = useWhere();
   const [view, setView] = useState<View>('steps');
@@ -89,12 +109,92 @@ export function App(): ReactNode {
     const { run: _was, ...rest } = here as Exclude<Where, { at: 'security' }>;
     go({ ...rest, ...(id === undefined ? {} : { run: id }) } as Where);
   }, [go, past, where]);
-  /** One test keeps the reader on it; anything more is watched from the wall, as it is now. */
+  /** What tflw's checker is told about this project. */
+  const check = useCallback((file: string): ProgramCheckOptions => {
+    if (read === null) return {};
+    const a = read.project.authorization;
+    const elsewhere = new Map(a.sessions.flatMap((s) => (s.outOfScope === null ? [] : [[s.name, s.outOfScope] as const])));
+    return {
+      envAuthorizedTargets: a,
+      helpers: { dirs: read.project.helpers, file },
+      knownSessions: a.sessions.filter((s) => s.outOfScope === null).map((s) => s.name),
+      ...(a.envName === null ? {} : { activeEnv: a.envName, outOfScopeSessions: { envName: a.envName, declaredElsewhere: elsewhere } }),
+    };
+  }, [read]);
+  /** What the open test will be called once its file is written. */
+  const renamed = useCallback((file: string): void => {
+    follow.current = [];
+    const d = store.state().drafts.get(file);
+    if (d === undefined || where.at !== 'test' || where.file !== file) return;
+    const then = declsOf(d.was);
+    const at = then.findIndex((x) => x.kind !== 'other' && namesOf(d.was, x).includes(where.name));
+    const was = then[at] ?? then.find((x) => x.name === where.name);
+    const to = was === undefined ? null : declNamed(declsOf(d.text), then, was.name);
+    if (to === null || to === undefined || was === undefined) return;
+    const names = namesOf(d.text, to);
+    if (names.includes(where.name)) return;
+    follow.current = [names[Math.min(Math.max(0, namesOf(d.was, was).indexOf(where.name)), names.length - 1)]!, to.name, names[0]!].map((n) => keyOf(file, n));
+  }, [store, where]);
+  const save = useCallback(async (files: readonly string[], over = false): Promise<boolean> => {
+    const mine = files.filter((f) => store.state().drafts.has(f));
+    if (mine.length === 0) return true;
+    if (where.at === 'test') renamed(where.file);
+    setSaving(true);
+    const r = await store.save(mine, over);
+    if (r.ok) await refresh();
+    setSaving(false);
+    if (!r.ok) {
+      say(r.moved ? `${r.file} was changed somewhere else, so nothing was written.` : `${r.file} could not be saved: ${r.error}`, true);
+      return false;
+    }
+    say(r.files.length === 1 ? `Saved to ${r.files[0]!}` : `Saved ${r.files.length} files`);
+    return true;
+  }, [store, where, renamed, refresh, say]);
+  /** One test keeps the reader on it; anything more is watched from the wall, as it is now. What runs
+   *  is what is written, so the changes to it are saved first. */
   const begin = useCallback((c: Choice) => {
-    start(c);
-    if (c.kind !== 'test') go({ at: 'wall' });
-    else if (asked !== null) pick(null);
-  }, [start, go, asked, pick]);
+    const all = [...store.state().drafts.keys()];
+    const files = c.kind === 'test' ? all.filter((f) => f === c.written.file) : c.kind === 'file' ? all.filter((f) => f === c.file) : all;
+    for (const f of files) {
+      const m = mistakesIn(store.text(f) ?? '', check(f))[0];
+      if (m !== undefined) return say(`tflw cannot run this: line ${m.line} of ${f} has a mistake.`, true);
+    }
+    const draft = c.kind === 'test' ? store.state().drafts.get(c.written.file) : undefined;
+    const name = draft === undefined || c.kind !== 'test' ? null : (declNamed(declsOf(draft.text), declsOf(draft.was), c.written.name)?.name ?? null);
+    const choice: Choice = c.kind === 'test' && name !== null ? { kind: 'test', written: { ...c.written, name } } : c;
+    void (async () => {
+      if (!(await save(files))) return;
+      start(choice);
+      if (c.kind !== 'test') go({ at: 'wall' });
+      else if (asked !== null) pick(null);
+    })();
+  }, [start, go, asked, pick, store, check, save, say]);
+  const create = useCallback(async (t: NewTest) => {
+    if (read?.project.files.some((f) => f.path === t.file) === true && store.text(t.file) === null) await store.read(t.file);
+    store.change(t.file, append(store.text(t.file) ?? '', t.name, t.body));
+    setView('steps');
+    go({ at: 'test', file: t.file, name: t.name, view: 'steps' });
+  }, [read, store, go]);
+  // The open test went away under its name and is there under another.
+  useEffect(() => {
+    if (where.at !== 'test' || old !== null || run !== null || tests.some((t) => t.key === keyOf(where.file, where.name))) return;
+    const key = follow.current.find((k) => tests.some((t) => t.key === k));
+    if (key === undefined) return;
+    follow.current = [];
+    go({ ...where, name: key.slice(key.indexOf('\u0000') + 1) }, true);
+  }, [where, tests, old, run, go]);
+  useEffect(() => {
+    if (toast === null) return;
+    const timer = setTimeout(() => setToast(null), toast.bad ? 7000 : 3600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  // Closing the page would lose them without a word.
+  useEffect(() => {
+    if (drafts.size === 0) return;
+    const warn = (e: BeforeUnloadEvent): void => e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [drafts.size]);
 
   const env = read === null ? undefined : (read.project.envs.find((e) => e.isDefault) ?? read.project.envs[0]);
   const accepting = useMemo<Accepting>(() => ({
@@ -112,7 +212,18 @@ export function App(): ReactNode {
 
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
+      if (document.querySelector('dialog[open]') !== null) return;
       if (e.key === 'Escape' && where.at !== 'wall') toWall();
+      const name = pressed(e);
+      const does = name === '?' ? () => setAsking('keys')
+        : name === 'n' && run === null && old === null ? () => setAsking('new')
+        : name === 'f' ? () => { if (where.at !== 'test' && tests[0] !== undefined) open(tests.find((t) => t.state === 'bad') ?? tests[0]); setFind((n) => n + 1); }
+        : name === 'run' && run === null && old === null && where.at !== 'test' ? () => begin({ kind: 'all' })
+        : name === 'save' ? () => void save([...drafts.keys()]) : null;
+      if (does !== null) {
+        e.preventDefault();
+        return does();
+      }
       if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey || where.at !== 'wall' || run !== null || past === null) return;
       if (e.target instanceof Element && e.target.closest('input, [role="menu"]') !== null) return;
       const i = past.whole.indexOf(at ?? past.whole.at(-1) ?? -1);
@@ -121,7 +232,7 @@ export function App(): ReactNode {
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [where, toWall, past, at, pick, run]);
+  }, [where, toWall, past, at, pick, run, old, tests, open, begin, save, drafts]);
   const here = where.at === 'test' ? `${where.file}/${where.name}` : where.at;
   useEffect(() => {
     document.getElementById('main')?.scrollTo(0, 0);
@@ -141,6 +252,7 @@ export function App(): ReactNode {
   }, [title]);
 
   const c = useMemo(() => countsOf(tests), [tests]);
+  const unsaved = useMemo(() => new Set(drafts.keys()), [drafts]);
   const badNow = useMemo(() => countsOf(now).bad, [now]);
   const progress = run === null ? null : progressOf(run);
   // Said once when it starts and once when it ends, not at every test.
@@ -183,6 +295,8 @@ export function App(): ReactNode {
     return `First seen ${whenSaid(past.kept[h.first]!.startedAt)}.`;
   };
   const same = old === null || (test?.entry?.sourceHash !== undefined && now.find((t) => t.key === test.key)?.entry?.sourceHash === test.entry.sourceHash);
+  const sessions = read.project.authorization.sessions.filter((s) => s.outOfScope === null).map((s) => s.name);
+  const files = read.project.files.filter((f) => f.tests.length > 0 || f.crawls.length > 0).map((f) => f.path);
   const banner = old !== null && <Looking run={old} back={() => pick(null)} />;
   return (
     <Accept.Provider value={accepting}>
@@ -205,7 +319,9 @@ export function App(): ReactNode {
               Security{fix.length > 0 && <b className="count">{num(fix.length)}</b>}
             </button>
           )}
+          <button type="button" className="b q" data-keys onClick={() => setAsking('keys')} aria-label="Shortcuts" title="Shortcuts">?</button>
           <button type="button" className="b q" data-look onClick={turn} aria-label={look === 'dark' ? 'Switch to light' : 'Switch to dark'} title={look === 'dark' ? 'Light' : 'Dark'}>◐</button>
+          {old === null && <button type="button" className="b" data-new disabled={run !== null} onClick={() => setAsking('new')}>New test</button>}
           <RunButton tests={now} run={run} start={begin} stop={stop} />
           {progress !== null && <i className="progress" style={{ '--part': run?.planned == null || progress.total === 0 ? 0 : progress.done / progress.total } as React.CSSProperties} />}
         </header>
@@ -239,7 +355,7 @@ export function App(): ReactNode {
           />
         ) : (
           <>
-            <Side tests={tests} current={test?.key ?? null} busy={run !== null || old !== null} open={openKey} toWall={toWall} start={begin} />
+            <Side tests={tests} current={test?.key ?? null} busy={run !== null || old !== null} open={openKey} toWall={toWall} start={begin} unsaved={unsaved} find={find} />
             {test === null ? (
               <main id="main" className="test">
                 {banner}
@@ -261,10 +377,36 @@ export function App(): ReactNode {
                   view={where.view}
                   toView={toView}
                   start={begin}
+                  drafts={store}
+                  check={check}
+                  sessions={sessions}
+                  save={(files, over) => void save(files, over)}
+                  open={openKey}
+                  say={say}
                 />
               </Found.Provider>
             )}
           </>
+        )}
+        {where.at !== 'test' && drafts.size > 0 && run === null && (
+          <div className="save all" role="group" aria-label="Changes not saved" data-save-bar>
+            <span>Changes not saved yet in {[...drafts.keys()].slice(0, 2).join(' and ')}{drafts.size > 2 && ` and ${num(drafts.size - 2)} more`}</span>
+            <button type="button" className="b q s" onClick={() => { for (const f of drafts.keys()) store.drop(f); }}>Discard</button>
+            <button type="button" className="b p s" onClick={() => void save([...drafts.keys()])}>Save</button>
+          </div>
+        )}
+        {toast !== null && <div className={`toast${toast.bad ? ' bad' : ''}`} data-toast>{toast.text}</div>}
+        <p className="sr" role="alert">{toast?.text}</p>
+        {asking === 'keys' && <KeysDialog close={() => setAsking(null)} />}
+        {asking === 'new' && (
+          <NewTestDialog
+            files={files}
+            file={where.at === 'test' ? where.file : (files[0] ?? 'tests/first.tflw')}
+            web={read.project.webBaseUrl !== null}
+            refuse={(name, file) => (tests.some((t) => t.file === file && (t.name === name || t.written.name === name)) ? 'This file has a test with that name already.' : /^\/|(^|\/)\.\.(\/|$)/.test(file) ? 'Keep the file inside this project.' : null)}
+            close={() => setAsking(null)}
+            done={(t) => void create(t)}
+          />
         )}
       </div>
     </Accept.Provider>
