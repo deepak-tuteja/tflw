@@ -2070,6 +2070,7 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
       : { ...redacted, baseline: auditBaseline(baselineDoc, redacted.findings ?? [], baselineFrom.path, narrowedBy === '' ? undefined : narrowedBy) }),
     // `M241` `E` (`D1325`) — who ran it, where, with which tflw.
     ranBy: await ranBy(),
+    ...(narrowedBy === '' ? {} : { narrowedBy }),
   };
   // `M192b` (`M192-03`): a run owns `report/` whole. `findings.sarif`, `events.ndjson`, `assets/`
   // and the two repro directories are written only when the run has something for them, and a run
@@ -2155,7 +2156,7 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
   // record it shows and the directory on disk are one id; nothing else sets it.
   const kept = args.noKeep
     ? null
-    : await keepRun(reportDir, { startedAt: merged.startedAt, keep: resolved.runsKeep, ...(process.env.TFLW_KEEP_ID ? { id: process.env.TFLW_KEEP_ID } : follow !== null ? { id: follow.id } : {}) });
+    : await keepRun(reportDir, { startedAt: merged.startedAt, keep: resolved.runsKeep, part: narrowedBy !== '' || merged.aborted === true, ...(process.env.TFLW_KEEP_ID ? { id: process.env.TFLW_KEEP_ID } : follow !== null ? { id: follow.id } : {}) });
   // The page that followed this run finds it kept under the id the marker named, and then stops.
   follow?.close();
 
@@ -4328,7 +4329,7 @@ const VERB_HELP: readonly VerbHelp[] = [
         '                                                      --browser switches every browser step to one engine (default chromium)',
         '                                                      --headed shows the browser window instead of running headless',
         '                                                      --trace keeps the browser trace even when everything passed (needs --evidence full; open it with `npx playwright show-trace`)',
-        '                                                      every run is kept under report/runs/<id>/ (the newest `runs keep N`, 50 by default); --no-keep skips that for a scratch run',
+        '                                                      every run is kept under report/runs/<id>/ (the newest `runs keep N` full runs and as many of a part, 50 by default); --no-keep skips that for a scratch run',
         '                                                      --update-snapshots writes/overwrites `matches snapshot` baselines',
         '                                                      --no-helpers refuses every `use` before the first request',
         '                                                      --forbid-insecure refuses to run at all if `insecure true` is active for this env (a CI policy gate)',

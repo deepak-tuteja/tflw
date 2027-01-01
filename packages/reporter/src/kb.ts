@@ -28,7 +28,17 @@ export interface KbRef {
   readonly url: string;
 }
 
+/** The same weakness for somebody who has never heard of it: what every surface says first. */
+export interface KbPlain {
+  readonly title: string;
+  readonly why: string;
+  readonly fix: string;
+  /** The line to add, where one line is the repair. */
+  readonly example?: string;
+}
+
 export interface KbEntry {
+  readonly plain: KbPlain;
   /** A human title for the weakness class — the rule id said as a sentence fragment. */
   readonly title: string;
   /** What the tool observed, stated as the class rather than as this run's instance. */
@@ -88,6 +98,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   // ---------------------------------------------------------------------------
 
   'sec/cookie-not-httponly': {
+    plain: {
+      title: 'Scripts on the page can read a cookie',
+      why: 'If someone gets a script of their own onto the page, it can take the cookie. If that is the sign-in cookie, they can then act as that person.',
+      fix: 'Add HttpOnly to the cookie, unless your own scripts need to read it.',
+      example: 'Set-Cookie: session=…; HttpOnly',
+    },
     title: 'Cookie readable by JavaScript',
     what: 'A `Set-Cookie` header arrived without the `HttpOnly` attribute, so any script running on this origin can read the cookie through `document.cookie`.',
     why: 'It converts any cross-site scripting flaw anywhere on the origin — including in a third-party script you did not write — into full session theft. `HttpOnly` is what keeps an XSS bug from being an account takeover.',
@@ -98,6 +114,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/cookie-not-secure': {
+    plain: {
+      title: 'A cookie can be sent without encryption',
+      why: 'The browser also sends it over plain http. Anyone on the same network can then read it.',
+      fix: 'Add Secure to the cookie, and serve the whole site over https.',
+      example: 'Set-Cookie: session=…; Secure',
+    },
     title: 'Cookie may be sent over plaintext',
     what: 'An https response set a cookie without the `Secure` attribute, so a browser will also send it on a later plain-http request to the same host.',
     why: 'One accidental http link, redirect or hard-coded URL is enough to put the cookie on the wire in the clear, where anyone on the network path can read it. TLS on the endpoint that issued the cookie does not protect the endpoint that later receives it.',
@@ -108,6 +130,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/cors-wildcard-with-credentials': {
+    plain: {
+      title: 'Any site is allowed in, and sign-ins with it',
+      why: 'The answer allows every site and allows sign-ins. Browsers refuse the two together, so it does not work, and the usual next try opens the door for real.',
+      fix: 'Name the sites that may read your answers.',
+      example: 'Access-Control-Allow-Origin: https://app.example.com',
+    },
     title: 'CORS allows any origin and credentials together',
     what: 'The response carries `Access-Control-Allow-Origin: *` alongside `Access-Control-Allow-Credentials: true`.',
     why: 'No browser honours this pair, so the configuration does not do what its author wanted — which means it is almost always the second attempt after a console error, and the first attempt was a real origin list. It signals that cross-origin access is being widened by trial rather than by policy, and the next edit in that direction is the one that reflects the request `Origin` back and does grant every site read access to authenticated responses.',
@@ -121,6 +149,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/hsts-missing': {
+    plain: {
+      title: 'The browser is not told to always use https',
+      why: 'The next visit may start over plain http, and someone on the same network can step in there.',
+      fix: 'Send this header with every https answer. Start with a short time, because it is hard to take back.',
+      example: 'Strict-Transport-Security: max-age=31536000',
+    },
     title: 'No Strict-Transport-Security header',
     what: 'An https response arrived with no `Strict-Transport-Security` header, so nothing tells the browser to refuse plaintext to this host next time.',
     why: "A first request typed as a bare hostname, or any http link to the site, is answered over the network before your redirect can run — and that request is where a downgrade attack lives. HSTS is what makes the browser's *second* visit unattackable in that way, and preloading is what covers the first.",
@@ -134,6 +168,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/csp-missing': {
+    plain: {
+      title: 'The page lets scripts from anywhere run',
+      why: 'The page does not say where its scripts may come from. If someone gets a script onto it, the browser runs it.',
+      fix: 'Send this header with the page, then allow the other places you need.',
+      example: "Content-Security-Policy: default-src 'self'",
+    },
     title: 'No Content-Security-Policy on a document response',
     what: 'An HTML document was served with no `Content-Security-Policy` header, so nothing constrains where the page may load or execute script from.',
     why: 'CSP is the control that limits the blast radius of an injection you have not found yet: with a policy, an injected `<script>` from another origin does not run; without one, it does. It is defence in depth rather than a fix for a specific bug, which is why its absence is worth recording even on a page you believe has no injection point.',
@@ -147,6 +187,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/tls-version-old': {
+    plain: {
+      title: 'The connection uses an outdated kind of encryption',
+      why: 'It has known faults, so someone on the same network may be able to read or change what is sent.',
+      fix: 'Allow TLS 1.2 and newer only, where https is set up. That is often the server in front of the app.',
+      example: 'ssl_protocols TLSv1.2 TLSv1.3;',
+    },
     title: 'Connection negotiated a deprecated TLS version',
     what: 'A fresh connection to this host settled on SSLv2, SSLv3, TLS 1.0 or TLS 1.1 — every version RFC 8996 deprecates.',
     why: 'These versions have no remaining security margin: their record protection and handshake constructions are broken in ways that are not configuration-dependent. That the host offered one to a current client means it is what ordinary callers get, not merely something legacy clients can ask for.',
@@ -157,6 +203,11 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/tls-weak-cipher': {
+    plain: {
+      title: 'The connection uses encryption that is broken',
+      why: 'What is sent may be read or changed on the way.',
+      fix: 'Use the current recommended list of ciphers, where https is set up. Do not repair the old list by hand.',
+    },
     title: 'Connection negotiated a broken cipher suite',
     what: 'The negotiated suite carries a token that means broken rather than merely dated — no encryption (`NULL`), no peer authentication (`ADH`/`AECDH`), export-grade keys (`EXP`), `RC4`, single or triple `DES`, or an `MD5` MAC.',
     why: 'Every suite in that set is disabled by default in current TLS stacks, so landing on one is a deliberate configuration rather than an accident of age. The traffic it protects should be treated as readable or forgeable by anyone on the path, depending on which token matched.',
@@ -167,6 +218,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/x-frame-options': {
+    plain: {
+      title: 'Other sites can show this page inside theirs',
+      why: 'Someone can hide the page under their own, so that a person clicks a button here without knowing it.',
+      fix: 'Say which sites may show it. This allows none.',
+      example: "Content-Security-Policy: frame-ancestors 'none'",
+    },
     title: 'Document can be framed by any origin',
     what: 'An HTML document arrived with neither `X-Frame-Options` nor a CSP `frame-ancestors` directive.',
     why: 'Another site can load the page in an invisible frame over its own UI and collect clicks intended for something else — a clickjacked state-changing action is indistinguishable from a real one at the server. It matters most on pages with a one-click destructive or authorising control.',
@@ -180,6 +237,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/cookie-samesite-none': {
+    plain: {
+      title: 'A cookie is sent with requests from other sites',
+      why: 'Another site can make the browser send a request here, and the cookie goes with it, as if the person had asked.',
+      fix: 'Use SameSite=Lax. Keep None only if other sites must show your pages inside theirs.',
+      example: 'Set-Cookie: session=…; SameSite=Lax',
+    },
     title: 'Cookie is sent on cross-site requests',
     what: 'A cookie was set with an explicit `SameSite=None`, so the browser attaches it to requests originated by any other site.',
     why: 'It is the precondition for cross-site request forgery: a form or `fetch` on an attacker-controlled page carries the victim\'s session automatically. `SameSite` is not itself a CSRF defence, but `None` removes the one the browser provides for free.',
@@ -193,6 +256,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/nosniff-missing': {
+    plain: {
+      title: 'The browser may guess what kind of file this is',
+      why: 'Something harmless, like an uploaded text file, could be treated as a page or a script and run.',
+      fix: 'Send this header with every answer.',
+      example: 'X-Content-Type-Options: nosniff',
+    },
     title: 'No X-Content-Type-Options: nosniff',
     what: 'The response did not carry `X-Content-Type-Options: nosniff`, so a browser may ignore the declared `Content-Type` and infer one from the bytes.',
     why: 'Content sniffing lets a response you consider inert — an uploaded file, a JSON error body, a plain-text export — be treated as HTML or script and executed in your origin. The header is the one-line instruction that the declared type is the type.',
@@ -203,6 +272,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/authenticated-response-cacheable': {
+    plain: {
+      title: 'A private answer may be stored on the way',
+      why: 'The request was signed in, and the answer does not say whether it may be stored. A server in between could keep it and give it to someone else.',
+      fix: 'Say that it must not be stored.',
+      example: 'Cache-Control: no-store',
+    },
     title: 'Authenticated response has no Cache-Control',
     what: 'The request carried session or bearer credentials and the response came back with no `Cache-Control` header at all.',
     why: 'With no directive, a shared proxy or CDN may apply its own heuristics, store the body and re-serve it to a different user. The failure is a cross-user data leak that no application log will show, because the second user never reached the application.',
@@ -213,6 +288,12 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/server-version-disclosure': {
+    plain: {
+      title: 'The server tells everyone its version',
+      why: 'Anyone can look up the known faults of that exact version.',
+      fix: 'Turn the version off in the server’s settings. In nginx it is one line.',
+      example: 'server_tokens off;',
+    },
     title: 'Response advertises a software version',
     what: 'A `Server` or `X-Powered-By` header named a product together with a version number.',
     why: 'It turns "is this host running something with a known CVE?" from a research question into a lookup, and it is the first thing an automated scan collects. On its own it is not exploitable — which is why it is minor — but it lowers the cost of every other attempt.',
@@ -230,6 +311,11 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   // ---------------------------------------------------------------------------
 
   'sec/authz-object-leak': {
+    plain: {
+      title: 'Someone can open a thing that is not theirs',
+      why: 'Another person asked for it and got it. Changing a number in the address can be enough.',
+      fix: 'Check who owns it where it is read, and not only whether the person is signed in.',
+    },
     title: 'A resource was served to a principal that does not own it',
     what: "A single resource fetched by its owner was re-requested under another declared principal, and that principal received the same resource identity in a 2xx response.",
     why: 'This is broken object level authorization — the most commonly exploited API weakness there is, because it needs no tooling: change an identifier in a URL and read another tenant\'s data. Authentication is working here and that is precisely the point; the caller is who they say they are, and is being served something that is not theirs.',
@@ -240,6 +326,11 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/authz-collection-leak': {
+    plain: {
+      title: 'A list shows things that belong to someone else',
+      why: 'One person’s list had another person’s things in it.',
+      fix: 'Ask the database only for what belongs to the person who is signed in.',
+    },
     title: "A collection served another principal's resources",
     what: "A collection endpoint returned, to one principal, resource identities that another principal's own response established as theirs.",
     why: "A list endpoint leaks in bulk and leaks quietly: nothing in the request looks hostile, the caller supplied no identifier to tamper with, and the response is a well-formed 2xx. The missing piece is a scoping predicate rather than a bypassed check, which is why it survives reviews that concentrate on the by-id routes.",
@@ -250,6 +341,11 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/csrf-not-enforced': {
+    plain: {
+      title: 'Another site can make changes as a signed-in person',
+      why: 'The request worked without its protection token, so the cookie alone was enough. Any page the person visits could send it.',
+      fix: 'Refuse every request that changes something if the token is missing, and not only if it is wrong.',
+    },
     title: 'A mutating request succeeded without its CSRF token',
     what: "A request the application accepted from an authenticated cookie session was repeated with the CSRF token that session had been issued removed, and the application performed it anyway — so the session cookie alone was sufficient to change state.",
     why: "It means any page a logged-in user visits can make this request on their behalf. The browser attaches the cookie automatically to a form post or an image load from any origin, so an attacker needs no access to the victim's session, no XSS and no network position — only a link the victim clicks while logged in. The request looks entirely legitimate at the server, which is why the effect is usually discovered from its consequences rather than from logs.",
@@ -264,6 +360,11 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   // ---------------------------------------------------------------------------
 
   'sec/error-detail-disclosure': {
+    plain: {
+      title: 'An error shows how the app is built inside',
+      why: 'The answer to an odd value held things like code lines, database messages or file paths. They tell an attacker where to look next.',
+      fix: 'Answer with a short message and a number. Keep the details in your own log, under that number.',
+    },
     title: 'A hostile input made the application disclose its own internals',
     what: 'A mutated input produced a response body containing machinery a well-behaved API cannot emit by accident — a stack frame, a database error grammar, an ORM exception class name, or a server-side filesystem path.',
     why: 'It hands an attacker the map: the framework, the database, the query shape and often a filesystem layout, which is exactly what turns a blind probe into a targeted one. The disclosure is also evidence that an unexpected input reached a layer that was not written to receive it.',
@@ -277,6 +378,11 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/reflected-input-unescaped': {
+    plain: {
+      title: 'The page shows what was typed as if it were its own code',
+      why: 'A link can carry a script, and the page runs it for whoever opens the link.',
+      fix: 'Escape what people send when you show it. Most template tools do that by themselves.',
+    },
     title: 'Input was echoed into a markup response without escaping',
     what: 'A payload carrying raw markup metacharacters came back verbatim in an HTML or text body, angle brackets intact.',
     why: 'That is reflected cross-site scripting: a link containing the payload runs attacker script in your origin, with the victim\'s session. The reflection is the whole vulnerability — nothing further needs to be stored or persisted for it to work.',
@@ -290,6 +396,11 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/path-traversal-read': {
+    plain: {
+      title: 'A request can read files on the server',
+      why: 'A path with ../ in it brought back a file from outside the folder. Passwords and keys can be read the same way.',
+      fix: 'Do not build a file path from what was sent. Look the file up in a list of your own.',
+    },
     title: 'A traversal payload made the application read a file',
     what: 'A path segment containing `../` hops produced a response body carrying a filesystem signature the ordinary response did not contain — a `passwd`-shaped line, a private key header, or a Windows ini section.',
     why: "The application read a file the caller chose, which is arbitrary file read: configuration, credentials, keys and source are all reachable from wherever the base directory sits. This is judged on the file's *contents* coming back rather than on the path being echoed, so the finding means the read actually happened.",
@@ -303,6 +414,11 @@ export const REMEDIATION_KB: Readonly<Record<ScanRuleId, KbEntry>> = {
   },
 
   'sec/oversized-input-accepted': {
+    plain: {
+      title: 'A huge value was accepted',
+      why: 'Nothing refused a value far longer than anyone would send. Many of them can fill the memory or the database.',
+      fix: 'Give each field a longest length, and refuse anything over it.',
+    },
     title: 'A value far beyond any plausible bound was accepted',
     what: 'A field was sent at a length no legitimate client would produce and the endpoint answered 2xx — nothing refused it.',
     why: 'An unbounded field is an unbounded cost: memory to hold it, a row or index to store it, and whatever downstream system it is later passed to. Individually minor, it is the primitive a resource-exhaustion attempt is built from, and it usually indicates the field has no validation at all rather than a bound set too high.',

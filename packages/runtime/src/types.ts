@@ -712,6 +712,10 @@ export interface RunReport {
    *  given. Absent on every run's own report, so its presence is what says *this is a merge* — and
    *  why `env` may read `ci, staging` and `seed` is only the first input's. */
   readonly mergedFrom?: readonly string[];
+  /** What kept this run from being the whole suite: the files, tags or test it was asked for, as
+   *  words (`files named on the command line, --tag smoke`). Absent when it ran everything, so its
+   *  absence is what lets a reader compare one run with the one before it. */
+  readonly narrowedBy?: string;
   /** True when this run had `insecure true` active (TLS verification disabled) — surfaced as a
    * visible warning in the CLI summary and report header, never silently (decision 78). */
   readonly insecure: boolean;

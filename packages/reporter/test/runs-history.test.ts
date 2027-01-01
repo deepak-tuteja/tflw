@@ -17,10 +17,10 @@ const report = (startedAt: string, tests: TestResult[]): RunReport =>
   ({ ok: tests.every((x) => x.ok), env: 'local', startedAt, durationMs: 1, total: tests.length, passed: tests.filter((x) => x.ok).length, failed: tests.filter((x) => !x.ok).length, tests, seed: 1, now: startedAt, insecure: false }) as RunReport;
 
 /** Write `report/` as a run would, then keep it. */
-async function runOnce(dir: string, r: RunReport, keep = 50): Promise<void> {
+async function runOnce(dir: string, r: RunReport, keep = 50, part = false): Promise<void> {
   await writeFile(join(dir, 'results.json'), JSON.stringify(r));
   await writeFile(join(dir, 'report.html'), '<html>');
-  await keepRun(dir, { startedAt: r.startedAt, keep });
+  await keepRun(dir, { startedAt: r.startedAt, keep, part });
 }
 
 async function scratch(): Promise<string> {
@@ -55,6 +55,36 @@ test('keep N prunes the oldest beyond N, and keep 0 keeps nothing and prunes not
     assert.deepEqual(await listKeptRuns(dir), [runIdFor('2026-09-29T10:00:04.000Z'), runIdFor('2026-09-29T10:00:03.000Z')]);
     assert.equal(await keepRun(dir, { startedAt: '2026-09-29T10:00:05.000Z', keep: 0 }), null);
     assert.equal((await listKeptRuns(dir)).length, 2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('runs of everything and runs of a part are counted apart, so small runs never push out a full one', async () => {
+  const dir = await scratch();
+  try {
+    const at = (s: number): string => `2026-09-29T10:00:0${s}.000Z`;
+    await runOnce(dir, report(at(1), [t('x', true)]), 2);
+    await runOnce(dir, report(at(2), [t('x', false)]), 2);
+    for (const s of [3, 4, 5]) await runOnce(dir, { ...report(at(s), [t('x', true)]), narrowedBy: '--tag smoke' }, 2, true);
+    assert.deepEqual(await listKeptRuns(dir), [5, 4, 2, 1].map((s) => runIdFor(at(s))), 'two of each, and the oldest small one is gone');
+    const h = await readHistory(dir, { limit: 1 });
+    assert.deepEqual(h.kept.map((k) => [k.id, k.part, k.failed]), [[runIdFor(at(5)), true, 0], [runIdFor(at(2)), false, 1]], 'read by the same rule');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a weakness\'s history says which runs saw it, and in which it was accepted', async () => {
+  const dir = await scratch();
+  try {
+    const f = (withheld?: 'baseline') => ({ scan: 'security', rule: 'sec/csp-missing', severity: 'serious', description: 'd', detail: 'd', endpoint: 'GET /', fingerprint: 'abc', ...(withheld ? { withheld } : {}) });
+    const run = (s: number, findings: unknown[]): RunReport => ({ ...report(`2026-09-29T10:00:0${s}.000Z`, [t('x', true)]), findings }) as RunReport;
+    await runOnce(dir, run(1, []));
+    await runOnce(dir, run(2, [f(), f()]));
+    await runOnce(dir, run(3, [f('baseline')]));
+    const h = await readHistory(dir, { limit: 10 });
+    assert.deepEqual(h.findings, [{ fingerprint: 'abc', runs: [{ run: h.runs[0], accepted: true }, { run: h.runs[1], accepted: false }] }]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -1070,10 +1070,12 @@ helpers "./helpers", "./lib/tflw"
 runs keep 20
 ```
 
-- Top-level, once: how many runs `tflw ui` lists before it forgets the oldest one that has ended.
-  A config that says nothing keeps 50. A running run is never forgotten.
-- It bounds the page's memory and nothing else. Every run still writes its report directory, and
-  those directories are the durable record — this line never deletes one.
+- Top-level, once. Every run is kept in `report/runs/<id>/`; after each run the oldest beyond this
+  number are deleted. A config that says nothing keeps 50.
+- Runs of the whole suite and runs of a part are counted apart, `N` of each, so small runs never push
+  out a full one. A part is a run narrowed by files, tags, `--only`, `--kind`, `--failed`, `--shard` or
+  `--skip-workload`, or one that was stopped. `results.json` names it in `narrowedBy`.
+- `tflw ui` lists as many of the runs it started. A running run is never forgotten.
 - Read at each run, so an edit made in the page's Config tab takes effect on the next run.
 
 ### 3.14 Signed requests — `signer` (M246, D1344–D1349)

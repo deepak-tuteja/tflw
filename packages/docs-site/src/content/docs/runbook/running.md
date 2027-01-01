@@ -94,8 +94,8 @@ branch rules need. See [splitting a suite](/guide/ci-and-reporting#shard).
 ### What is in `report/`
 
 - `report.html` is for reading, `results.json` for scripts, and `junit.xml` for your CI.
-- Every run is also kept in `report/runs/<id>/`. tflw keeps the newest 50, or as many as `runs keep 10` in
-  your config says. `--no-keep` leaves one run out.
+- Every run is also kept in `report/runs/<id>/`. tflw keeps the newest 50 full runs and the newest 50 runs
+  of a part, or as many of each as `runs keep 10` in your config says. `--no-keep` leaves one run out.
 
 ### Has it failed before? {#history-and-flaky-tests}
 

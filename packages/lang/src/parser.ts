@@ -3111,7 +3111,7 @@ class Parser {
         Codes.UNEXPECTED_TOKEN,
         `expected a whole number of runs after \`runs keep\`, found ${describeToken(num)}`,
         num.span,
-        'how many runs `tflw ui` lists before it forgets the oldest, e.g. `runs keep 20` — at least one',
+        'how many runs to keep before the oldest is deleted, e.g. `runs keep 20` — at least one',
       );
       return null;
     }

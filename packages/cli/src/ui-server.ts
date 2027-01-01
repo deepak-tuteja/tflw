@@ -43,7 +43,7 @@ import { join, resolve, relative, dirname, extname, sep, basename } from 'node:p
 import { createRequire } from 'node:module';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_RUNS_KEPT, parseSource, parseConfigSource, format, lensesOfTest, lensesOfCrawl, stepLensCounts, pageOpening, LENSES, type ConfigFile, type EnvBlock, type Lens, type StepLens } from '@tflw/lang';
-import { readHistory, RUNNING_EVENTS, RUNNING_MARKER } from '@tflw/reporter';
+import { readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSummary } from '@tflw/reporter';
 import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@tflw/runtime';
 import { discoverTests } from './project.js';
 import { buildStamp, type BuildStamp } from './buildStamp.js';
@@ -106,10 +106,17 @@ export const BODY_CAP = 1 << 20;
 /** Runs the server remembers (`D1317`); the report directories on disk are the durable record. */
 export const RUNS_KEPT = DEFAULT_RUNS_KEPT;
 
+/** One kept run as the history names it. */
+export type KeptRun = KeptRunSummary;
+
 /** `GET /api/history` (`M249` `B`, `D1362`) — every kept run's verdict per test, newest first. */
 export interface HistoryView {
   /** Kept run ids read, newest first. */
   readonly runs: readonly string[];
+  /** The same runs, each with what the page's row of runs says about it. */
+  readonly kept: readonly KeptRunSummary[];
+  /** Each weakness seen in them: the runs, as places in `runs`, and those where it was accepted. */
+  readonly findings: readonly { readonly fingerprint: string; readonly at: readonly number[]; readonly accepted: readonly number[] }[];
   readonly tests: readonly {
     readonly file: string;
     readonly name: string;
@@ -118,6 +125,10 @@ export interface HistoryView {
     /** The kept run `verdicts[0]` came from (`M255` `A`, `D1404`) — how the page tells *the last
      *  run's verdict* from *the verdict of the last run this test was in*. */
     readonly last: string;
+    /** Which runs those were, as places in `runs`: an id in each would be megabytes in a large suite. */
+    readonly at: readonly number[];
+    /** A load test's `p95` in each, in ms. */
+    readonly p95?: readonly (number | null)[];
     readonly failures: number;
     /** The verdict changed between two runs of the same source (`history.ts`). */
     readonly flaky: boolean;
@@ -2060,7 +2071,7 @@ export class UiServer {
         return json(res, 200, view);
       }
       if (path === '/api/reports' && method === 'GET') return json(res, 200, []);
-      if (path === '/api/history' && method === 'GET') return json(res, 200, { runs: [], tests: [], thresholds: [] } satisfies HistoryView);
+      if (path === '/api/history' && method === 'GET') return json(res, 200, { runs: [], kept: [], findings: [], tests: [], thresholds: [] } satisfies HistoryView);
       const allowed = path === '/api/init' || path === '/api/runs' || path.startsWith('/api/runs/') || path === '/api/config';
       if (!allowed) return json(res, 409, { error: 'this directory has no tflw.config yet — init first' });
     }
@@ -2381,9 +2392,12 @@ export class UiServer {
     // its dots, sparklines and *flaky* pill from; the same reader the CLI's summary uses.
     if (path === '/api/history' && method === 'GET') {
       const history = await readHistory(await this.reportDirFor(), { limit: await this.runsKept() });
+      const place = new Map(history.runs.map((id, i) => [id, i] as const));
       const view: HistoryView = {
         runs: [...history.runs],
-        tests: [...history.tests.values()].map((t) => ({ file: t.file, name: t.name, verdicts: t.runs.map((r) => r.verdict), last: t.runs[0]?.run ?? '', failures: t.failures, flaky: t.flaky })),
+        kept: history.kept,
+        findings: history.findings.map((f) => ({ fingerprint: f.fingerprint, at: f.runs.map((r) => place.get(r.run)!), accepted: f.runs.filter((r) => r.accepted).map((r) => place.get(r.run)!) })),
+        tests: [...history.tests.values()].map((t) => ({ file: t.file, name: t.name, verdicts: t.runs.map((r) => r.verdict), last: t.runs[0]?.run ?? '', at: t.runs.map((r) => place.get(r.run)!), ...(t.runs.some((r) => r.p95 !== undefined) ? { p95: t.runs.map((r) => r.p95 ?? null) } : {}), failures: t.failures, flaky: t.flaky })),
         thresholds: history.thresholds.map((t) => ({ file: t.file, test: t.test, threshold: t.threshold, values: [...t.values] })),
       };
       return json(res, 200, view);
