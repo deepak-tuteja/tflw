@@ -184,5 +184,6 @@ export function parseConfigSource(source: string): ParsedConfig {
 }
 export { callExprs, elementRefs, elementsOf, inlineElements } from './elements.js';
 export { detectElementReuse, proposeElementName, ELEMENT_DECLARATION_FILE, type ElementReuseHint, type ElementReuseOccurrence } from './elementReuse.js';
+export { planShare, type SharePlan, type ShareRequest, type ShareValue, type ShareOther } from './share.js';
 export { planRename, type RenamePlan, type RenameResult, type RenameSite } from './rename.js';
 export { allReuseHints, planReuseApply, type ReuseApplyPlan, type ReuseApplyResult } from './reuseApply.js';

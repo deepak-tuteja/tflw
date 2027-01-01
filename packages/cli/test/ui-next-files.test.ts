@@ -83,6 +83,44 @@ test('moving a test writes what the preview showed, and a refused move writes no
   });
 });
 
+const post = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const basket = (name: string, who: string): string => `test "${name}"\n  api POST /baskets body { who: "${who}" }\n  expect status equals 201\n  capture body.id as id\n`;
+
+test('what is done to the files at once can be taken back, until one of them changed', async () => {
+  const files = { 'a.tflw': `${basket('one', 'Sam')}  api GET /baskets/{id}\n  expect status equals 200\n`, 'b.tflw': basket('two', 'Ada') };
+  await withProject(files, async (dir, call) => {
+    const at = (f: string): Promise<string> => readFile(join(dir, f), 'utf8');
+    const ask = { op: 'share', path: 'a.tflw', test: 'one', line: 1, from: 0, to: 3, name: 'make a basket', file: 'shared/steps.tflw' };
+    const shown = (await (await call('/api/arrange', post({ ask: { ...ask, to: undefined, name: '' } }))).json()) as { to: number; refusals: string[]; others: unknown[] };
+    assert.deepEqual([shown.to, shown.others.length, shown.refusals.length], [3, 1, 1]);
+    await assert.rejects(access(join(dir, 'shared/steps.tflw')), 'a preview writes nothing');
+    assert.equal((await call('/api/arrange', post({ ask: { ...ask, name: '' }, write: true }))).status, 409);
+    assert.deepEqual([await at('a.tflw'), await at('b.tflw')], Object.values(files));
+
+    const done = (await (await call('/api/arrange', post({ ask, write: true }))).json()) as { undo: string };
+    assert.match(await at('a.tflw'), /  let id = make a basket\("Sam"\)\n  api GET/);
+    assert.match(await at('b.tflw'), /  make a basket\("Ada"\)\n$/);
+    const shared = await at('shared/steps.tflw');
+
+    await writeFile(join(dir, 'b.tflw'), `${await at('b.tflw')}# mine\n`);
+    const late = await call('/api/undo', post({ id: done.undo }));
+    assert.equal(late.status, 409);
+    assert.match(await late.text(), /b\.tflw was changed somewhere else/);
+    assert.equal(await at('shared/steps.tflw'), shared, 'and nothing was touched');
+    await writeFile(join(dir, 'b.tflw'), (await at('b.tflw')).replace('# mine\n', ''));
+    assert.equal((await call('/api/undo', post({ id: done.undo }))).status, 200);
+    assert.deepEqual([await at('a.tflw'), await at('b.tflw')], Object.values(files));
+    await assert.rejects(access(join(dir, 'shared/steps.tflw')));
+    assert.equal((await call('/api/undo', post({ id: done.undo }))).status, 409, 'once');
+
+    await writeFile(join(dir, 'b.tflw'), 'test "two"\n  nonsense here\n');
+    const around = (await (await call('/api/arrange', post({ ask }))).json()) as { others: unknown[]; refusals: string[] };
+    assert.deepEqual([around.others, around.refusals], [[], []], 'a file that cannot be read takes no part');
+    await writeFile(join(dir, 'a.tflw'), 'test "one"\n  nonsense here\n');
+    assert.match(((await (await call('/api/arrange', post({ ask }))).json()) as { cannot: string }).cannot, /mistake in a\.tflw to fix first/);
+  });
+});
+
 test('the list says which folder and file each test is in, and a file folds', async () => {
   const t = (...names: string[]): string => names.map((n) => `test "${n}"\n  log "x"\n`).join('\n');
   const dir = join(scratch, 'listed');
@@ -128,6 +166,80 @@ test('the list says which folder and file each test is in, and a file folds', as
       await p.locator('[data-row="one of many 20"]').scrollIntoViewIfNeeded();
       const over = (): Promise<boolean> => p.locator('[data-file="tests/many.tflw"] .name').evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(e.ownerDocument.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
       await settlesOn(p, 'the name is on top', over, true);
+      assert.deepEqual(await refused(p), []);
+      await stopUiCoverage(p, staticDir);
+      await p.close();
+    }
+  } finally {
+    await s.server.close();
+  }
+});
+
+test('picked steps are shared from the page, in both tests, and taken back', async () => {
+  const dir = join(scratch, 'sharing');
+  const files = {
+    'tflw.config': 'env local default\n  api "http://127.0.0.1:1"\n',
+    'tests/gifts.tflw': `${basket('a gift', 'Sam')}  api GET /baskets/{id}\n  expect status equals 200\n`,
+    'tests/empty.tflw': basket('an empty basket', 'Ada'),
+  };
+  for (const [path, body] of Object.entries(files)) {
+    await mkdir(join(dir, path, '..'), { recursive: true });
+    await writeFile(join(dir, path), body);
+  }
+  const at = (f: string): Promise<string> => readFile(join(dir, f), 'utf8');
+  const s = await serve(dir, staticDir);
+  try {
+    for (const colorScheme of ['dark', 'light'] as const) {
+      const p = await newPageIn(browser, { viewport: { width: 1100, height: 800 }, colorScheme, reducedMotion: 'reduce' });
+      await startUiCoverage(p, `next-share-${colorScheme}`);
+      await p.goto(s.url);
+      await p.locator('[data-test="a gift"]').click();
+      const row = (n: number): ReturnType<typeof p.locator> => p.locator(`[data-st="${n}"]`);
+      const share = async (n: number): Promise<void> => {
+        await p.getByRole('button', { name: `More for line ${n}`, exact: true }).focus();
+        await p.keyboard.press('Enter');
+        await p.getByRole('menuitem', { name: 'Share these steps…' }).press('Enter');
+      };
+      const bar = p.locator('[data-share-bar]');
+
+      // What is not saved yet is asked about first, and is still there after Cancel.
+      await row(4).click();
+      await p.getByLabel('value', { exact: true }).fill('201');
+      await p.getByRole('button', { name: 'Done' }).click();
+      await share(2);
+      await p.locator('[data-save-first]').getByText('tests/gifts.tflw').waitFor();
+      assert.deepEqual((await faultsOf(p)).faults, [], `${colorScheme} save first`);
+      await p.keyboard.press('Escape');
+      await p.locator('[data-save-bar]').getByRole('button', { name: 'Discard' }).click();
+      await share(2);
+      await settlesOn(p, 'the steps both tests have', () => bar.locator('span').innerText(), '3 steps picked. Press a step to change where they end.');
+      assert.deepEqual((await faultsOf(p)).faults, [], `${colorScheme} picking`);
+      await row(1).click();
+      await settlesOn(p, 'why not', () => bar.locator('span').innerText(), 'Line 4 checks the answer these steps got. Pick it too.');
+      assert.equal(await bar.getByRole('button', { name: 'Next' }).isDisabled(), true);
+      await p.keyboard.press('Escape');
+      await settlesOn(p, 'Escape ends it', () => bar.count(), 0);
+      await share(3);
+      await bar.getByRole('button', { name: 'Next' }).click();
+
+      const form = p.locator('[data-share]');
+      assert.equal(await form.getByRole('button', { name: 'Share them' }).isDisabled(), true);
+      await p.keyboard.type('open it');
+      await settlesOn(p, 'a name that cannot be', () => form.locator('.no').count(), 1);
+      await form.getByLabel('What do they do?').fill('make a gift basket');
+      await settlesOn(p, 'what it writes', async () => (await form.locator('.writ').allInnerTexts()).map((t) => t.trimEnd()), ['action make a gift basket(who)\n  api POST /baskets body { who: {who} }\n  expect status equals 201\n  capture body.id as id\n  give id', 'let id = make a gift basket("Sam")\nmake a gift basket("Ada")']);
+      assert.deepEqual((await faultsOf(p)).faults, [], `${colorScheme} the form`);
+      await form.getByLabel('What do they do?').press('Enter');
+      const toast = p.locator('[data-toast]');
+      await settlesOn(p, 'said', () => toast.innerText().then((t) => t.split('\n')[0]), 'Shared. 2 tests now use “make a gift basket”.');
+      assert.match(await at('tests/gifts.tflw'), /  let id = make a gift basket\("Sam"\)/);
+      assert.match(await at('tests/empty.tflw'), /  make a gift basket\("Ada"\)/);
+      await settlesOn(p, 'the test calls them', () => row(0).innerText().then((t) => t.includes('make a gift basket')), true);
+      assert.deepEqual((await faultsOf(p)).faults, [], `${colorScheme} shared`);
+      await toast.getByRole('button', { name: 'Undo' }).click();
+      await settlesOn(p, 'back', () => toast.innerText(), 'Back as it was.');
+      assert.deepEqual([await at('tests/gifts.tflw'), await at('tests/empty.tflw')], [files['tests/gifts.tflw'], files['tests/empty.tflw']]);
+      await settlesOn(p, 'and on the page', () => p.locator('[data-st]').count(), 5);
       assert.deepEqual(await refused(p), []);
       await stopUiCoverage(p, staticDir);
       await p.close();

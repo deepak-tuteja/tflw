@@ -639,6 +639,22 @@ aside .text .cm-scroller { font-size: 13px; }
 .save > span { margin-right: auto; padding-right: 10px; }
 .toast { position: fixed; z-index: 70; left: 50%; bottom: 92px; transform: translateX(-50%); max-width: 520px; background: var(--ink); color: var(--bg); border-radius: 11px; padding: 11px 18px; font-weight: 550; box-shadow: 0 12px 40px var(--shade); }
 .toast.bad { background: var(--bad); }
+.toast:has(button) { display: flex; align-items: center; gap: 4px; max-width: 620px; padding-right: 8px; }
+.toast button { flex: none; min-width: 28px; min-height: 28px; border: 0; border-radius: 7px; background: none; color: inherit; font-weight: 700; padding: 2px 8px; }
+.toast button:first-of-type { margin-left: 10px; text-decoration: underline; text-underline-offset: 3px; }
+.toast button:focus-visible { outline: 2px solid currentColor; outline-offset: -1px; }
+.rw.pk { background: color-mix(in srgb, var(--amb) 6%, transparent); box-shadow: inset 3px 0 0 var(--amb); }
+dialog.wide { width: min(720px, 94vw); margin-top: 7vh; max-height: 86vh; }
+.nt fieldset.col { display: block; margin-top: 18px; }
+.nt .tick small { margin-left: auto; color: var(--mut); }
+.val { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.val .tick { flex: none; }
+.val > input { flex: none; width: 160px; font: 13.5px var(--mono); }
+.val > input:disabled { color: var(--dim); background: none; }
+.val code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--mut); font-size: 13px; }
+details.writes { margin-top: 18px; }
+details.writes summary { cursor: pointer; color: var(--mut); min-height: 24px; }
+.writ { margin: 6px 0 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: auto; font: 13.5px/1.6 var(--mono); }
 
 /* In front of the page. */
 dialog { width: min(600px, 92vw); max-height: 80vh; margin: 11vh auto auto; padding: 0; overflow: auto; background: var(--pop); color: var(--ink); border: 1px solid var(--edge); border-radius: 16px; box-shadow: 0 30px 90px var(--shade); animation: up 0.16s both; }

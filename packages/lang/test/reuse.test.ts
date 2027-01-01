@@ -514,7 +514,7 @@ test('steps that keep a value give it back, and only the test that reads it keep
   assert.equal(hint!.gives, 'basketId');
   assert.deepEqual(hint!.occurrences.map((o) => o.keeps), ['basketId', null]);
   assert.match(hint!.actionSource, /capture body\.id as basketId\n  give basketId\n$/);
-  assert.match(hint!.diffPreview, /which gives basketId\n  = call site: let basketId = post baskets\("Sam"\)\n  = call site: post baskets\("Ada"\)/);
+  assert.match(hint!.diffPreview, / in shared\/post-baskets\.tflw \(gives basketId\)\n  = call site: let basketId = post baskets\("Sam"\)\n  = call site: post baskets\("Ada"\)/);
   const files = applied(entries, hint!.id);
   assert.match(files.get('tests/b.tflw')!, /  let basketId = post baskets\("Sam"\)\n  api GET \/baskets\/\{basketId\}/);
   allBound(files);
@@ -571,4 +571,18 @@ test('steps that call shared steps import them, and a call to the test file\'s o
   const call = (n: string): string => `test "${n}"\n  api GET /a\n  expect status equals 200\n  api GET /b\n  mine()\n`;
   const some = detectReuse([entry('t.tflw', `action mine()\n  log "x"\n\n${call('one')}\n${call('two')}`)]);
   assert.deepEqual(some.map((h) => h.length), [3]);
+});
+
+test('the line after the steps stays, whatever the last of them has under it', () => {
+  const ends = ['  api POST /b\n    header "X" is "1"\n', '  api POST /b body {\n    x: 1\n  }\n'];
+  for (const last of ends) {
+    for (const next of ['  log "NAME"\n', '\n  # about it\n  log "NAME"\n', '']) {
+      const t = (name: string): string => `test "${name}"\n  api GET /a\n  expect status equals 200\n${last}${next.replace('NAME', name)}`;
+      const r = planReuseApply([entry('a.tflw', `${t('one')}\n# about two\n${t('two')}`)], 'RF001', () => null);
+      assert.ok(r.ok);
+      const call = (name: string): string => `test "${name}"\n  get a()\n${next.replace('NAME', name)}`;
+      assert.equal(r.plan.files.get('a.tflw'), `import "./shared/get-a.tflw"\n${call('one')}\n# about two\n${call('two')}`);
+      assert.equal(r.plan.files.get('shared/get-a.tflw'), `action get a()\n  api GET /a\n  expect status equals 200\n${last}`);
+    }
+  }
 });

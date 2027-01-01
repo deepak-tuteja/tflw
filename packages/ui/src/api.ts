@@ -311,14 +311,34 @@ export interface PlanEdit {
  * undone*, which is never false.
  */
 export interface RefactorPlan {
-  readonly op: 'move' | 'delete';
+  readonly op: 'move' | 'delete' | 'moveTest';
   readonly subject: string;
   readonly to: string | null;
   readonly importers: readonly string[];
   readonly edits: readonly PlanEdit[];
   readonly removes: readonly string[];
   readonly refusals: readonly string[];
-  readonly recovery?: 'tracked' | 'untracked' | 'unknown';
+  readonly recovery?: 'tracked' | 'changed' | 'untracked' | 'unknown';
+}
+
+// ── `M282` — what the new page does to files at once ───────────────────────────────────────────
+
+/** What doing it would do, for the page to show; nothing is written. */
+export async function plan<T>(ask: { readonly op: string }): Promise<T> {
+  const res = await fetch('/api/arrange', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask }) }));
+  const body = (await res.json()) as T & { error?: string };
+  if (!res.ok) throw new Error(body.error ?? `${res.status}`);
+  return body;
+}
+/** Does it. `undo` takes it back, for as long as nothing else was done after it. */
+export async function arrange(ask: { readonly op: string }): Promise<{ readonly undo: string } | { readonly error: string }> {
+  const res = await fetch('/api/arrange', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask, write: true }) }));
+  const body = (await res.json()) as { undo?: string; error?: string };
+  return res.ok && body.undo !== undefined ? { undo: body.undo } : { error: body.error ?? `${res.status}` };
+}
+export async function undo(id: string): Promise<{ readonly error: string } | null> {
+  const res = await fetch('/api/undo', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) }));
+  return res.ok ? null : { error: ((await res.json()) as { error?: string }).error ?? `${res.status}` };
 }
 
 export const planDelete = (path: string) => getJson<RefactorPlan>(`/api/refactor?op=delete&path=${encodeURIComponent(path)}`);

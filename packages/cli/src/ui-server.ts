@@ -47,6 +47,7 @@ import { newestRun, readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSum
 import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@tflw/runtime';
 import { discoverTests } from './project.js';
 import { buildStamp, type BuildStamp } from './buildStamp.js';
+import { arrange, type Arrange } from './ui-arrange.js';
 import { importersOf, planDelete, planMove, planMoveTest, resolveSpecifier, type RefactorPlan } from './ui-refactor.js';
 
 export const UI_DEFAULT_PORT = 4141;
@@ -1549,6 +1550,41 @@ async function applyPlan(root: string, plan: RefactorPlan, before: ReadonlyMap<s
   return { ok: true };
 }
 
+/** What a change made of each file, and what the file was: `null` is a file that is not there. */
+interface Undoable {
+  readonly id: string;
+  readonly files: ReadonlyMap<string, { readonly was: string | null; readonly is: string | null }>;
+}
+
+const textAt = async (path: string): Promise<string | null> => await readFile(path, 'utf8').catch(() => null);
+
+/** Puts every file to `to`, if each of them is still `from`. All are looked at before the first is
+ *  written, and a write that fails takes back the ones before it. */
+async function putAll(root: string, files: ReadonlyMap<string, { readonly from: string | null; readonly to: string | null }>): Promise<{ readonly status: number; readonly error: string } | null> {
+  const at = new Map<string, string>();
+  for (const [path, { from }] of files) {
+    const full = resolveWritablePath(root, path);
+    if (typeof full !== 'string') return full;
+    if ((await textAt(full)) !== from) return { status: 409, error: `${path} was changed somewhere else, so nothing was written` };
+    at.set(path, full);
+  }
+  const put = async (path: string, text: string | null): Promise<void> => {
+    if (text === null) await unlink(at.get(path)!);
+    else await atomicWrite(at.get(path)!, text);
+  };
+  const done: string[] = [];
+  try {
+    for (const [path, { to }] of files) {
+      await put(path, to);
+      done.push(path);
+    }
+  } catch (e) {
+    for (const path of done.reverse()) await put(path, files.get(path)!.from).catch(() => undefined);
+    return { status: 500, error: `the files could not be written: ${e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.message) : String(e)}` };
+  }
+  return null;
+}
+
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
@@ -1619,6 +1655,8 @@ export class UiServer {
   private readonly runs = new Map<string, LiveRun>();
   /** The browser windows open right now, by the id the page was told. */
   private readonly windows = new Map<string, ChildProcess>();
+  /** The last thing the page did to files at once, for as long as nothing came after it. */
+  private undoable: Undoable | null = null;
   private installing: Promise<{ ok: boolean; said: string }> | null = null;
   private readonly staticDir: string;
 
@@ -2518,6 +2556,35 @@ export class UiServer {
       } catch (e) {
         return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       }
+    }
+
+    // ── `M282` — what the new page does at once, and taking the last of it back ───────────────
+    if (path === '/api/arrange' && method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req)) as { ask: Arrange; write?: boolean };
+        const texts = await this.texts();
+        const plan = arrange(texts, body.ask);
+        if (body.write !== true) return json(res, 200, plan.shown);
+        if (plan.refusals.length > 0) return json(res, 409, { error: plan.refusals.join(' ') });
+        const files = new Map<string, { from: string | null; to: string | null }>([...plan.files].map(([p, to]) => [p, { from: texts.get(p) ?? null, to }]));
+        for (const p of plan.removes) files.set(p, { from: texts.get(p) ?? null, to: null });
+        const no = await putAll(this.opts.root, files);
+        if (no !== null) return json(res, no.status, { error: no.error });
+        this.undoable = { id: randomBytes(9).toString('base64url'), files: new Map([...files].map(([p, f]) => [p, { was: f.from, is: f.to }])) };
+        return json(res, 200, { undo: this.undoable.id });
+      } catch (e) {
+        return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+
+    if (path === '/api/undo' && method === 'POST') {
+      const body = JSON.parse(await readBody(req)) as { id?: string };
+      const last = this.undoable;
+      if (last === null || last.id !== body.id) return json(res, 409, { error: 'there is nothing to take back any more' });
+      const no = await putAll(this.opts.root, new Map([...last.files].map(([p, f]) => [p, { from: f.is, to: f.was }])));
+      if (no !== null) return json(res, no.status, { error: no.error });
+      this.undoable = null;
+      return json(res, 200, { ok: true });
     }
 
     if (path === '/api/move' && method === 'POST') {

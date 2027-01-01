@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProgramCheckOptions } from '@tflw/lang';
-import { getConfig, getFile, installBrowsers, putConfig, putFile } from '../api';
+import { plan, getConfig, getFile, installBrowsers, putConfig, putFile } from '../api';
 import type { KeptRun, ReportEntry, StepResult } from '../contract';
 import { chosen, KIND_NAME, type Choice, type Test } from './model';
 import { isStill, type Running } from './running';
@@ -21,6 +21,7 @@ import { mistakesIn, repaired, tidied, type Mistake } from './mistakes';
 import { offersFor, RECORD } from './offers';
 import { byPlace, carry, Lines, missingIn, needing, pageAt, placeIn, placeOf, placeOfStep, recordedIn, secretIn, secretsOf, swapPlace, without, withSecret, type Cannot, type Marks, type Place } from './recorded';
 import { CannotOpen, PlaceNote, Recorded, Recording, SecretNote } from './RecordCard';
+import { askOf, PickBar, pressedAt, ShareDialog, type Ask, type Picked, type Shown } from './Share';
 import { useWindow } from './useWindow';
 import type { Attempt } from './useProject';
 import { writtenCards } from './written';
@@ -82,6 +83,12 @@ export interface TestPageProps {
   readonly save: (files: readonly string[], over?: boolean) => void;
   readonly open: (key: string) => void;
   readonly say: (text: string, bad?: boolean) => void;
+  /** Once nothing is waiting to be saved; the reader is asked when something is. */
+  readonly settle: (then: () => void) => void;
+  /** Does it to the files at once, and says so with a way back. */
+  readonly arrange: (ask: Ask, said: string) => void;
+  /** The files that hold shared steps. */
+  readonly shared: readonly string[];
   /** Where the project's pages are, or null. */
   readonly web: string | null;
   readonly env: string;
@@ -104,7 +111,7 @@ interface Rec extends Marks {
   readonly missed: readonly string[];
 }
 
-export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save: saveFiles, open, say, web, env, recordNext, attempt, scratch, ignored }: TestPageProps): ReactNode {
+export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save: saveFiles, open, say, web, env, recordNext, attempt, scratch, ignored, settle, arrange, shared }: TestPageProps): ReactNode {
   const { file } = test;
   const [picked, setPicked] = useState<number | null>(null);
   const [chose, setChose] = useState<number | null>(null);
@@ -388,6 +395,34 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
       </>
     );
   };
+  // ---- sharing steps ----
+  const [sharing, setSharing] = useState<{ readonly picked: Picked; readonly shown: Shown; readonly asked: boolean } | null>(null);
+  const shareAsk = useRef(0);
+  const shareFrom = (picked: Picked): void => {
+    const mine = ++shareAsk.current;
+    plan<Shown>(askOf(picked, shared[0] ?? 'shared/steps.tflw')).then((shown) => {
+      if (shareAsk.current === mine) setSharing({ picked: { ...picked, from: shown.from, to: shown.to }, shown, asked: false });
+    }, (e: unknown) => say(e instanceof Error ? e.message : String(e), true));
+  };
+  /** A statement's place among the steps of the test itself: one written under another goes with it. */
+  const topOf = (d: edit.Decl, st: number): number => d.body.slice(0, st + 1).filter((s) => s.parent === -1).length - 1;
+  const share = (st: number): void => {
+    commit();
+    settle(() => {
+      const t = store.text(file);
+      const d = t === null ? null : declIn(t);
+      if (d === null) return;
+      if (view !== 'steps') toView('steps');
+      shareFrom({ path: file, test: d.name, line: d.head, from: topOf(d, st) });
+    });
+  };
+  const stopSharing = (): void => {
+    shareAsk.current += 1;
+    setSharing(null);
+  };
+  // What was picked is counted in the text it was picked in.
+  useEffect(() => setSharing(null), [text, run === null, view]);
+
   const askAdd = (after: number): void => {
     commit();
     setAsks({ kind: 'add', after });
@@ -431,6 +466,10 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   const act = useRef<(key: string, e: KeyboardEvent) => boolean>(() => false);
   act.current = (key, e) => {
     if (key === 'escape') {
+      if (sharing !== null) {
+        stopSharing();
+        return true;
+      }
       if (win.now === null) return false;
       if (win.now.checking) win.check(false);
       else void win.stop();
@@ -439,6 +478,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
       commit();
       save([file]);
     } else if (!can) return false;
+    else if (sharing !== null) return false;
     else if (key === 'undo') {
       if (editing !== null) setEditing(null);
       store.undo(file);
@@ -667,6 +707,11 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
                   recorded={new Set(recorded.map((r) => r.st))}
                   takeOut={takeOut}
                   noteFor={noteFor}
+                  share={share}
+                  sharing={sharing === null ? null : {
+                    has: (st) => topOf(decl!, st) >= sharing.picked.from && topOf(decl!, st) < sharing.picked.to!,
+                    press: (st) => shareFrom({ ...sharing.picked, ...pressedAt(topOf(decl!, st), { from: sharing.picked.from, to: sharing.picked.to! }) }),
+                  }}
                   record={test.kind === 'browser' && rec === null ? () => record(decl!.body.length - 1) : null}
                   card={marks === null ? null : { under: placeOf(marks, decl!), node: recording !== null ? <Recording now={recording} count={recorded.length} missed={rec!.missed} check={win.check} stop={() => void win.stop()} />
                     : rec!.cannot !== null ? <CannotOpen cannot={rec!.cannot} at={`${web ?? ''}${pageAt(decl!, placeOf(marks, decl!) + 1, table, row).path}`} env={env} close={() => setRec(null)} again={() => record(placeOf(marks, decl!))}
@@ -723,6 +768,8 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
             )}
           </div>
         )}
+        {sharing !== null && !sharing.asked && <PickBar shown={sharing.shown} cancel={stopSharing} next={() => setSharing({ ...sharing, asked: true })} />}
+        {sharing?.asked === true && <ShareDialog picked={sharing.picked} first={sharing.shown} files={shared} close={stopSharing} done={(ask, n) => arrange(ask, `Shared. ${plural(n, 'test')} now ${n === 1 ? 'uses' : 'use'} “${ask.name}”.`)} />}
         {can && asks?.kind === 'settings' && <SettingsDialog head={edit.headOf(text, decl)} sessions={sessions} load={load} close={() => setAsks(null)} done={(h) => change(edit.setHead(text, decl, h))} />}
         {can && asks?.kind === 'table' && <TableDialog literals={edit.literalsOf(decl)} line={(l) => `line ${decl.body[l.at]!.line}: ${decl.body[l.at]!.source.split('\n')[0]!}`} close={() => setAsks(null)} done={(picks) => { change(edit.makeTable(text, decl, picks)); if (view === 'source') toView('steps'); }} />}
         {can && asks?.kind === 'note' && decl.body[asks.st] !== undefined && <NoteDialog note={decl.body[asks.st]!.note} close={() => setAsks(null)} done={(n) => change(edit.setNote(text, decl.body[asks.st]!, n))} />}

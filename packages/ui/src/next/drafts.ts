@@ -61,6 +61,16 @@ export class Drafts {
     else if (had?.etag !== view.etag) this.#tell();
   }
 
+  /** Every file it knows, again: something was done to them that was not a change made here. */
+  async again(): Promise<void> {
+    await Promise.all([...this.#disk.keys()].map(async (file) => {
+      const view = await getFile(file).catch(() => null);
+      if (view === null) this.#disk.delete(file);
+      else this.#disk.set(file, view);
+    }));
+    this.#tell();
+  }
+
   /** `typing` is one change for as long as it goes on; `same` belongs to the change before it. */
   change(file: string, text: string, how: 'new' | 'typing' | 'same' = 'new'): void {
     const draft = this.#drafts.get(file);

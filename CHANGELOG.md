@@ -34,6 +34,10 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 
 ### Fixed
 
+- **`tflw refactor apply` no longer deletes the line after the steps it moves.** It did when the last of
+  them was a request with `header` lines under it, or a block: the next step went with them, or the next
+  comment, and the test went on without it. The same extraction in an editor did too. If you have used
+  either on such steps, compare those tests with the version before.
 - **Ctrl-C keeps the whole report of a run that had opened a browser.** The browser library ended the
   process while the report was being written, so the kept run had half of it, or none. Stop in `tflw ui`
   did the same.

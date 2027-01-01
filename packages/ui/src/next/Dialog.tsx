@@ -27,7 +27,7 @@ export function Dialog({ label, className, close, children }: { readonly label: 
   );
 }
 
-const Foot = ({ ok, close, disabled = false, more }: { readonly more?: ReactNode; readonly ok: string; readonly close: () => void; readonly disabled?: boolean }): ReactNode => (
+export const Foot = ({ ok, close, disabled = false, more }: { readonly more?: ReactNode; readonly ok: string; readonly close: () => void; readonly disabled?: boolean }): ReactNode => (
   <div className="ft">
     <button type="button" className="b q" onClick={close}>Cancel</button>
     {more}
@@ -35,7 +35,7 @@ const Foot = ({ ok, close, disabled = false, more }: { readonly more?: ReactNode
   </div>
 );
 
-const Field = ({ label, value, set, hint, list, start = false, number = false }: { readonly label: string; readonly value: string; readonly set: (v: string) => void; readonly hint?: string; readonly list?: string; readonly start?: boolean; readonly number?: boolean }): ReactNode => (
+export const Field = ({ label, value, set, hint, list, start = false, number = false }: { readonly label: string; readonly value: string; readonly set: (v: string) => void; readonly hint?: string; readonly list?: string; readonly start?: boolean; readonly number?: boolean }): ReactNode => (
   <label className="fl">
     {label}
     <input value={value} placeholder={hint} list={list} data-start={start || undefined} autoComplete="off" spellCheck={false} inputMode={number ? 'numeric' : undefined} onChange={(e) => set(e.target.value)} />
@@ -50,6 +50,19 @@ export function NoteDialog({ note, close, done }: { readonly note: string; reado
         <h2>Note above this line</h2>
         <Field label="What should a reader know?" value={text} set={setText} start />
         <Foot ok="Done" close={close} />
+      </form>
+    </Dialog>
+  );
+}
+
+/** Before something is done to the files themselves. */
+export function SaveFirstDialog({ files, close, done }: { readonly files: readonly string[]; readonly close: () => void; readonly done: () => void }): ReactNode {
+  return (
+    <Dialog label="Save your changes first?" close={close}>
+      <form className="nt" data-save-first onSubmit={(e) => { e.preventDefault(); close(); done(); }}>
+        <h2>Save your changes first?</h2>
+        <p>This works on the files as they are saved. Not saved yet: {files.join(', ')}.</p>
+        <Foot ok="Save and go on" close={close} />
       </form>
     </Dialog>
   );

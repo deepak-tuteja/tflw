@@ -12,7 +12,7 @@ import { Inside, kept, Words } from './StepList';
 import type { Place } from './recorded';
 import type { WrittenCard, WrittenLine } from './written';
 
-const Ticked = ({ text }: { readonly text: string }): ReactNode => text.split(/`([^`]+)`/).map((s, i) => (i % 2 === 1 ? <code key={i}>{s}</code> : s));
+export const Ticked = ({ text }: { readonly text: string }): ReactNode => text.split(/`([^`]+)`/).map((s, i) => (i % 2 === 1 ? <code key={i}>{s}</code> : s));
 
 /** What tflw says about a line, and the button when it knows the right word. */
 export function MistakeCard({ m, fix }: { readonly m: Mistake; readonly fix: (m: Mistake) => void }): ReactNode {
@@ -148,10 +148,14 @@ export interface EditStepsProps {
   readonly card: { readonly under: number; readonly node: ReactNode } | null;
   /** Opens a window to record in, at the end of the test. */
   readonly record: (() => void) | null;
+  /** Begins picking the steps to share, with this one. */
+  readonly share: (st: number) => void;
+  /** While they are picked: which ones are, and what a press on one does. */
+  readonly sharing: { readonly has: (st: number) => boolean; readonly press: (st: number) => void } | null;
 }
 
 export function EditSteps(p: EditStepsProps): ReactNode {
-  const { cards, body, entry, sel, editing, mistakes } = p;
+  const { cards, body, entry, sel, editing, mistakes, sharing } = p;
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const more = (st: number): readonly { readonly items: readonly Item[] }[] => {
@@ -163,6 +167,7 @@ export function EditSteps(p: EditStepsProps): ReactNode {
         ...(check ? [] : [{ label: 'Add a check', pick: () => p.addCheck(st) }]),
         { label: 'Duplicate', pick: () => p.copy(st) },
         { label: body[st]!.note === '' ? 'Add a note' : 'Edit the note', pick: () => p.note(st) },
+        { label: 'Share these steps…', pick: () => p.share(st) },
       ] },
       { items: [
         ...(neighbour(body, st, -1) === null ? [] : [{ label: 'Move up', pick: () => p.move(st, -1) }]),
@@ -180,8 +185,8 @@ export function EditSteps(p: EditStepsProps): ReactNode {
       <div key={l.st === -1 ? `r${l.at}` : l.st}>
         {l.note !== '' && <p className="memo">{l.note}</p>}
         <div
-          className={`rw ${look}${over === l.st && dragged !== null && dragged !== l.st ? ' over' : ''}${wrong.length > 0 ? ' wrong' : ''}${p.recorded.has(l.st) ? ' rec' : ''}`}
-          draggable={l.st !== -1 && editing === null}
+          className={`rw ${look}${over === l.st && dragged !== null && dragged !== l.st ? ' over' : ''}${wrong.length > 0 ? ' wrong' : ''}${p.recorded.has(l.st) ? ' rec' : ''}${sharing?.has(l.st) === true ? ' pk' : ''}`}
+          draggable={l.st !== -1 && editing === null && sharing === null}
           onDragStart={(e) => {
             setDragged(l.st);
             e.dataTransfer.effectAllowed = 'move';
@@ -203,15 +208,15 @@ export function EditSteps(p: EditStepsProps): ReactNode {
             setOver(null);
           }}
         >
-          {l.st !== -1 && <span className="gp" aria-hidden="true">⠿</span>}
-          <button type="button" className={`${how} ${look}`} data-line={l.line} data-st={l.st === -1 ? undefined : l.st} aria-current={l.st !== -1 && l.st === sel ? 'step' : undefined} onClick={() => (l.st === -1 ? p.pick(l.at) : p.open(l.st))}>
+          {l.st !== -1 && sharing === null && <span className="gp" aria-hidden="true">⠿</span>}
+          <button type="button" className={`${how} ${look}`} data-line={l.line} data-st={l.st === -1 ? undefined : l.st} aria-current={l.st !== -1 && l.st === sel ? 'step' : undefined} aria-pressed={sharing === null || l.st === -1 ? undefined : sharing.has(l.st)} onClick={() => (l.st === -1 ? p.pick(l.at) : sharing !== null ? sharing.press(l.st) : p.open(l.st))}>
             {how === 'ck' && <u aria-hidden="true">{look === 'ok' ? (l.source.startsWith('capture') ? '↳' : '✓') : look === 'bad' ? '✗' : look === 'new' ? '●' : '·'}</u>}
             <span className="sr">{said}: </span>
             <Words source={l.source} />
             <small>{how === 'hd' ? (s === null ? (steps === 0 ? '' : said) : `${s.response === undefined ? '' : `${s.response.status} · `}${took(s.response?.durationMs ?? s.durationMs)}`) : s === null || how === 'sub' ? '' : kept(s)}</small>
           </button>
           {p.recorded.has(l.st) && <button type="button" className="rx" data-take={l.st} aria-label={`Take out line ${l.line}`} title="Take it out" onClick={() => p.takeOut(l.st)}>✕</button>}
-          {l.st !== -1 && !p.recorded.has(l.st) && <Menu label={`More for line ${l.line}`} className="mo" sign="⋯" groups={more(l.st)} />}
+          {l.st !== -1 && sharing === null && !p.recorded.has(l.st) && <Menu label={`More for line ${l.line}`} className="mo" sign="⋯" groups={more(l.st)} />}
         </div>
         {l.st !== -1 && / body \{./.test(l.source) && how === 'hd' && <p className="sent">sends {l.source.slice(l.source.indexOf('{'))}</p>}
         {l.st !== -1 && p.noteFor(l.st)}
@@ -242,15 +247,15 @@ export function EditSteps(p: EditStepsProps): ReactNode {
               <Inside steps={c.inside} />
             </div>
             {entry !== null && editing === null && explains(entry, [...lines.map((l) => l.step), ...c.inside]) && <Why entry={entry} />}
-            {own && editing === null && <button type="button" className="ins" data-add-after={lastOwn} aria-label={`Add after line ${body[lastOwn]!.to}`} title="Add here" onClick={() => p.add(lastOwn)}><b>+</b></button>}
+            {own && editing === null && sharing === null && <button type="button" className="ins" data-add-after={lastOwn} aria-label={`Add after line ${body[lastOwn]!.to}`} title="Add here" onClick={() => p.add(lastOwn)}><b>+</b></button>}
           </li>,
           i === holder && card,
         ];
       })}
-      <li className="two">
+      {sharing === null && <li className="two">
         <button type="button" className="addb" data-add onClick={() => p.add(body.length - 1)}>+ Add a step or check <kbd>/</kbd></button>
         {p.record !== null && <button type="button" className="addb" data-record onClick={p.record}><span><i className="ro" />Record in a browser</span></button>}
-      </li>
+      </li>}
     </ol>
   );
 }

@@ -232,7 +232,7 @@ const ELIGIBLE_STEP_TYPES: ReadonlySet<Step['type']> = new Set([
   'CaptureStmt',
 ]);
 
-interface StepAnalysis {
+export interface StepAnalysis {
   readonly shape: unknown;
   readonly literals: Literals;
   /** The step names a variable that cannot become a parameter, so it fits only a window that binds
@@ -242,7 +242,7 @@ interface StepAnalysis {
 
 type StepShape = Omit<StepAnalysis, 'loose'>;
 
-function spanKey(span: Span): string {
+export function spanKey(span: Span): string {
   return `${span.start.offset}:${span.end.offset}`;
 }
 
@@ -284,7 +284,7 @@ function hasUnrescuableFreeRef(step: Step, literals: Literals): boolean {
 
 /** Structural shape (JSON-stable-stringified by the caller) plus every masked literal, in
  * traversal order. Returns `null` for an ineligible step type. */
-function analyzeStep(step: Step): StepAnalysis | null {
+export function analyzeStep(step: Step): StepAnalysis | null {
   if (!ELIGIBLE_STEP_TYPES.has(step.type)) return null;
   const literals: Literals = [];
   const analysis = analyzeEligibleStep(step, literals);
@@ -424,7 +424,7 @@ function analyzeEligibleStep(step: Step, literals: Literals): StepShape | null {
 const MIN_LEN = 3;
 const MAX_LEN = 12;
 
-interface TestSlot {
+export interface TestSlot {
   readonly entry: SuiteEntry;
   readonly test: TestDecl;
   /** Precomputed per-step analysis, `null` for an ineligible step (never joins a window). */
@@ -439,11 +439,11 @@ interface WindowOcc {
 }
 
 /** A node's structure with every span dropped, so two occurrences compare by what they say. */
-function spanFree(node: unknown): unknown {
+export function spanFree(node: unknown): unknown {
   return JSON.parse(JSON.stringify(node, (key, value: unknown) => (/span$/i.test(key) ? undefined : value)));
 }
 
-function stableKey(shapes: readonly unknown[]): string {
+export function stableKey(shapes: readonly unknown[]): string {
   return JSON.stringify(shapes);
 }
 
@@ -458,7 +458,20 @@ function readsResponseAfter(body: readonly Step[], from: number): boolean {
   return false;
 }
 
-const boundBy = (steps: readonly Step[]): string[] => [...new Set(steps.flatMap((s) => (s.type === 'LetStmt' || s.type === 'CaptureStmt' ? [s.name] : [])))];
+/** Every name these steps bind, the ones bound inside a block among them: a block's steps share the
+ *  test's scope. */
+export function boundBy(steps: readonly Step[]): string[] {
+  const out = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (value === null || typeof value !== 'object') return;
+    const node = value as { readonly type?: unknown; readonly name?: unknown };
+    if ((node.type === 'LetStmt' || node.type === 'CaptureStmt' || node.type === 'DownloadBlock') && typeof node.name === 'string') out.add(node.name);
+    Object.values(value).forEach(visit);
+  };
+  visit(steps);
+  return [...out];
+}
 
 /** Whether every variable the window names is bound in it before it is read, or sits in a literal
  *  that can become a parameter — asked of the whole window, by the checker's own walk. */
@@ -469,7 +482,7 @@ function windowBindsItsOwn(window: readonly Step[], analyses: readonly StepAnaly
 
 /** The literals of a window that read a name the window itself binds. One of them can be copied into
  *  the action, and can never be an argument: at the call site the name does not exist yet. */
-function literalsReadingTheWindow(window: readonly Step[]): ReadonlySet<string> {
+export function literalsReadingTheWindow(window: readonly Step[]): ReadonlySet<string> {
   const count = (refs: readonly { readonly span: Span }[]): Map<string, number> => {
     const out = new Map<string, number>();
     for (const d of refs) out.set(spanKey(d.span), (out.get(spanKey(d.span)) ?? 0) + 1);
@@ -485,7 +498,7 @@ function literalsReadingTheWindow(window: readonly Step[]): ReadonlySet<string> 
  * of the test and the file's own `after` steps, which share the test's scope; a name bound again
  * before it is read is not the window's any more, and the checker's walk is what knows that.
  */
-function readAfter(slot: TestSlot, start: number, len: number): string[] {
+export function readAfter(slot: TestSlot, start: number, len: number): string[] {
   const names = boundBy(slot.test.body.slice(start, start + len));
   if (names.length === 0) return [];
   const rest = [
@@ -508,7 +521,7 @@ function claimWindow(claimed: boolean[][], slotIdx: number, start: number, len: 
   for (let i = start; i < start + len; i++) claimed[slotIdx]![i] = true;
 }
 
-function rangesOverlap(aStart: number, aLen: number, bStart: number, bLen: number): boolean {
+export function rangesOverlap(aStart: number, aLen: number, bStart: number, bLen: number): boolean {
   return aStart < bStart + bLen && bStart < aStart + aLen;
 }
 
@@ -734,7 +747,7 @@ export function relativePosix(fromDir: string, to: string): string {
 /** Does the action this hint proposes stand on its own — parse, and resolve every variable it
  * references against nothing but its own parameters? A generated action that doesn't parse is
  * likewise not offered: a proposal the user cannot apply cleanly is worse than no proposal. */
-function actionIsSelfContained(actionSource: string): boolean {
+export function actionIsSelfContained(actionSource: string): boolean {
   const lexed = lex(actionSource);
   if (lexed.diagnostics.some((d) => d.severity === 'error')) return false;
   const parsed = parse(lexed.tokens);
@@ -784,7 +797,7 @@ function dedupeName(base: string, used: Set<string>): string {
 // Building a hint from a cluster of matching windows
 // ---------------------------------------------------------------------------
 
-interface DraftHint {
+export interface DraftHint {
   readonly length: number;
   readonly occurrences: readonly ReuseOccurrence[];
   readonly actionName: string;
@@ -838,15 +851,15 @@ function buildHint(slots: readonly TestSlot[], length: number, occs: readonly Wi
   const occurrences: ReuseOccurrence[] = occs.map((occ, occIdx) => {
     const steps = stepsOf(occ);
     const first = steps[0]!;
-    const last = steps[steps.length - 1]!;
+    const end = stepEnd(sourceOf(occ), steps[steps.length - 1]!);
     const args: string[] = [];
     for (let i = 0; i < slotCount; i++) if (flatParamNames[i] !== null) args.push(perOccTexts[occIdx]![i]!);
     return {
       path: slots[occ.slotIdx]!.entry.path,
       testName: slots[occ.slotIdx]!.test.name.value,
       startLine: first.span.start.line,
-      endLine: last.span.end.line,
-      span: { start: first.span.start, end: last.span.end },
+      endLine: end.line,
+      span: { start: first.span.start, end },
       args,
       keeps: occ.keeps,
     };
@@ -873,7 +886,7 @@ function finalizeHint(id: string, actionName: string, draft: DraftHint, imports:
 }
 
 /** camelCase from free text: strip non-alnum, lowercase-first-word + capitalize the rest. */
-function camelize(text: string): string {
+export function camelize(text: string): string {
   const words = text
     .split(/[^a-zA-Z0-9]+/)
     .filter((w) => w.length > 0)
@@ -886,7 +899,7 @@ function camelize(text: string): string {
 }
 
 /** kebab-case from a space-separated action name, for its `shared/<slug>.tflw` file name. */
-function kebab(actionName: string): string {
+export function kebab(actionName: string): string {
   return actionName
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -946,7 +959,7 @@ function words(text: string): string {
 /** Splice occurrence 0's own source text verbatim, replacing every literal that became a
  * parameter with `{paramName}` — everything else (structural text, identical literals, original
  * spacing/quoting) is copied through byte-for-byte. */
-function renderActionSource(actionName: string, draft: DraftHint, imports: readonly string[] = []): string {
+export function renderActionSource(actionName: string, draft: DraftHint, imports: readonly string[] = []): string {
   const { templateEntry, templateSteps, templateParamNames, params } = draft;
   const first = templateSteps[0]!;
   const last = templateSteps[templateSteps.length - 1]!;
@@ -954,12 +967,11 @@ function renderActionSource(actionName: string, draft: DraftHint, imports: reado
   // this slice carries its own real leading whitespace (it's a full line), so the first one must
   // too, or `normalizeIndent`'s min-indent calc sees a bogus 0 and double-indents everything else.
   const startOff = lineStartOffset(templateEntry.source, first.span.start.offset);
-  const endOff = last.span.end.offset;
+  const endOff = stepEnd(templateEntry.source, last).offset;
 
   const replacements: { start: number; end: number; text: string }[] = [];
   templateSteps.forEach((step, i) => {
-    const analysis = analyzeStep(step)!;
-    analysis.literals.forEach((lit, j) => {
+    (analyzeStep(step)?.literals ?? []).forEach((lit, j) => {
       const paramName = templateParamNames[i]![j];
       if (paramName !== null) replacements.push({ start: lit.span.start.offset, end: lit.span.end.offset, text: `{${paramName}}` });
     });
@@ -1005,7 +1017,7 @@ function renderDiffPreview(
   const lines: string[] = [];
   lines.push(`reuse[${id}]: ${occurrences.length} occurrences of a similar ${length}-step sequence`);
   for (const occ of occurrences) lines.push(`  --> ${occ.path}:${occ.startLine} (test "${occ.testName}")`);
-  lines.push(`  = proposed: action ${actionName}(${params.join(', ')}) in ${actionFile}${gives === null ? '' : `, which gives ${gives}`}`);
+  lines.push(`  = proposed: action ${actionName}(${params.join(', ')}) in ${actionFile}${gives === null ? '' : ` (gives ${gives})`}`);
   for (const occ of occurrences) lines.push(`  = call site: ${renderCallLine(actionName, occ)}`);
   lines.push(`  = apply: tflw refactor apply ${id}`);
   return lines.join('\n');
@@ -1019,6 +1031,18 @@ function renderDiffPreview(
 function lineStartOffset(source: string, offset: number): number {
   const i = source.lastIndexOf('\n', offset - 1);
   return i === -1 ? 0 : i + 1;
+}
+
+/** Where a step's own text ends. The span of a step with lines under it runs on to the next step, over the blank lines and the
+ *  comment that belong to that one; a comment set deeper than the step is still the block's. */
+export function stepEnd(source: string, step: Step): Span['end'] {
+  const from = lineStartOffset(source, step.span.start.offset);
+  const lines = source.slice(from, step.span.end.offset).split('\n');
+  const indent = step.span.start.column - 1;
+  while (lines.length > 1 && /^\s*(#|$)/.test(lines.at(-1)!) && (lines.at(-1)!.trim() === '' || lines.at(-1)!.search(/\S/) <= indent)) lines.pop();
+  const last = lines.at(-1)!.trimEnd();
+  const offset = from + lines.slice(0, -1).reduce((n, l) => n + l.length + 1, 0) + last.length;
+  return { offset, line: step.span.start.line + lines.length - 1, column: last.length + 1 };
 }
 
 function lineEndOffset(source: string, offset: number): number {

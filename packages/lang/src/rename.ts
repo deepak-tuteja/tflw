@@ -51,7 +51,7 @@ const declares = (p: Program, name: string): boolean => namesIn(p, 'action').inc
 
 /** Can this be declared, and then used where a step can stand? Asked of the parser, so a name that
  *  starts with a word of the language, or reads as two things, is refused before it is written. */
-function usable(kind: Kind, name: string): boolean {
+export function usable(kind: Kind, name: string): boolean {
   if (name !== name.trim() || /\s{2}|\n/.test(name)) return false;
   const text = kind === 'action' ? `action ${name}()\n  log "x"\n\ntest "t"\n  ${name}()\n  let x = ${name}()\n` : `element ${name} = css "x"\n\ntest "t"\n  click ${name}\n`;
   const { tokens, diagnostics: unlexed } = lex(text);

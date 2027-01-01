@@ -2,7 +2,7 @@
 // on and the runs kept.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { getResults } from '../api';
+import { arrange, getResults, undo } from '../api';
 import type { RunReport } from '../contract';
 import { Side } from './Side';
 import { TestPage } from './TestPage';
@@ -14,7 +14,7 @@ import type { ProgramCheckOptions } from '@tflw/lang';
 import { countsOf, keyOf, type Choice, type Test } from './model';
 import { Drafts, useDrafts } from './drafts';
 import { append, declNamed, declsOf, namesOf } from './edit';
-import { KeysDialog, NewTestDialog, type NewTest } from './Dialog';
+import { KeysDialog, NewTestDialog, SaveFirstDialog, type NewTest } from './Dialog';
 import { mistakesIn } from './mistakes';
 import { pressed } from './keys';
 import { withNew } from './written';
@@ -55,9 +55,9 @@ export function App(): ReactNode {
   // From the moment a file is written until the project is read again, a new test is in neither.
   const now = useMemo(() => (saving ? held.current : withNew(saved, drafts)), [saving, saved, drafts]);
   held.current = now;
-  const [asking, setAsking] = useState<'keys' | 'new' | null>(null);
+  const [asking, setAsking] = useState<'keys' | 'new' | { readonly then: () => void } | null>(null);
   const [find, setFind] = useState(0);
-  const [toast, setToast] = useState<{ readonly text: string; readonly bad: boolean } | null>(null);
+  const [toast, setToast] = useState<{ readonly text: string; readonly bad: boolean; readonly undo?: string } | null>(null);
   const say = useCallback((text: string, bad = false) => setToast({ text, bad }), []);
   /** What the open test may be called next, the likeliest first: its name or its row was changed. */
   const follow = useRef<readonly string[]>([]);
@@ -152,6 +152,34 @@ export function App(): ReactNode {
     say(r.files.length === 1 ? `Saved to ${r.files[0]!}` : `Saved ${r.files.length} files`);
     return true;
   }, [store, where, renamed, refresh, say]);
+  const settle = useCallback((then: () => void) => {
+    if (store.state().drafts.size === 0) then();
+    else setAsking({ then });
+  }, [store]);
+  /** After something was done to the files: everything that was read from them, again. */
+  const reread = useCallback(async () => {
+    await store.again();
+    await refresh();
+  }, [store, refresh]);
+  const doArrange = useCallback(async (ask: { readonly op: string }, text: string) => {
+    setSaving(true);
+    const r = await arrange(ask).catch((e: unknown) => ({ error: String(e) }));
+    if (!('error' in r)) await reread();
+    setSaving(false);
+    setToast('error' in r ? { text: r.error, bad: true } : { text, bad: false, undo: r.undo });
+  }, [reread]);
+  const takeBack = useCallback(async (id: string) => {
+    setSaving(true);
+    const no = await undo(id).catch((e: unknown) => ({ error: String(e) }));
+    if (no === null) await reread();
+    setSaving(false);
+    say(no === null ? 'Back as it was.' : `It could not be taken back: ${no.error}.`, no !== null);
+    document.getElementById('main')?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }, [reread, say]);
+  // The way back is there until something else is changed.
+  useEffect(() => {
+    if (drafts.size > 0) setToast((t) => (t?.undo === undefined ? t : null));
+  }, [drafts]);
   /** One test keeps the reader on it; anything more is watched from the wall, as it is now. What runs
    *  is what is written, so the changes to it are saved first. */
   const begin = useCallback((c: Choice) => {
@@ -187,7 +215,7 @@ export function App(): ReactNode {
     go({ ...where, name: key.slice(key.indexOf('\u0000') + 1) }, true);
   }, [where, tests, old, run, go]);
   useEffect(() => {
-    if (toast === null) return;
+    if (toast === null || toast.undo !== undefined) return;
     const timer = setTimeout(() => setToast(null), toast.bad ? 7000 : 3600);
     return () => clearTimeout(timer);
   }, [toast]);
@@ -300,6 +328,8 @@ export function App(): ReactNode {
   const same = old === null || (test?.entry?.sourceHash !== undefined && now.find((t) => t.key === test.key)?.entry?.sourceHash === test.entry.sourceHash);
   const sessions = read.project.authorization.sessions.filter((s) => s.outOfScope === null).map((s) => s.name);
   const files = read.project.files.filter((f) => f.tests.length > 0 || f.crawls.length > 0).map((f) => f.path);
+  // The ones with nothing else in them come first: a test's own file is rarely the place.
+  const shared = read.project.files.filter((f) => f.actions.length > 0).sort((a, b) => a.tests.length - b.tests.length).map((f) => f.path);
   const banner = old !== null && <Looking run={old} back={() => pick(null)} />;
   return (
     <Accept.Provider value={accepting}>
@@ -386,6 +416,9 @@ export function App(): ReactNode {
                   save={(files, over) => void save(files, over)}
                   open={openKey}
                   say={say}
+                  settle={settle}
+                  arrange={(ask, text) => void doArrange(ask, text)}
+                  shared={shared}
                   web={read.project.webBaseUrl}
                   env={env?.name ?? ''}
                   recordNext={recordNext}
@@ -404,8 +437,12 @@ export function App(): ReactNode {
             <button type="button" className="b p s" onClick={() => void save([...drafts.keys()])}>Save</button>
           </div>
         )}
-        {toast !== null && <div className={`toast${toast.bad ? ' bad' : ''}`} data-toast>{toast.text}</div>}
+        {toast !== null && <div className={`toast${toast.bad ? ' bad' : ''}`} data-toast>
+          {toast.text}
+          {toast.undo !== undefined && <><button type="button" onClick={() => void takeBack(toast.undo!)}>Undo</button><button type="button" aria-label="Close this message" onClick={() => setToast(null)}>✕</button></>}
+        </div>}
         <p className="sr" role="alert">{toast?.text}</p>
+        {asking !== null && typeof asking === 'object' && <SaveFirstDialog files={[...drafts.keys()]} close={() => setAsking(null)} done={() => void save([...store.state().drafts.keys()]).then((ok) => ok && asking.then())} />}
         {asking === 'keys' && <KeysDialog close={() => setAsking(null)} />}
         {asking === 'new' && (
           <NewTestDialog
