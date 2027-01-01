@@ -41,6 +41,7 @@ import {
   LENSES,
   lensesOfTest,
   lensesOfCrawl,
+  writtenNameOf,
   SPEC_MANIFEST_VERSION,
   specConstructs,
   type Program,
@@ -1586,6 +1587,12 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
   const runnable = sharded
     .map(({ file, source, program: fileProgram }) => {
       const relFile = relative(cwd, file);
+      // A table's row is reported under its own name (`invite a admin`), and only the written one
+      // (`invite a {role}`) is in the file. Compared as they stood, a failing row was never found
+      // again: alone it was `none of the previously-failed tests were found`, and beside another
+      // failure it was left out without a word.
+      const written = [...fileProgram.tests, ...(fileProgram.crawls ?? [])].map((d) => d.name.value);
+      const failedHere = failedSet && new Set([...failedSet].filter((k) => k.startsWith(`${relFile}::`)).map((k) => writtenNameOf(written, k.slice(relFile.length + 2))));
       // M137c — the same three filters over `crawls`, and they have to be the same three. A crawl is a
       // named top-level declaration that sends traffic, so `--only "one test"` leaving every crawl in
       // the file running would be a filter that quietly widens what a run does; `--failed` finds one
@@ -1596,7 +1603,7 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
         tagsKeep(args.tags, d.tags) &&
         (!args.kinds || lenses().some((l) => args.kinds!.includes(l))) &&
         (!args.only || d.name.value === args.only) &&
-        (!failedSet || failedSet.has(`${relFile}::${d.name.value}`));
+        (!failedHere || failedHere.has(d.name.value));
       // Destructured out of the spread rather than overwritten in it: `crawls` is absent-when-empty
       // (`ast.ts`), so a program whose every crawl was filtered away has to be shaped like one that
       // never had any — and `...fileProgram` would otherwise put the unfiltered list back.
@@ -1738,7 +1745,10 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
   // unless `watchOpts` says otherwise (M5, `RunCommandWatchOptions` above). Engine (`--browser`,
   // D11) and headed mode (`--headed`, M3c) are run-level, resolved once here; `viewport` comes from
   // `tflw.config` (M3c).
-  const browserManager = watchOpts?.browserManager ?? new BrowserManager({ engine: browserEngine, headless: !args.headed, viewport: resolved.viewport });
+  // `ownsInterrupt`: `onSigint` above lets the tests in flight finish and writes the report. Playwright's
+  // own handler ended the process while that was being written, so a stopped run that had opened a
+  // browser kept half a report, or none.
+  const browserManager = watchOpts?.browserManager ?? new BrowserManager({ engine: browserEngine, headless: !args.headed, viewport: resolved.viewport, ownsInterrupt: watchOpts === undefined });
   watchOpts?.onBrowserManagerReady?.(browserManager);
 
   // M130b (D331/D332) — one collector for the whole invocation, beside `sessionCache` and
@@ -2737,7 +2747,7 @@ async function uiCommand(argv: string[]): Promise<number> {
     if (m[2] !== undefined) loaderFlags.push(`--${m[1]}=${absolute(m[2])}`);
     else loaderFlags.push(a, absolute(process.execArgv[++i] ?? ''));
   }
-  const server = new UiServer({ root: parsed.root, cliEntry: process.argv[1]!, execArgv: loaderFlags });
+  const server = new UiServer({ root: parsed.root, cliEntry: process.argv[1]!, execArgv: loaderFlags, ...(parsed.next ? { page: 'next.html' as const } : {}) });
   let port: number;
   try {
     port = await server.listen(parsed.port);

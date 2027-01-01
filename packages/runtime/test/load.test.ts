@@ -1153,7 +1153,7 @@ test('`M146-01` (`M147f`): a saturated run does NOT flip a threshold it can grad
   assert.equal(merged.inconclusive, true);
 });
 
-test('an already-aborted signal runs zero iterations and flags aborted/abortedMessage', async () => {
+test('an already-aborted signal starts no load test, lists none, and flags aborted/abortedMessage', async () => {
   const server = await startFixtureServer({ '/health': (_req, res) => json(res, 200, { ok: true }) });
   const source = 'test "S"\n  ramp to 5 users over 5000ms\n  api GET /health\n  expect status equals 200\n';
   const { program } = parseSource(source);
@@ -1162,7 +1162,8 @@ test('an already-aborted signal runs zero iterations and flags aborted/abortedMe
   const report = await runWorkload(program, testConfig(server.baseUrl), { source, abortSignal: controller.signal });
   assert.equal(report.aborted, true);
   assert.match(report.abortedMessage!, /^aborted at \d+s of 5s planned$/, report.abortedMessage);
-  assert.equal(report.scenarios[0]!.metrics.iterations, 0);
+  // Listed, it measured nothing, so its limits read as not met and a stopped run called it a failure.
+  assert.deepEqual(report.scenarios, []);
   await server.close();
 });
 

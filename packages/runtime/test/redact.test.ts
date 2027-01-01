@@ -162,7 +162,7 @@ test('the same late-secret run, replayed through the event stream: `redactEvent`
 
   const persisted = collected.map((e) => redactEvent(e, redactor));
   const kinds = new Set(persisted.map((e) => e.type));
-  assert.deepEqual([...kinds].sort(), ['run:end', 'run:start', 'step:end', 'test:end', 'test:start'], 'every event kind must be exercised, or this test stops covering the one that leaks');
+  assert.deepEqual([...kinds].sort(), ['run:end', 'run:start', 'step:end', 'test:end', 'test:start'], 'every event kind a functional run sends must be exercised, or this test stops covering the one that leaks');
   const text = persisted.map((e) => JSON.stringify(e)).join('\n');
   assert.doesNotMatch(text, /p@ssw0rd-xyz/, 'no event may carry the raw secret once the final pass has run');
   assert.match(text, /ADMIN_PW/, 'and the placeholder must be there — an empty stream would also satisfy the line above');

@@ -879,6 +879,7 @@ export type RunEvent =
   | { readonly type: 'run:start'; readonly total: number; readonly env: string; readonly file?: string }
   | { readonly type: 'test:start'; readonly name: string; readonly hook?: FileHook; readonly file?: string }
   | { readonly type: 'step:end'; readonly test: string; readonly step: StepResult; readonly file?: string }
+  | LoadTickEvent
   // `ReportEntry`, not `TestResult` (M88d, review finding `B3-11`): a workload-bearing test is a
   // row in `report.tests` like any other, so it emits a `test:start`/`test:end` pair like any
   // other, and the result it carries is the same `WorkloadTestResult` the report will hold —
@@ -886,6 +887,40 @@ export type RunEvent =
   // to branch on `result.kind` for the same reason `RunReport.tests`' consumers already do.
   | { readonly type: 'test:end'; readonly result: ReportEntry; readonly hook?: FileHook; readonly file?: string }
   | { readonly type: 'run:end'; readonly report: RunReport; readonly file?: string };
+
+/** A load test while it runs, about once a second, between its `test:start` and its `test:end`.
+ *
+ * Every number is the whole test so far, except `seconds`, which carries each full second that
+ * ended since the tick before, so a consumer that appends them has the timeline the report will
+ * hold. The limits are judged by the code that judges them at the end, so a limit cannot read one
+ * way live and another way in the report unless later requests moved it.
+ *
+ * Under `--workers N` no tick is sent: each process knows only its own share of the load, and a
+ * share shown as the whole is a wrong number. */
+export interface LoadTickEvent {
+  readonly type: 'load:tick';
+  readonly test: string;
+  readonly elapsedMs: number;
+  /** How long the test is planned to take; `0` when it is a number of iterations. */
+  readonly plannedMs: number;
+  /** How many users the plan asks for at this moment; `null` for a test written as a rate. */
+  readonly users: number | null;
+  readonly iterations: number;
+  readonly failures: number;
+  /** The 95th percentile of the iterations that succeeded; `null` before the first one. */
+  readonly p95: number | null;
+  readonly seconds: readonly LoadTickSecond[];
+  readonly thresholds: readonly LoadThresholdResult[];
+  readonly file?: string;
+}
+
+/** One full second of a load test, as `LoadMetrics.timeline` will hold it. */
+export interface LoadTickSecond {
+  readonly offsetSeconds: number;
+  readonly count: number;
+  readonly failures: number;
+  readonly p95: number;
+}
 
 export type EventSink = (event: RunEvent) => void;
 

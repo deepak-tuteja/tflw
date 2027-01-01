@@ -317,6 +317,9 @@ npx tflw run --format ndjson
 
 - This prints JSON instead of text, one event a line, always with every step. The events are `run:start`,
   `test:start`, `step:end`, `test:end` and `run:end`, each with its file.
+- A load test also sends `load:tick` about once a second while it runs: the time passed, how often it
+  ran, how many failed, and its limits so far. With `--workers` there are none, because each process
+  knows only its own share.
 - `before file` and `after file` have a `test:start` and `test:end` too, marked with `hook`. They are not
   counted in `run:start.total`.
 - The same lines are in `report/events.ndjson`. **Keep that file, not the printed lines.** It is cleaned

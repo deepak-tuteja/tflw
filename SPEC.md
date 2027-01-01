@@ -4357,6 +4357,13 @@ certify that anything is safe to share.
      design — only aggregate metrics are kept, which is why a `WorkloadTestResult` has no `steps`
      in the first place — so there is no step timeline to stream, and the pair is the whole of
      what `total` promises.
+
+     While it runs it sends **`load:tick`**, about once a second: `elapsedMs`, `plannedMs` (`0` for a
+     number of iterations), `users` (what the plan asks for now, `null` for a rate), `iterations`,
+     `failures`, `p95`, the limits judged so far in `thresholds`, and in `seconds` every full second
+     that ended since the tick before. A tick is not held back for a `parallel` batch, so it can
+     arrive before its own test's buffered `test:start`. `--workers` sends none: each process holds
+     only its share of the load.
   2. **`run:start.total` counts the tests that are about to run** — functional cases *and*
      workload-bearing tests. It is a forecast, not a promise: a **failing** file hook adds one
      further entry, so `run:end`'s `total` may exceed it by the number of hooks that failed. It

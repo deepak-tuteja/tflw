@@ -73,6 +73,9 @@
       ]
     },
     {
+      "$ref": "#/$defs/LoadTickEvent"
+    },
+    {
       "type": "object",
       "properties": {
         "type": {
@@ -573,6 +576,102 @@
         "target",
         "actual",
         "ok"
+      ]
+    },
+    "LoadTickEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "load:tick"
+        },
+        "test": {
+          "type": "string"
+        },
+        "elapsedMs": {
+          "type": "number"
+        },
+        "plannedMs": {
+          "description": "How long the test is planned to take; `0` when it is a number of iterations.",
+          "type": "number"
+        },
+        "users": {
+          "description": "How many users the plan asks for at this moment; `null` for a test written as a rate.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "iterations": {
+          "type": "number"
+        },
+        "failures": {
+          "type": "number"
+        },
+        "p95": {
+          "description": "The 95th percentile of the iterations that succeeded; `null` before the first one.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "seconds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoadTickSecond"
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoadThresholdResult"
+          }
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "test",
+        "elapsedMs",
+        "plannedMs",
+        "users",
+        "iterations",
+        "failures",
+        "p95",
+        "seconds",
+        "thresholds"
+      ]
+    },
+    "LoadTickSecond": {
+      "type": "object",
+      "properties": {
+        "offsetSeconds": {
+          "type": "number"
+        },
+        "count": {
+          "type": "number"
+        },
+        "failures": {
+          "type": "number"
+        },
+        "p95": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "offsetSeconds",
+        "count",
+        "failures",
+        "p95"
       ]
     },
     "LoadWorkloadRampableStage": {

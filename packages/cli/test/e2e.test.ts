@@ -3468,6 +3468,29 @@ test('`D1414`: a `--no-keep` run does not move what `--failed` replays — the s
   });
 });
 
+test('`--failed` finds a failing table row, whose name in the report is not the one in the file', async () => {
+  await withFixtureServer(async (baseUrl) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-failed-row-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      await writeFile(
+        join(dir, 'a.tflw'),
+        `with each\n  | want |\n  | 200  |\n  | 999  |\ntest "answers {want}"\n  api GET /health\n  expect status equals {want}\n\ntest "answers 200 too"\n  api GET /health\n  expect status equals 200\n\ntest "never answers"\n  api GET /health\n  expect status equals 998\n`,
+        'utf8',
+      );
+      await assert.rejects(execFileAsync('node', [cliEntry, 'run', '--no-color'], { cwd: dir }));
+      const replay = (await execFileAsync('node', [cliEntry, 'run', '--failed', '--no-color'], { cwd: dir }).then(withCode).catch((e) => e as CliOutcome)).stdout;
+      assert.match(replay, /re-running 2 tests whose last run failed/);
+      // The row comes back with its table, because a test is run whole; the passing test does not.
+      assert.match(replay, /✗ answers 999/, 'the row that failed ran again, beside another test that failed');
+      assert.match(replay, /✗ never answers/);
+      assert.doesNotMatch(replay, /answers 200 too/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 test('`tflw run --failed` with no prior state falls back to the full suite, with a note (decision 111.2)', async () => {
   await withFixtureServer(async (baseUrl) => {
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-failed-empty-'));

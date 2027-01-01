@@ -120,6 +120,9 @@ export interface BrowserManagerOptions {
   /** `--cdp-port <n>` on `record`/`pick` (`G12`) — Chromium's DevTools endpoint on loopback, so a
    *  script can drive the headed session with `connectOverCDP`. Chromium only; the CLI refuses the rest. */
   readonly cdpPort?: number | undefined;
+  /** The caller answers Ctrl-C itself and closes the browser when it is done. Without this Playwright
+   *  closes the browsers and ends the whole process on the first one, whatever else it is doing. */
+  readonly ownsInterrupt?: boolean | undefined;
 }
 
 /** One per `tflw run` invocation (D13) — owned by the CLI, passed through `RunOptions`. Launches
@@ -132,6 +135,7 @@ export class BrowserManager {
   readonly viewport: { readonly width: number; readonly height: number } | null;
   private readonly headless: boolean;
   private readonly cdpPort: number | undefined;
+  private readonly ownsInterrupt: boolean;
   private browserPromise: Promise<PWBrowser> | undefined;
 
   constructor(opts: BrowserManagerOptions = {}) {
@@ -139,13 +143,14 @@ export class BrowserManager {
     this.headless = opts.headless ?? true;
     this.viewport = opts.viewport ?? null;
     this.cdpPort = opts.cdpPort;
+    this.ownsInterrupt = opts.ownsInterrupt ?? false;
   }
 
   async getBrowser(): Promise<PWBrowser> {
     if (!this.browserPromise) {
       const args = [...(chromiumDeterministicRenderArgs(this.engine) ?? []), ...cdpArgs(this.engine, this.cdpPort)];
       this.browserPromise = loadPlaywright().then((pw) =>
-        pw[this.engine].launch({ headless: this.headless, args: args.length > 0 ? args : undefined }),
+        pw[this.engine].launch({ headless: this.headless, args: args.length > 0 ? args : undefined, ...(this.ownsInterrupt ? { handleSIGINT: false } : {}) }),
       );
     }
     return this.browserPromise;
