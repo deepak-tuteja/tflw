@@ -87,6 +87,8 @@ function Headline({ tests, run, ended }: Pick<WallProps, 'tests' | 'run' | 'ende
   if (run !== null) {
     const p = progressOf(run);
     if (run.stopping) return <h1>Stopping. The tests already running finish first.</h1>;
+    // Started somewhere else: how many it will run is not known here, only how many it has.
+    if (run.planned === null) return <h1>Running. <em className="now">{num(p.done)}</em> done.</h1>;
     return (
       <h1>
         Running <em className="now">{num(Math.min(p.total, p.done + 1))}</em> of {num(p.total)}

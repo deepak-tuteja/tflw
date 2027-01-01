@@ -283,6 +283,7 @@ test('a run started in a terminal is followed here', async () => {
   const child = spawn(process.execPath, ['--import', tsxLoader, cliEntry, 'run', 'tests/busy.tflw', '--no-color'], { cwd: root, stdio: 'ignore' });
   try {
     await page.locator('[data-outside]').waitFor();
+    await says('h1', /^Running\. \d+ done\.$/);
     await settles('the page cannot stop it, so it does not offer to', () => page.locator('[data-stop]').count(), 0);
     await idle();
   } finally {

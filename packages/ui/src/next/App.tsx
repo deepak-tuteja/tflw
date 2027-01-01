@@ -98,7 +98,7 @@ export function App(): ReactNode {
         </span>
         <button type="button" className="b q" data-look onClick={turn} aria-label={look === 'dark' ? 'Switch to light' : 'Switch to dark'} title={look === 'dark' ? 'Light' : 'Dark'}>◐</button>
         <RunButton tests={tests} run={run} start={begin} stop={stop} />
-        {progress !== null && <i className="progress" style={{ '--part': progress.total === 0 ? 0 : progress.done / progress.total } as React.CSSProperties} />}
+        {progress !== null && <i className="progress" style={{ '--part': run?.planned == null || progress.total === 0 ? 0 : progress.done / progress.total } as React.CSSProperties} />}
       </header>
       <p className="sr" role="status">{spoken.current}</p>
       {where.at === 'wall' ? (
