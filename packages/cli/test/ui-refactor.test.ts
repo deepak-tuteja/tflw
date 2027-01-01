@@ -7,7 +7,7 @@
 // edit set that would not parse, which must leave the whole plan with nothing to write.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { importersOf, planDelete, planMove, resolveSpecifier } from '../src/ui-refactor.js';
+import { importersOf, planDelete, planMove, planMoveTest, resolveSpecifier } from '../src/ui-refactor.js';
 
 const shared = 'test "signs in"\n  api GET /session\n  expect status equals 200\n';
 const importer = (spec: string) => `import "${spec}"\n\ntest "checks out"\n  api GET /orders\n  expect status equals 200\n`;
@@ -150,4 +150,92 @@ test('`M218` `E1`: a file `format` would still change is refused rather than wri
   const plan = planMove(files, 'tests/loose.tflw', 'tests/tight.tflw');
   assert.ok(plan.refusals.some((r) => r.includes('formatted')), plan.refusals.join(' | '));
   assert.deepEqual(plan.removes, []);
+});
+
+// ── `M282`: data a file reads, and one test on its own ──────────────────────────────────────────
+
+const applyTo = (files: Map<string, string>, plan: { edits: readonly { path: string; text: string }[]; removes: readonly string[] }): Map<string, string> => {
+  const after = new Map(files);
+  for (const r of plan.removes) after.delete(r);
+  for (const e of plan.edits) after.set(e.path, e.text);
+  return after;
+};
+
+test('a moved file still finds the data beside its old place', () => {
+  const files = new Map([['tests/a.tflw', 'with each from "./rows.csv"\ntest "t {who}"\n  api POST /a body from "./data/{who}.json"\n  expect status equals 200\n']]);
+  const [edit] = planMove(files, 'tests/a.tflw', 'tests/deep/b.tflw').edits;
+  assert.match(edit!.text, /with each from "\.\.\/rows\.csv"/);
+  assert.match(edit!.text, /body from "\.\.\/data\/\{who\}\.json"/);
+  // A new name in the same directory leaves every path as it was written.
+  assert.equal(planMove(files, 'tests/a.tflw', 'tests/b.tflw').edits[0]!.text, files.get('tests/a.tflw'));
+  const starts = new Map([['tests/a.tflw', 'test "t"\n  let f = "x"\n  api POST /a body from "{f}/b.json"\n  expect status equals 200\n']]);
+  assert.match(planMove(starts, 'tests/a.tflw', 'b.tflw').refusals.join(), /starts with a value/);
+});
+
+const ORDERS = 'action place order(n)\n  api POST /orders body { n: {n} }\n  expect status equals 201\n';
+const GIFTS = `import "../shared/orders.tflw"
+
+# what a gift is
+@gifts
+test "one gift"
+  # the cheap one
+  place order(1)
+  api POST /wrap body from "./wrap.json"
+  expect status equals 200
+
+test "two gifts"
+  place order(2)
+`;
+const gifts = () => new Map([['shared/orders.tflw', ORDERS], ['tests/gifts.tflw', GIFTS]]);
+
+test('a test moves with its comments, tags, imports and data, and the rest of the file stays', () => {
+  const files = gifts();
+  const plan = planMoveTest(files, 'tests/gifts.tflw', 0, 'one gift', 'tests/extra/wrap.tflw');
+  assert.deepEqual(plan.refusals, []);
+  const after = applyTo(files, plan);
+  assert.equal(after.get('tests/extra/wrap.tflw'), `import "../../shared/orders.tflw"
+
+# what a gift is
+@gifts
+test "one gift"
+  # the cheap one
+  place order(1)
+  api POST /wrap body from "../wrap.json"
+  expect status equals 200
+`);
+  assert.equal(after.get('tests/gifts.tflw'), 'import "../shared/orders.tflw"\n\ntest "two gifts"\n  place order(2)\n');
+  // The last one out takes the file with it.
+  const last = planMoveTest(after, 'tests/gifts.tflw', 0, 'two gifts', 'tests/extra/wrap.tflw');
+  assert.deepEqual(last.removes, ['tests/gifts.tflw']);
+  assert.match(last.edits[0]!.text, /equals 200\n\ntest "two gifts"\n  place order\(2\)\n$/);
+  assert.equal(last.edits[0]!.text.match(/^import /gm)!.length, 1);
+});
+
+test('a test that goes to a file with no imports yet brings them under that file\'s own comment', () => {
+  const files = gifts().set('tests/b.tflw', '# about b\n\ntest "b"\n  log "b"\n');
+  const plan = planMoveTest(files, 'tests/gifts.tflw', 1, 'two gifts', 'tests/b.tflw');
+  assert.deepEqual(plan.refusals, []);
+  assert.equal(plan.edits[0]!.text, '# about b\n\nimport "../shared/orders.tflw"\n\ntest "b"\n  log "b"\n\ntest "two gifts"\n  place order(2)\n');
+});
+
+test('a test stays when a set-up step makes what it reads, and moves with a note when it does not', () => {
+  const file = (reads: string) => new Map([['a.tflw', `before file\n  let shop = "x"\n\ntest "t"\n  log "${reads}"\n\ntest "u"\n  log "u"\n`]]);
+  const stays = planMoveTest(file('{shop}'), 'a.tflw', 1, 't', 'b.tflw');
+  assert.match(stays.refusals.join(), /it reads `shop`, which the steps around the tests in a\.tflw make/);
+  assert.deepEqual([stays.edits, stays.removes], [[], []]);
+  const goes = planMoveTest(file('hello'), 'a.tflw', 1, 't', 'b.tflw');
+  assert.deepEqual(goes.refusals, []);
+  assert.deepEqual(goes.notes, ['the steps around the tests in a.tflw do not run for it any more']);
+});
+
+test('a test does not move to where its names mean something else, or where it has changed meanwhile', () => {
+  const files = gifts().set('tests/own.tflw', 'action place order(n)\n  log "{n}"\n\ntest "x"\n  place order(3)\n');
+  assert.match(planMoveTest(files, 'tests/gifts.tflw', 0, 'one gift', 'tests/own.tflw').refusals.join(), /`place order` means something else in tests\/own\.tflw/);
+  assert.match(planMoveTest(files, 'tests/gifts.tflw', 1, 'one gift', 'tests/b.tflw').refusals.join(), /has changed/);
+  assert.match(planMoveTest(files, 'tests/gifts.tflw', 0, 'one gift', 'tests/gifts.tflw').refusals.join(), /already is/);
+  // Shared steps the test's own file keeps come from that file, which then stays.
+  const own = planMoveTest(files, 'tests/own.tflw', 0, 'x', 'tests/b.tflw');
+  assert.deepEqual(own.refusals, []);
+  assert.match(own.edits[0]!.text, /^import "\.\/own\.tflw"/);
+  assert.deepEqual(own.removes, []);
 });

@@ -22,7 +22,21 @@
 // construction path: a regex over `import "…"` would match the word inside a comment, inside a
 // string body, and inside a `use` line, and would write text `format` has never seen.
 import { dirname, relative } from 'node:path';
-import { format, parseSource, replaceInSource, type ImportDecl, type UseDecl } from '@tflw/lang';
+import {
+  callExprs,
+  checkUnknownVariables,
+  collectFileReferences,
+  declarationText,
+  declarationsIn,
+  elementRefs,
+  format,
+  parseSource,
+  replaceInSource,
+  type ImportDecl,
+  type Program,
+  type TestDecl,
+  type UseDecl,
+} from '@tflw/lang';
 
 /** A file to write, whole. */
 export interface FileEdit {
@@ -33,7 +47,7 @@ export interface FileEdit {
 }
 
 export interface RefactorPlan {
-  readonly op: 'move' | 'delete';
+  readonly op: 'move' | 'delete' | 'moveTest';
   readonly subject: string;
   /** Where it goes — `move` only. */
   readonly to: string | null;
@@ -50,6 +64,8 @@ export interface RefactorPlan {
    * of making the reader fix one thing to discover the next.
    */
   readonly refusals: readonly string[];
+  /** What the reader should know and need not stop for (`M282`). */
+  readonly notes?: readonly string[];
 }
 
 const posix = (p: string): string => p.split('\\').join('/');
@@ -134,6 +150,35 @@ function rewrite(text: string, ref: FileRef, spec: string): { ok: true; text: st
   return out.ok ? { ok: true, text: out.text } : { ok: false, why: out.reason };
 }
 
+/**
+ * The data a file reads, re-pointed for its new directory (`M282`): a table, a request body, an
+ * upload, a file it compares with. Until then a move re-pointed `import` and `use` alone, and a test
+ * that read `./rows.csv` looked for it beside itself in the new directory.
+ *
+ * Spliced into the quotes as text, since each sits in a different kind of node and only the part of
+ * the path before the file's own name changes; a `{name}` further along stays as written.
+ */
+function repointData(text: string, from: string, to: string): { text: string; refusals: readonly string[] } {
+  const refusals: string[] = [];
+  const toDir = dirname(`/${to}`);
+  const refs = collectFileReferences(parseSource(text).program, { interpolated: true })
+    .filter((r) => r.syntax !== 'import' && r.syntax !== 'use')
+    .sort((a, b) => b.path.span.start.offset - a.path.span.start.offset);
+  let out = text;
+  for (const { path, syntax } of refs) {
+    const start = path.span.start.offset + 1;
+    const end = path.span.end.offset - 1;
+    const written = text.slice(start, end);
+    if (written.startsWith('/')) continue;
+    if (/^(\.{1,2}\/)*\{/.test(written)) { refusals.push(`\`${syntax} "${written}"\` starts with a value, so its new path cannot be worked out`); continue; }
+    const points = resolveSpecifier(from, written);
+    if (points === null) { refusals.push(`\`${syntax} "${written}"\` is outside this project`); continue; }
+    const spec = specifierFor(toDir, `/${points}`);
+    if (resolveSpecifier(to, written) !== points) out = out.slice(0, start) + spec + out.slice(end);
+  }
+  return { text: out, refusals };
+}
+
 /** Every produced file must parse **and** already be what `format` writes — the same two claims
  *  `writeProjectFile` makes, checked here so `D1151` can abort before anything is written. */
 function validate(edits: readonly FileEdit[]): readonly string[] {
@@ -193,6 +238,11 @@ export function planMove(files: ReadonlyMap<string, string>, from: string, to: s
       moved = out.text;
     }
   }
+  if (fromDir !== toDir) {
+    const out = repointData(moved, from, to);
+    moved = out.text;
+    refusals.push(...out.refusals);
+  }
   edits.push({ path: to, text: moved, why: fromDir === toDir ? 'renamed' : `moved from ${fromDir.slice(1) || '.'} to ${toDir.slice(1) || '.'}` });
 
   // 2. Every importer, re-pointed at the new location.
@@ -240,4 +290,126 @@ export function planDelete(files: ReadonlyMap<string, string>, path: string): Re
     );
   }
   return { op: 'delete', subject: path, to: null, importers, edits: [], removes: refusals.length > 0 ? [] : [path], refusals };
+}
+
+/** What each file calls its own. */
+const declared = (p: Program): readonly string[] => [...p.actions.map((a) => a.name), ...(p.elements ?? []).map((e) => e.name)];
+
+/** The names of `test`'s variables that only the file's own set-up steps bind. */
+function boundByHooks(program: Program, test: TestDecl): readonly string[] {
+  const alone = (hooks: Program['hooks']): Set<string> => {
+    const diags = checkUnknownVariables({ ...program, tests: [test], actions: [], hooks: [], crawls: [], ...(hooks.length > 0 ? { hooks } : {}) });
+    return new Set(diags.filter((d) => d.span.start.offset >= test.span.start.offset && d.span.end.offset <= test.span.end.offset).map((d) => `${d.span.start.offset}:${d.span.end.offset}:${d.message}`));
+  };
+  const without = alone([]);
+  const withThem = alone(program.hooks);
+  const named = [...without].filter((k) => !withThem.has(k)).map((k) => /[`"]([A-Za-z_]\w*)[`"]/.exec(k)?.[1] ?? '');
+  return [...new Set(named.filter((n) => n !== ''))];
+}
+
+/** Append one `import`/`use` line, built by the parser so it prints as the language writes it. */
+function addRef(text: string, what: 'import' | 'use', spec: string): { ok: true; text: string } | { ok: false; why: string } {
+  const made = parseSource(`${what} "${spec}"\n`).program;
+  const node = what === 'import' ? made.imports[0] : made.uses[0];
+  const { program } = parseSource(text);
+  const index = what === 'import' ? program.imports.length : program.uses.length;
+  if (!node) return { ok: false, why: `\`${what} "${spec}"\` cannot be written` };
+  const out = replaceInSource(text, { kind: 'file', what, index, node });
+  return out.ok ? { ok: true, text: out.text } : { ok: false, why: out.reason };
+}
+
+/**
+ * **One test to another file** (`M282`), its comments with it. `decl` is its place among the file's
+ * declarations and `name` what the page believes stands there, so a page that is behind the file is
+ * refused instead of moving the test next to the one that was meant.
+ *
+ * What the test calls comes along as an `import` or `use`, and what it reads from disk is re-pointed.
+ * It stays where it is when a set-up step of its file makes a value it reads, and when a name it uses
+ * would mean something else over there: both would leave a test that still checks and tests another
+ * thing. A file left with nothing in it goes.
+ */
+export function planMoveTest(files: ReadonlyMap<string, string>, from: string, decl: number, name: string, to: string): RefactorPlan {
+  const refusals: string[] = [];
+  const notes: string[] = [];
+  const done = (edits: readonly FileEdit[] = [], removes: readonly string[] = []): RefactorPlan => ({
+    op: 'moveTest', subject: from, to, importers: [], refusals, notes,
+    edits: refusals.length > 0 ? [] : edits,
+    removes: refusals.length > 0 ? [] : removes,
+  });
+  const source = files.get(from);
+  if (source === undefined) { refusals.push(`${from} is not a file in this project`); return done(); }
+  if (from === to) refusals.push('that is where it already is');
+  if (!to.endsWith('.tflw')) refusals.push('a test file has to end in `.tflw`');
+  if (to.split('/').some((seg) => seg === '..' || seg === '.' || seg === '')) refusals.push('that is not a path inside this project');
+  const { program } = parseSource(source);
+  const test = declarationsIn(program)[decl];
+  if (test?.type !== 'TestDecl' || test.name.value !== name) refusals.push(`${from} has changed: \`${name}\` is not where it was`);
+  if (refusals.length > 0 || test?.type !== 'TestDecl') return done();
+
+  const kept = boundByHooks(program, test);
+  if (kept.length > 0) refusals.push(`it reads ${kept.map((n) => `\`${n}\``).join(', ')}, which the steps around the tests in ${from} make`);
+
+  const before = files.get(to) ?? '';
+  const there = parseSource(before);
+  if (there.diagnostics.some((d) => d.severity === 'error')) refusals.push(`${to} has a mistake in it, so nothing can be added to it yet`);
+  if (there.program.tests.some((t) => t.name.value === name)) refusals.push(`${to} already has a test called \`${name}\``);
+
+  // Who declares a name, seen from a file: its own, then each file it imports — a run's own order.
+  const seenFrom = (path: string, p: Program, wanted: string): string | undefined =>
+    [path, ...p.imports.map((i) => resolveSpecifier(path, i.path.value) ?? '')].find((f) => f !== '' && (f === path ? declared(p) : declared(parseSource(files.get(f) ?? '').program)).includes(wanted));
+  const wanted = [...new Set([...callExprs(test).map((c) => c.name), ...elementRefs(test).map((l) => l.value.value)])];
+  const imports = new Set<string>();
+  let helpers = false;
+  for (const n of wanted) {
+    const here = seenFrom(from, program, n);
+    const over = seenFrom(to, there.program, n);
+    if (here === undefined) { helpers = true; if (over !== undefined) refusals.push(`\`${n}\` means something else in ${to}`); continue; }
+    if (over === here) continue;
+    if (over !== undefined) refusals.push(`\`${n}\` means something else in ${to}`);
+    else if (here !== to) imports.add(here);
+  }
+  for (const file of imports) {
+    const clash = declared(parseSource(files.get(file) ?? '').program).find((n) => seenFrom(to, there.program, n) !== undefined);
+    if (clash !== undefined) refusals.push(`${to} already has something called \`${clash}\`, which ${file} has too`);
+  }
+  if (refusals.length > 0) return done();
+
+  const moved = repointData(`${declarationText(source, test)}\n`, from, to);
+  refusals.push(...moved.refusals);
+  const toDir = dirname(`/${to}`);
+  const bring: { what: 'import' | 'use'; spec: string }[] = [...imports].sort().map((file) => ({ what: 'import', spec: specifierFor(toDir, `/${file}`) }));
+  if (helpers) {
+    const has = new Set(there.program.uses.map((u) => resolveSpecifier(to, u.path.value)));
+    for (const u of program.uses) {
+      const file = resolveSpecifier(from, u.path.value);
+      if (file !== null && !has.has(file)) bring.push({ what: 'use', spec: specifierFor(toDir, `/${file}`) });
+    }
+  }
+  // A new file starts with its imports: added afterwards they would go under the test's own comment,
+  // which on the first line reads as the file's.
+  const fresh = before.trim() === '';
+  const top = fresh ? bring.map((b) => `${b.what} "${b.spec}"\n`).join('') : `${before.trimEnd()}\n`;
+  const joined = format(top === '' ? moved.text : `${top}\n${moved.text}`);
+  if (!joined.ok) { refusals.push(`${to} would not lex: ${joined.reason ?? 'unknown'}`); return done(); }
+  let text = joined.formatted;
+  for (const b of fresh ? [] : bring) {
+    const out = addRef(text, b.what, b.spec);
+    if (!out.ok) { refusals.push(`${to}: ${out.why}`); return done(); }
+    text = out.text;
+  }
+
+  const left = replaceInSource(source, { kind: 'removeDecl', decl });
+  if (!left.ok) { refusals.push(`${from}: ${left.reason}`); return done(); }
+  const rest = parseSource(left.text).program;
+  const empty = rest.tests.length + rest.hooks.length + (rest.crawls ?? []).length + declared(rest).length === 0 && importersOf(files, from).length === 0;
+
+  const around = (p: Program): boolean => p.hooks.length > 0;
+  if (around(program)) notes.push(`the steps around the tests in ${from} do not run for it any more`);
+  if (around(there.program)) notes.push(`the steps around the tests in ${to} run for it from now on`);
+  if (/\bmatches snapshot\b/.test(declarationText(source, test))) notes.push('its saved pictures stay with the old file, so its next run saves new ones');
+
+  const edits: FileEdit[] = [{ path: to, text, why: files.has(to) ? `gets \`${name}\`` : `a new file with \`${name}\`` }];
+  if (!empty) edits.push({ path: from, text: left.text, why: `\`${name}\` leaves it` });
+  refusals.push(...validate(edits));
+  return done(edits, empty ? [from] : []);
 }

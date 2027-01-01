@@ -42,6 +42,8 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 - **`tflw run --failed` finds a failing row of a table.** Its name in the report is not the one in the
   file, so alone it ended with `none of the previously-failed tests were found`, and beside another
   failure it was left out.
+- **Moving a file to another folder in `tflw ui` keeps the data it reads.** The paths in `with each from`,
+  `body from`, `upload`, `drop file` and `matches file` pointed beside the file's new place.
 - **Rename in the editor reaches tests that read their table from a file.** It left the calls in such a
   test with the old name.
 - **`tflw record` does not write a typed password down.** It was in the step as plain text. The step now

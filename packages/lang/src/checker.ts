@@ -3765,16 +3765,17 @@ const FILE_BEARING_NODES: readonly FileBearingNode[] = [
  * until the run picks a `name`. That is `ProgramCheckOptions`' own `undefined`-vs-`[]` doctrine
  * stated over a literal — *not knowable* is not *known-bad* — and inverting it would trade a
  * checker that misses real errors for one that invents them, which is the strictly worse of the
- * two under D137 clause 1.
+ * two under D137 clause 1. `interpolated` asks for those too (`M282`): a file that moves to another
+ * folder has to re-point `./fixtures/{name}.png` as well, and there the name does not matter.
  */
-export function collectFileReferences(program: Program): FileReference[] {
-  return collectPathLiterals(program, FILE_BEARING_NODES);
+export function collectFileReferences(program: Program, opts: { readonly interpolated?: boolean } = {}): FileReference[] {
+  return collectPathLiterals(program, FILE_BEARING_NODES, opts.interpolated === true);
 }
 
 /** The traversal both `collectFileReferences` and `collectConfigFileReferences` run — one walk,
  * two node tables, so the structural argument above holds for the config dialect too rather than
  * being re-derived (or forgotten) there. */
-function collectPathLiterals(root: unknown, nodes: readonly FileBearingNode[]): FileReference[] {
+function collectPathLiterals(root: unknown, nodes: readonly FileBearingNode[], interpolated = false): FileReference[] {
   const byNode = new Map(nodes.map((e) => [e.node, e] as const));
   const out: FileReference[] = [];
   const seen = new Set<object>();
@@ -3794,7 +3795,7 @@ function collectPathLiterals(root: unknown, nodes: readonly FileBearingNode[]): 
       const lit = record[entry.field] as StringLit | null | undefined;
       // `parts` is the interpolation-aware breakdown, so "every part is literal text" is the whole
       // test for "this path is known statically".
-      if (lit && lit.parts.every((p) => p.kind === 'text')) out.push({ syntax: entry.syntax, path: lit, neededBy: entry.neededBy });
+      if (lit && (interpolated || lit.parts.every((p) => p.kind === 'text'))) out.push({ syntax: entry.syntax, path: lit, neededBy: entry.neededBy });
     }
     for (const child of Object.values(record)) visit(child);
   };

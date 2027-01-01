@@ -47,7 +47,7 @@ import { newestRun, readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSum
 import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@tflw/runtime';
 import { discoverTests } from './project.js';
 import { buildStamp, type BuildStamp } from './buildStamp.js';
-import { importersOf, planDelete, planMove, resolveSpecifier, type RefactorPlan } from './ui-refactor.js';
+import { importersOf, planDelete, planMove, planMoveTest, resolveSpecifier, type RefactorPlan } from './ui-refactor.js';
 
 export const UI_DEFAULT_PORT = 4141;
 
@@ -1479,26 +1479,41 @@ async function projectTexts(root: string, exclude: readonly string[] | undefined
  * file created five minutes ago and never committed is exactly as gone inside a repository as
  * outside one, so a `.git`-based answer would reassure precisely the reader about to lose work.
  *
- * Three outcomes, and `'unknown'` is a real one rather than a failure — no git on `PATH`, or not a
+ * Four outcomes, and `'unknown'` is a real one rather than a failure — no git on `PATH`, or not a
  * repository at all. The dialog then says the flat *this cannot be undone*, which is never false.
  */
-async function recoverability(root: string, path: string): Promise<'tracked' | 'untracked' | 'unknown'> {
+async function recoverability(root: string, path: string): Promise<'tracked' | 'changed' | 'untracked' | 'unknown'> {
+  const listed = await gitSays(root, ['ls-files', '--error-unmatch', '--', path]);
+  // 0 listed, 1 not listed; 128 is "not a git repository", which is `unknown` and not a no.
+  if (listed.code !== 0) return listed.code === 1 ? 'untracked' : 'unknown';
+  // Listed is *added*, and a file added and never committed is not in any commit to come back from.
+  const committed = await gitSays(root, ['ls-tree', '--name-only', 'HEAD', '--', path]);
+  if (committed.code === null) return 'unknown';
+  if (committed.out.trim() === '') return 'untracked';
+  // `M282`: git has it, and what git has may be older than what is about to be deleted.
+  const differs = await gitSays(root, ['diff', '--quiet', 'HEAD', '--', path]);
+  return differs.code === 0 ? 'tracked' : differs.code === 1 ? 'changed' : 'unknown';
+}
+
+/** One question to git: its exit code, `null` when it could not be asked or did not answer. */
+async function gitSays(root: string, args: readonly string[]): Promise<{ readonly code: number | null; readonly out: string }> {
   return await new Promise((done) => {
     let child: ChildProcess;
+    let out = '';
     try {
-      child = spawn('git', ['ls-files', '--error-unmatch', '--', path], { cwd: root, stdio: 'ignore' });
+      child = spawn('git', [...args], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] });
     } catch {
-      done('unknown');
+      done({ code: null, out });
       return;
     }
+    child.stdout?.on('data', (b: Buffer) => { out += b.toString('utf8'); });
     // A timeout, because this sits in front of a dialog: a git that hangs on a network-backed
     // worktree must not hang the confirm with it.
-    const timer = setTimeout(() => { child.kill(); done('unknown'); }, 2000);
-    child.on('error', () => { clearTimeout(timer); done('unknown'); });
+    const timer = setTimeout(() => { child.kill(); done({ code: null, out }); }, 2000);
+    child.on('error', () => { clearTimeout(timer); done({ code: null, out }); });
     child.on('close', (code) => {
       clearTimeout(timer);
-      // 0 tracked, 1 not tracked; 128 is "not a git repository", which is `unknown` and not a no.
-      done(code === 0 ? 'tracked' : code === 1 ? 'untracked' : 'unknown');
+      done({ code, out });
     });
   });
 }
@@ -2495,7 +2510,11 @@ export class UiServer {
           const to = url.searchParams.get('to') ?? '';
           return json(res, 200, planMove(files, from, to));
         }
-        return json(res, 400, { error: `unknown op ${op ?? '(none)'} — \`move\` or \`delete\`` });
+        if (op === 'moveTest') {
+          const q = (k: string): string => url.searchParams.get(k) ?? '';
+          return json(res, 200, planMoveTest(files, q('from'), Number(q('decl') || NaN), q('name'), q('to')));
+        }
+        return json(res, 400, { error: `unknown op ${op ?? '(none)'} — \`move\`, \`moveTest\` or \`delete\`` });
       } catch (e) {
         return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       }
@@ -2509,6 +2528,19 @@ export class UiServer {
         const done = await applyPlan(this.opts.root, plan, files);
         if (!('ok' in done)) return json(res, done.status, { error: done.error, refusals: plan.refusals });
         return json(res, 200, { moved: plan.subject, to: plan.to, rewrote: plan.edits.length - 1 });
+      } catch (e) {
+        return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+
+    if (path === '/api/move-test' && method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req)) as { from?: string; decl?: number; name?: string; to?: string };
+        const files = await this.texts();
+        const plan = planMoveTest(files, body.from ?? '', body.decl ?? NaN, body.name ?? '', body.to ?? '');
+        const done = await applyPlan(this.opts.root, plan, files);
+        if (!('ok' in done)) return json(res, done.status, { error: done.error, refusals: plan.refusals });
+        return json(res, 200, { moved: plan.subject, to: plan.to, removed: plan.removes, notes: plan.notes ?? [] });
       } catch (e) {
         return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       }
