@@ -43,7 +43,7 @@ import { join, resolve, relative, dirname, extname, sep, basename } from 'node:p
 import { createRequire } from 'node:module';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_RUNS_KEPT, parseSource, parseConfigSource, format, lensesOfTest, lensesOfCrawl, stepLensCounts, pageOpening, LENSES, type ConfigFile, type EnvBlock, type Lens, type StepLens } from '@tflw/lang';
-import { readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSummary } from '@tflw/reporter';
+import { newestRun, readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSummary } from '@tflw/reporter';
 import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@tflw/runtime';
 import { discoverTests } from './project.js';
 import { buildStamp, type BuildStamp } from './buildStamp.js';
@@ -2072,6 +2072,7 @@ export class UiServer {
       }
       if (path === '/api/reports' && method === 'GET') return json(res, 200, []);
       if (path === '/api/history' && method === 'GET') return json(res, 200, { runs: [], kept: [], findings: [], tests: [], thresholds: [] } satisfies HistoryView);
+      if (path === '/api/history/newest' && method === 'GET') return json(res, 200, { id: null });
       const allowed = path === '/api/init' || path === '/api/runs' || path.startsWith('/api/runs/') || path === '/api/config';
       if (!allowed) return json(res, 409, { error: 'this directory has no tflw.config yet — init first' });
     }
@@ -2390,6 +2391,8 @@ export class UiServer {
 
     // `M249` `B` (`D1362`) — the kept runs, read on demand, joined by test. What the Run tab draws
     // its dots, sparklines and *flaky* pill from; the same reader the CLI's summary uses.
+    // What a page asks every second, to notice a run that began and ended in a terminal in between.
+    if (path === '/api/history/newest' && method === 'GET') return json(res, 200, { id: await newestRun(await this.reportDirFor()) });
     if (path === '/api/history' && method === 'GET') {
       const history = await readHistory(await this.reportDirFor(), { limit: await this.runsKept() });
       const place = new Map(history.runs.map((id, i) => [id, i] as const));

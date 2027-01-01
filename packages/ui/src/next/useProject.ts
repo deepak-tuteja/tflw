@@ -1,7 +1,7 @@
 // Everything the page has read: the project, what each test last did, and the run going on now.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cancelRun, getHistory, getProject, getResults, getRuns, getStderr, startRun, subscribe } from '../api';
+import { cancelRun, getHistory, getNewest, getProject, getResults, getRuns, getStderr, startRun, subscribe } from '../api';
 import type { HistoryView, ProjectView, RunEvent, RunReport, UnconfiguredView } from '../contract';
 import { chosen, requestOf, runsNeeded, testsOf, type Choice, type Test } from './model';
 import { during, endedOf, fold, started, type Ended, type Running } from './running';
@@ -43,6 +43,9 @@ export function useProject(): ProjectState {
   const reports = useRef(new Map<string, RunReport>());
   const following = useRef<string | null>(null);
   const over = useRef(new Set<string>());
+  /** The newest run the page has read, and how often a newer one could not be. */
+  const newest = useRef<string | null>(null);
+  const tries = useRef({ id: '', n: 0 });
   const unfollow = useRef<() => void>(() => undefined);
 
   const refresh = useCallback(async (): Promise<void> => {
@@ -53,6 +56,7 @@ export function useProject(): ProjectState {
         return;
       }
       const history = await getHistory();
+      newest.current = history.runs[0] ?? null;
       const need = runsNeeded(history);
       const missing = need.filter((id) => !reports.current.has(id));
       const worker = async (): Promise<void> => {
@@ -140,6 +144,13 @@ export function useProject(): ProjectState {
       for (const r of done) over.current.add(r.id);
       if (going !== undefined) follow(started(going.id, null, null, Date.parse(going.startedAt), going.followed === true));
       else if (done.length > 0 && !first) await refresh();
+      else if (!first) {
+        // A run over in less than a second was never seen going, and is found by what it left.
+        const { id } = await getNewest().catch(() => ({ id: null }));
+        if (id === null || id === newest.current || following.current !== null) return;
+        tries.current = { id, n: tries.current.id === id ? tries.current.n + 1 : 1 };
+        if (tries.current.n <= 3) await refresh();
+      }
       first = false;
     };
     void look();

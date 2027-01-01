@@ -17,6 +17,13 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 
 - **`load:tick`**, a line in `--format ndjson` and `events.ndjson` once a second while a load test runs:
   the time so far, the users, how often it ran and failed, `p95`, each limit, and the seconds that ended.
+- **`narrowedBy` in `results.json`**: what made a run smaller than the whole suite, such as the files named
+  on the command line. A run of everything does not have it.
+
+### Changed
+
+- **`runs keep` counts runs of everything and smaller runs apart.** `runs keep 50` keeps the newest 50 of
+  each, so an afternoon of running one test no longer deletes the history of the suite.
 
 ### Fixed
 

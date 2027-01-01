@@ -137,6 +137,7 @@ export type Choice =
   | { readonly kind: 'kind'; readonly lens: Lens }
   | { readonly kind: 'tag'; readonly tag: string }
   | { readonly kind: 'file'; readonly file: string }
+  | { readonly kind: 'files'; readonly files: readonly string[] }
   | { readonly kind: 'test'; readonly written: Written };
 
 /** The tests a choice runs: what `tflw run` will keep, so a count beside a choice is what runs. */
@@ -154,6 +155,8 @@ export function chosen(tests: readonly Test[], choice: Choice): readonly Test[] 
       return tests.filter((t) => t.written.tags.includes(choice.tag));
     case 'file':
       return tests.filter((t) => t.file === choice.file);
+    case 'files':
+      return tests.filter((t) => choice.files.includes(t.file));
     case 'test':
       return tests.filter((t) => t.file === choice.written.file && t.written.name === choice.written.name);
   }
@@ -171,6 +174,8 @@ export function requestOf(choice: Choice): RunRequest {
       return { tags: [choice.tag] };
     case 'file':
       return { files: [choice.file] };
+    case 'files':
+      return { files: choice.files };
     case 'test':
       return { files: [choice.written.file], only: choice.written.name };
   }

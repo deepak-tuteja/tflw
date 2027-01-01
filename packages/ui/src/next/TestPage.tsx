@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getFile } from '../api';
+import type { KeptRun } from '../contract';
 import { chosen, KIND_NAME, type Choice, type Test } from './model';
 import { isStill, type Running } from './running';
 import { num, plural, Source, took } from './bits';
@@ -32,6 +33,13 @@ export interface TestPageProps {
   readonly test: Test;
   readonly tests: readonly Test[];
   readonly run: Running | null;
+  /** The run of the past this is, or null for now. */
+  readonly old: KeptRun | null;
+  /** The file has the same text it had when this result was made, as far as the kept runs can tell. */
+  readonly same: boolean;
+  /** What it did run by run, above the tools; and how its speed went, below its numbers. */
+  readonly strip: ReactNode;
+  readonly trend: ReactNode;
   /** Changes whenever the project is read again. */
   readonly stamp: unknown;
   readonly view: View;
@@ -39,7 +47,7 @@ export interface TestPageProps {
   readonly start: (c: Choice) => void;
 }
 
-export function TestPage({ test, tests, run, stamp, view, toView, start }: TestPageProps): ReactNode {
+export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start }: TestPageProps): ReactNode {
   const [picked, setPicked] = useState<number | null>(null);
   const text = useText(test.file, stamp);
   const going = run?.going.get(test.key) ?? null;
@@ -48,13 +56,13 @@ export function TestPage({ test, tests, run, stamp, view, toView, start }: TestP
   const load = test.kind === 'load' || entry?.kind === 'workload';
   const steps = useMemo(() => (live ? (going?.steps ?? []) : entry !== null && 'steps' in entry ? entry.steps : []), [live, going, entry]);
   const skipped = entry !== null && 'skipped' in entry ? entry.skipped : undefined;
-  const cards = useMemo(() => cardsOf(steps, test.file, text === null ? [] : restOf(text, test.written, steps, test.file)), [steps, test, text]);
+  const cards = useMemo(() => cardsOf(steps, test.file, text === null || !same ? [] : restOf(text, test.written, steps, test.file)), [steps, test, text, same]);
   const bad = steps.findIndex((s) => !s.ok);
   const at = picked !== null && picked < steps.length ? picked : live ? steps.length - 1 : bad !== -1 ? bad : 0;
   const rows = chosen(tests, { kind: 'test', written: test.written }).length;
   const reason = reasonOf(entry);
   const range = text === null ? null : textOf(text, test.written.line);
-  const source = text !== null && range !== null && <Source text={text} from={range.from} to={range.to} bad={reason?.line ?? null} />;
+  const source = text !== null && range !== null && <Source text={text} from={range.from} to={range.to} bad={same ? (reason?.line ?? null) : null} />;
   const asked = run?.planned?.has(test.key) === true;
   // A failure with no step of its own to stand under: a set-up, a session, a name.
   const loose = entry !== null && !entry.ok && !live && (load || bad === -1);
@@ -72,11 +80,12 @@ export function TestPage({ test, tests, run, stamp, view, toView, start }: TestP
           {test.written.tags.map((t) => <span key={t} className="tag">{t.startsWith('@') ? t : `@${t}`}</span>)}
         </p>
         <h1>{test.name}</h1>
+        {run === null && strip}
         <div className="tools">
-          <button type="button" className="b" data-run-one disabled={run !== null} onClick={() => start({ kind: 'test', written: test.written })}>
+          {old === null && <button type="button" className="b" data-run-one disabled={run !== null} onClick={() => start({ kind: 'test', written: test.written })}>
             {live ? 'Running…' : asked ? (test.state === 'wait' ? 'Waiting its turn' : 'Done') : rows > 1 ? `Run all ${num(rows)} rows` : 'Run this test'}
-          </button>
-          {rows > 1 && <small>Written once, with a table. Its {plural(rows, 'row')} run together.</small>}
+          </button>}
+          {rows > 1 && old === null && <small>Written once, with a table. Its {plural(rows, 'row')} run together.</small>}
           {attempts > 1 && <small>Passed on try {attempts}.</small>}
           <span className="sp" />
           {!load && (
@@ -91,11 +100,12 @@ export function TestPage({ test, tests, run, stamp, view, toView, start }: TestP
           <>
             {live && going !== null ? <LiveLoad going={going} stopping={run!.stopping} /> : entry?.kind === 'workload' ? <LoadResult entry={entry} /> : null}
             {loose && <Why entry={entry} />}
+            {run === null && trend}
           </>
         ) : (
           <>
             {loose && <Why entry={entry} />}
-            {view === 'flow' ? <Flow {...shown} browser={test.kind === 'browser'} /> : view === 'source' ? <>{source}{bad !== -1 && entry !== null && <Why entry={entry} />}</> : <Steps {...shown} />}
+            {view === 'flow' ? <Flow {...shown} browser={test.kind === 'browser'} /> : view === 'source' ? <>{!same && <p className="note">This is the file as it is now. It has changed since that run.</p>}{source}{bad !== -1 && entry !== null && <Why entry={entry} />}</> : <Steps {...shown} />}
           </>
         )}
       </main>

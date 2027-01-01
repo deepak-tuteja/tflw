@@ -85,6 +85,7 @@ const FILES = [
   'packages/cli/test/ui-page.test.ts',
   'packages/cli/test/ui-appearance.test.ts',
   'packages/cli/test/ui-next-see.test.ts',
+  'packages/cli/test/ui-next-understand.test.ts',
 ];
 
 // Playwright reads that resolve once. `url` and `title` are here for clause 3 — `page.url()` is

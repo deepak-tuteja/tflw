@@ -43,6 +43,8 @@ export const getRuns = () => getJson<RunRecord[]>('/api/runs');
 export const getReports = () => getJson<ReportDir[]>('/api/reports');
 /** `M249` `B` — every kept run's verdicts per test (`GET /api/history`). */
 export const getHistory = () => getJson<HistoryView>('/api/history');
+/** The newest kept run's id, or null: whether the history is worth reading again. */
+export const getNewest = () => getJson<{ readonly id: string | null }>('/api/history/newest');
 export const getResults = (reportId: string) => getJson<RunReport>(`/api/reports/${encodeURIComponent(reportId)}/results.json`);
 export const reportFileUrl = (reportId: string, file: string) => `/api/reports/${encodeURIComponent(reportId)}/${file}`;
 

@@ -38,7 +38,7 @@ const project = (files: ProjectView['files']): ProjectView => ({
 });
 
 const past = (file: string, name: string, verdicts: ('pass' | 'fail' | 'skip')[], last: string): HistoryView['tests'][number] => ({
-  file, name, verdicts, last, failures: verdicts.filter((v) => v === 'fail').length, flaky: false,
+  file, name, verdicts, last, at: verdicts.map((_, i) => i), failures: verdicts.filter((v) => v === 'fail').length, flaky: false,
 });
 
 const p = project([
@@ -51,6 +51,8 @@ const p = project([
  *  the index per test (§8.3 #11). */
 const history: HistoryView = {
   runs: ['r3', 'r2', 'r1'],
+  kept: [],
+  findings: [],
   tests: [
     past('tests/orders.tflw', 'an order is placed', ['fail', 'pass'], 'r2'),
     // Failed once, passes now: not failing — pytest's `--lf` rule (`D1414`).

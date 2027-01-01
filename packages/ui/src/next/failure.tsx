@@ -1,7 +1,8 @@
 // A failure in one sentence, and the same failure as a card. One reading of it, for the wall and the test.
 
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import type { ReportEntry, StepResult } from '../contract';
+import { Found, WeaknessCard } from './Security';
 import { gapOf } from './steps';
 
 const firstLine = (text: string): string => text.split('\n')[0]!.trim();
@@ -18,6 +19,8 @@ export interface Reason {
   /** The short form, for a tile. */
   readonly short: string;
   readonly text: string;
+  /** A security check's: what it found is told by the weaknesses and not by this sentence. */
+  readonly weakness: boolean;
   readonly gap: { readonly what: string; readonly want: string; readonly got: string } | null;
 }
 
@@ -25,9 +28,11 @@ export function reasonOf(entry: ReportEntry | null): Reason | null {
   if (entry === null || entry.ok) return null;
   if (entry.kind === 'workload') {
     const t = entry.thresholds.find((x) => !x.ok);
-    if (t === undefined) return { step: null, line: null, short: 'failed', text: 'The load test failed.', gap: null };
+    // Answers that failed and nothing that was slow: when its checks found weaknesses, those are why.
+    const byErrors = entry.thresholds.every((x) => x.ok || x.actual === null || /^error rate/.test(x.label));
+    if (t === undefined) return { step: null, line: null, short: 'failed', text: 'The load test failed.', gap: null, weakness: byErrors };
     const l = limitOf(t);
-    return { step: null, line: t.line ?? null, short: `${l.name}: ${l.actual}`, text: `${l.name}: ${l.actual}, and the limit is ${l.target}`, gap: null };
+    return { step: null, line: t.line ?? null, short: `${l.name}: ${l.actual}`, text: `${l.name}: ${l.actual}, and the limit is ${l.target}`, gap: null, weakness: byErrors };
   }
   const step = entry.steps.find((s) => !s.ok) ?? null;
   const detail = step?.detail ?? ('error' in entry ? entry.error : undefined) ?? 'It failed without saying why.';
@@ -40,6 +45,7 @@ export function reasonOf(entry: ReportEntry | null): Reason | null {
     short: weakness ? 'weakness found' : gap !== null ? `expected ${gap.want}, got ${gap.got}` : 'failed',
     text: weakness && found !== undefined ? `the check found ${found} ${found === '1' ? 'problem' : 'problems'}` : firstLine(detail),
     gap: weakness ? null : gap,
+    weakness,
   };
 }
 
@@ -50,8 +56,10 @@ export const explains = (entry: ReportEntry | null, steps: readonly (StepResult 
 };
 
 export function Why({ entry }: { readonly entry: ReportEntry }): ReactNode {
+  const found = useContext(Found);
   const r = reasonOf(entry);
   if (r === null) return null;
+  if (r.weakness && found.length > 0) return <div data-why>{found.map((w) => <WeaknessCard key={w.id} w={w} />)}</div>;
   const full = r.step?.detail ?? ('error' in entry ? entry.error : undefined) ?? r.text;
   return (
     <section className="why" data-why>

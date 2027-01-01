@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RunReport, TestResult } from '@tflw/runtime';
-import { keepRun, listKeptRuns, runIdFor } from '../src/runs.js';
+import { keepRun, listKeptRuns, newestRun, runIdFor } from '../src/runs.js';
 import { historyClause, isFlaky, readHistory, testKey } from '../src/history.js';
 import { renderCliSummary } from '../src/cli-summary.js';
 
@@ -70,6 +70,21 @@ test('runs of everything and runs of a part are counted apart, so small runs nev
     assert.deepEqual(await listKeptRuns(dir), [5, 4, 2, 1].map((s) => runIdFor(at(s))), 'two of each, and the oldest small one is gone');
     const h = await readHistory(dir, { limit: 1 });
     assert.deepEqual(h.kept.map((k) => [k.id, k.part, k.failed]), [[runIdFor(at(5)), true, 0], [runIdFor(at(2)), false, 1]], 'read by the same rule');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the newest run is one that is all there', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tflw-newest-'));
+  try {
+    assert.equal(await newestRun(dir), null);
+    await mkdir(join(dir, 'runs', 'a'), { recursive: true });
+    await writeFile(join(dir, 'runs', 'a', 'results.json'), '{}');
+    await mkdir(join(dir, 'runs', 'b'));
+    assert.equal(await newestRun(dir), 'a', 'b is still being copied');
+    await writeFile(join(dir, 'runs', 'b', 'results.json'), '{}');
+    assert.equal(await newestRun(dir), 'b');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

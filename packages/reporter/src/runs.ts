@@ -55,6 +55,7 @@ export interface KeptRun {
  * it too (`narrowedBy`), but it can be megabytes, and this is asked of every kept run after each run.
  */
 export const PART_MARKER = '.part';
+const RESULTS = 'results.json';
 
 /**
  * Copy the run just written into `report/runs/<id>/` and prune to the newest `keep` of its sort:
@@ -71,11 +72,12 @@ export async function keepRun(reportDir: string, opts: { readonly startedAt: str
   for (let n = 2; await exists(join(runsRoot, id)); n++) id = `${base}-${n}`;
   const dest = join(runsRoot, id);
   await mkdir(dest, { recursive: true });
-  for (const member of [...RUN_OWNED_MEMBERS, ...RUN_OWNED_CONDITIONAL_MEMBERS]) {
-    const name = member.replace(/\/$/, '');
+  if (opts.part) await writeFile(join(dest, PART_MARKER), '');
+  // `results.json` last: a reader takes a run that has it for a run that is all there.
+  const members = [...RUN_OWNED_MEMBERS, ...RUN_OWNED_CONDITIONAL_MEMBERS].map((m) => m.replace(/\/$/, ''));
+  for (const name of [...members.filter((m) => m !== RESULTS), RESULTS]) {
     if (await exists(join(root, name))) await cp(join(root, name), join(dest, name), { recursive: true });
   }
-  if (opts.part) await writeFile(join(dest, PART_MARKER), '');
   const pruned = await pruneRuns(root, opts.keep);
   return { id, dir: `${RUNS_DIR}/${id}`, pruned };
 }
@@ -94,6 +96,12 @@ export async function pruneRuns(reportDir: string, keep: number): Promise<string
   const drop = (await listKeptRuns(reportDir)).filter((id) => !stay.has(id)).reverse();
   for (const id of drop) await rm(join(resolve(reportDir), RUNS_DIR, id), { recursive: true, force: true });
   return drop;
+}
+
+/** The newest kept run that is all there, or null. Cheap enough to ask every second. */
+export async function newestRun(reportDir: string): Promise<string | null> {
+  for (const id of await listKeptRuns(reportDir)) if (await exists(join(resolve(reportDir), RUNS_DIR, id, RESULTS))) return id;
+  return null;
 }
 
 /** Kept run ids, newest first. */

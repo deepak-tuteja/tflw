@@ -18,15 +18,13 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import type { RunReport } from '@tflw/runtime';
 import { UiServer } from '../src/ui-server.js';
-import { coverageBuildArgs, startUiCoverage, stopUiCoverage } from './ui-coverage.js';
-import { settle, untilEqual } from './settle.js';
+import { startUiCoverage, stopUiCoverage } from './ui-coverage.js';
+import { buildPage, execRun, faultsOf, newestOf, newPageIn, refused, saysOn, serve, settlesOn, textOn } from './ui-next-page.js';
 import { stagedSetup } from '../../../scripts/test-staging.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const uiRoot = join(here, '..', '..', 'ui');
 const cliEntry = join(here, '..', 'src', 'cli.ts');
 const tsxLoader = import.meta.resolve('tsx');
-const TOKEN = 'next-page-test-token-0123456789ab';
 // Windows delivers no signal from one process to another, and Stop is one.
 const SIGNALS_UNOBSERVABLE = process.platform === 'win32' ? 'no signals between processes on Windows' : false;
 
@@ -81,20 +79,12 @@ const BUSY = `test "the shelf holds up"
 `;
 const TILES = 6;
 
-const newPage = async (options?: Parameters<Browser['newPage']>[0]): Promise<Page> => {
-  const p = await browser.newPage(options);
-  p.setDefaultTimeout(20_000);
-  await p.addInitScript({ content: "window.__refused = []; document.addEventListener('securitypolicyviolation', (e) => window.__refused.push(e.violatedDirective)); addEventListener('error', (e) => window.__refused.push(String(e.message)));" });
-  return p;
-};
-const refused = (p: Page): Promise<readonly string[]> => p.locator('html').evaluate((el) => (el.ownerDocument.defaultView as unknown as { __refused: string[] }).__refused);
+const newPage = (options?: Parameters<typeof newPageIn>[1]): Promise<Page> => newPageIn(browser, options);
 
 const setup = stagedSetup(async () => {
   scratch = await mkdtemp(join(tmpdir(), 'tflw-next-see-'));
-  const viteManifest = createRequire(uiRoot).resolve('vite/package.json');
-  const vite = join(dirname(viteManifest), (JSON.parse(await readFile(viteManifest, 'utf8')) as { bin: { vite: string } }).bin.vite);
   staticDir = join(scratch, 'ui');
-  execFileSync(process.execPath, [vite, 'build', '--outDir', staticDir, '--logLevel', 'warn', ...coverageBuildArgs()], { cwd: uiRoot, stdio: 'pipe' });
+  await buildPage(staticDir);
   shop = createServer((req, res) => {
     const json = (status: number, body: unknown): void => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (req.url === '/slow') held.push(res);
@@ -111,17 +101,13 @@ const setup = stagedSetup(async () => {
   await writeFile(join(root, 'tests', 'busy.tflw'), BUSY);
   await writeFile(join(root, 'tests', 'pages.tflw'), PAGES);
   await writeFile(join(root, 'tests', 'shop.tflw'), SHOP);
-  ({ server, url } = await serve(root));
+  ({ server, url } = await serve(root, staticDir));
   browser = await chromium.launch();
   page = await newPage({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
   await startUiCoverage(page, 'next-see');
   await page.goto(url);
 });
 const config = (): string => `env local default\n  api "${shopUrl}"\n  web "${shopUrl}"\n`;
-const serve = async (dir: string): Promise<{ server: UiServer; url: string }> => {
-  const s = new UiServer({ token: TOKEN, root: dir, cliEntry, execArgv: ['--import', tsxLoader], staticDir, page: 'next.html' });
-  return { server: s, url: `http://127.0.0.1:${await s.listen(0)}/?token=${TOKEN}` };
-};
 
 before(setup.begin);
 after(async () => {
@@ -137,20 +123,10 @@ after(async () => {
 
 const idle = (p: Page = page): Promise<void> => p.locator('.app:not([data-running])').waitFor();
 const states = (p: Page = page): Promise<string[]> => p.locator('.wall [data-test]').evaluateAll((all) => all.map((e) => `${e.getAttribute('data-test')}: ${e.getAttribute('data-state')}`).sort());
-const settles = async <T>(what: string, got: () => Promise<T>, want: T, p: Page = page): Promise<void> => {
-  const s = await settle(got, untilEqual(want), { attempts: 100, delayMs: 50, page: p });
-  assert.deepEqual(s.value, want, what);
-};
-const text = (selector: string, p: Page = page): Promise<string> => p.locator(selector).first().innerText();
-/** Waits until the text there matches, and shows what it was when it never does. */
-const says = async (selector: string, want: RegExp, p: Page = page): Promise<void> => {
-  const s = await settle(() => text(selector, p), { what: `text matching ${want}`, reached: (v) => want.test(v), rule: 'equal' }, { attempts: 100, delayMs: 50, page: p });
-  assert.match(s.value, want);
-};
-const newest = async (dir = root): Promise<RunReport> => {
-  const runs = (await readdir(join(dir, 'report', 'runs'))).sort();
-  return JSON.parse(await readFile(join(dir, 'report', 'runs', runs.at(-1)!, 'results.json'), 'utf8')) as RunReport;
-};
+const settles = <T>(what: string, got: () => Promise<T>, want: T, p: Page = page): Promise<void> => settlesOn(p, what, got, want);
+const text = (selector: string, p: Page = page): Promise<string> => textOn(p, selector);
+const says = (selector: string, want: RegExp, p: Page = page): Promise<void> => saysOn(p, selector, want);
+const newest = (dir = root): Promise<RunReport> => newestOf(dir);
 const shown = (r: RunReport): string[] => r.tests.map((t) => `${t.name}: ${t.ok ? 'ok' : 'bad'}`).sort();
 const toWall = async (): Promise<void> => {
   await page.locator('.logo').click();
@@ -352,62 +328,6 @@ test('light or dark follows the computer until the button is pressed, and then i
   }
 });
 
-/** What is wrong with the screen as it is: text too faint or small, a target too small, a page wider
- *  than its window, a design record's number, a button with no name. Run in the page, as text: this
- *  package's tests have no DOM in their types. */
-const FAULTS = `(() => {
-  const rgb = (c) => { const m = c.match(/[\\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1]; };
-  const over = (f, g) => [0, 1, 2].map((i) => f[i] * f[3] + g[i] * (1 - f[3]));
-  const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const behind = (e) => {
-    const layers = [];
-    for (let n = e; n; n = n.parentElement) {
-      const s = getComputedStyle(n);
-      const g = /linear/.test(s.backgroundImage) ? s.backgroundImage.match(/rgba?\\([^)]*\\)/g) : null;
-      if (g) { layers.push(g.map(rgb)); if (g.every((x) => rgb(x)[3] === 1)) break; }
-      const c = rgb(s.backgroundColor);
-      if (c[3] > 0) { layers.push([c]); if (c[3] === 1) break; }
-    }
-    let out = [[255, 255, 255]];
-    for (const layer of layers.reverse()) out = out.flatMap((o) => layer.map((l) => over(l, o)));
-    return out;
-  };
-  const faults = new Set();
-  let words = 0;
-  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) {
-    const t = walk.currentNode.data.trim();
-    const e = walk.currentNode.parentElement;
-    if (t === '' || !e.checkVisibility() || e.closest('script, .sr, .skip, svg')) continue;
-    // The page's own words: what a test is called or holds is its author's.
-    if (!e.closest('[data-test], .r, .test h1, .src, .words, .tree, [data-failed], h3, pre, .tag')) words += t.split(/\\s+/).length;
-    const s = getComputedStyle(e);
-    const px = parseFloat(s.fontSize);
-    if (px < 11) faults.add('small text: ' + t);
-    if (e.closest('.b:disabled')) continue;
-    const need = px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5;
-    for (const g of behind(e)) {
-      const a = lum(over(rgb(s.color), g));
-      const b = lum(g);
-      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      if (ratio < need) faults.add('faint: ' + t.slice(0, 40) + ' ' + ratio.toFixed(2));
-    }
-  }
-  for (const e of document.querySelectorAll('button, input, summary')) {
-    const r = e.getBoundingClientRect();
-    if (r.width > 0 && (r.height < 23.5 || r.width < 23.5)) faults.add('small target: ' + e.textContent.slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
-    if (e.tagName === 'BUTTON' && !(e.getAttribute('aria-label') || e.textContent.trim())) faults.add('a button with no name');
-  }
-  for (const q of ['html', '.top', 'main', 'nav', 'aside']) {
-    const e = document.querySelector(q);
-    if (e && e.scrollWidth > e.clientWidth) faults.add('wider than its window: ' + q + ' at ' + innerWidth);
-  }
-  for (const n of document.body.innerText.match(/\\b[MD]\\d{3,4}\\b/g) ?? []) faults.add('a design record: ' + n);
-  if (document.getAnimations().length > 0) faults.add('something moves');
-  return { faults: [...faults], words };
-})()`;
-const faultsOf = (p: Page): Promise<{ faults: string[]; words: number }> => p.evaluate(FAULTS);
-
 test('every screen can be read: contrast, sizes, width, words and no motion, light and dark', async () => {
   // A failure again, so that the red parts are on the screens that are looked at.
   await writeFile(join(root, 'tests', 'shop.tflw'), SHOP);
@@ -455,9 +375,6 @@ test('every screen can be read: contrast, sizes, width, words and no motion, lig
   assert.deepEqual(await refused(page), [], 'nor did the one every test above used');
 });
 
-const execRun = (dir: string, ...args: string[]): Promise<void> =>
-  new Promise((done) => execFile(process.execPath, ['--import', tsxLoader, cliEntry, 'run', '--no-color', ...args], { cwd: dir, maxBuffer: 1 << 26 }, () => done()));
-
 test('a thousand tests: squares for the ones that passed, the failures by name, and folders beside a test', async () => {
   const big = join(scratch, 'thousand');
   await mkdir(big, { recursive: true });
@@ -468,7 +385,7 @@ test('a thousand tests: squares for the ones that passed, the failures by name, 
     await writeFile(join(dir, `part-${f}.tflw`), Array.from({ length: 20 }, (_, i) => `test "rule ${f * 20 + i}"\n  api GET /items\n  expect status equals ${f * 20 + i === 777 ? 201 : 200}\n`).join('\n'));
   }
   await execRun(big);
-  const s = await serve(big);
+  const s = await serve(big, staticDir);
   const p = await newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
     await p.goto(s.url);
@@ -493,7 +410,7 @@ test('a thousand tests: squares for the ones that passed, the failures by name, 
 test('a folder with no project says what to do', async () => {
   const empty = join(scratch, 'empty');
   await mkdir(empty);
-  const s = await serve(empty);
+  const s = await serve(empty, staticDir);
   const p = await newPage();
   try {
     await p.goto(s.url);

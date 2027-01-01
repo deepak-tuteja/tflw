@@ -96,3 +96,19 @@ test('security-severity is a STRING and sits inside GitHub\'s band, not on its b
     assert.ok(n > lo && n < hi, `${severity}: ${n} must sit inside ${lo}–${hi}, not on an edge a rounding difference can cross`);
   }
 });
+
+test('every entry says in plain words what is wrong, what it can do and how to fix it', () => {
+  // The words a reader meets first. Words of the trade belong in the longer text under "More detail".
+  const trade = /\b(CSP|XSS|CSRF|MIME|origin|directive|mitigat\w*|payload|vector|blast radius|defence in depth|sniff\w*)\b/i;
+  const titles = new Set<string>();
+  for (const id of SCAN_RULE_IDS) {
+    const { plain } = REMEDIATION_KB[id];
+    for (const [part, text, most] of [['title', plain.title, 70], ['why', plain.why, 260], ['fix', plain.fix, 200]] as const) {
+      assert.ok(text.trim().length > 0 && text.length <= most, `${id}: ${part} is ${text.length} characters, the most is ${most}`);
+      assert.doesNotMatch(text, trade, `${id}: ${part}`);
+    }
+    assert.doesNotMatch(plain.title, /\.$/, `${id}: a title is no sentence`);
+    titles.add(plain.title);
+  }
+  assert.equal(titles.size, SCAN_RULE_IDS.length, 'two weaknesses with one title cannot be told apart');
+});

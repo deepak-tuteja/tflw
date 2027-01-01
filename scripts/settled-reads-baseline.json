@@ -1,13 +1,13 @@
 {
   "note": "Recorded by `npm run verify:settled-reads:update`. See scripts/verify-settled-reads.mjs. An equality, not a ceiling (`M201`): a repair updates this file, and the diff is the record.",
   "totals": {
-    "reads": 978,
-    "atRisk": 883,
-    "high": 326,
+    "reads": 992,
+    "atRisk": 897,
+    "high": 338,
     "medium": 63,
-    "low": 494,
+    "low": 496,
     "declared": 87,
-    "inPage": 110,
+    "inPage": 111,
     "inRetry": 49
   },
   "tests": {
@@ -1140,6 +1140,33 @@
         "high": 4,
         "medium": 0,
         "low": 0
+      }
+    },
+    "packages/cli/test/ui-next-understand.test.ts": {
+      "one full run is not a row, and two are, with what changed between them": {
+        "high": 3,
+        "medium": 0,
+        "low": 0
+      },
+      "an old run is what it held then, and says so": {
+        "high": 3,
+        "medium": 0,
+        "low": 1
+      },
+      "a test says since when it fails, and each square opens it in that run": {
+        "high": 5,
+        "medium": 0,
+        "low": 0
+      },
+      "a load test shows its speed run by run": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a weakness: in plain words, accepted into a new list, and taken out again": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
       }
     }
   }

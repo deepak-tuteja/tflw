@@ -1,11 +1,13 @@
 // Every test at once: what failed, what passed, and the run going on.
 
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Lens, ProjectFile, ReportEntry } from '../contract';
+import type { KeptRun, Lens, ProjectFile, ReportEntry } from '../contract';
 import { chosen, countsOf, KIND_NAME, KINDS, tagsOf, type Choice, type Test } from './model';
 import { progressOf, type Ended, type Running } from './running';
 import { Menu, num, plural, took } from './bits';
 import { reasonOf } from './failure';
+import { SEVERITY, titleOf } from './Security';
+import type { Weakness } from './weakness';
 
 /** Past this many, a passing test is a square and not a tile: a name nobody can find is no help. */
 export const MANY = 200;
@@ -24,6 +26,8 @@ const choiceName = (c: Choice): string => {
       return c.tag.startsWith('@') ? c.tag : `@${c.tag}`;
     case 'file':
       return c.file;
+    case 'files':
+      return plural(c.files.length, 'file');
     case 'test':
       return c.written.name;
   }
@@ -73,6 +77,16 @@ export function Clock({ since }: { readonly since: number }): ReactNode {
 }
 
 export interface WallProps {
+  /** The run of the past on the page, or null for now. */
+  readonly old: KeptRun | null;
+  /** What stands under the headline: the row of past runs. */
+  readonly row: ReactNode;
+  readonly marked: readonly string[] | null;
+  /** Still to fix. */
+  readonly weaknesses: readonly Weakness[];
+  /** When a failing test began to fail, or null when it is new. */
+  readonly sinceOf: (t: Test) => string | null;
+  readonly toSecurity: () => void;
   readonly tests: readonly Test[];
   readonly files: readonly ProjectFile[];
   readonly run: Running | null;
@@ -150,7 +164,20 @@ function Note({ ended, start }: Pick<WallProps, 'ended' | 'start'>): ReactNode {
   );
 }
 
-function Failed({ test, open }: { readonly test: Test; readonly open: (t: Test) => void }): ReactNode {
+function Weak({ w, old, tests, see }: { readonly w: Weakness; readonly old: boolean; readonly tests: readonly Test[]; readonly see: (t: Test | null) => void }): ReactNode {
+  const first = tests.find((t) => w.seen.includes(t.key)) ?? null;
+  return (
+    <section className="look" data-weak={w.rule}>
+      <div>
+        <h2>{titleOf(w)}</h2>
+        <p>{SEVERITY[w.severity]} weakness on {w.endpoint}, found by {plural(w.seen.length, 'test')}</p>
+      </div>
+      <button type="button" className="b p" onClick={() => see(old ? first : null)} aria-label={`See: ${titleOf(w)}`}>See it</button>
+    </section>
+  );
+}
+
+function Failed({ test, since, open }: { readonly test: Test; readonly since: string | null; readonly open: (t: Test) => void }): ReactNode {
   const r = reasonOf(test.entry);
   return (
     <section className="look" data-failed={test.name}>
@@ -163,6 +190,7 @@ function Failed({ test, open }: { readonly test: Test; readonly open: (t: Test) 
               {r.line !== null && `, line ${r.line}`}: {r.gap === null ? r.text : <>expected {r.gap.what} <b>{r.gap.want}</b>, got <b>{r.gap.got}</b></>}
             </>
           )}
+          {since !== null && `, failing since ${since}`}
         </p>
       </div>
       <button type="button" className="b p" onClick={() => open(test)} aria-label={`Open ${test.name}`}>Open it</button>
@@ -172,12 +200,17 @@ function Failed({ test, open }: { readonly test: Test; readonly open: (t: Test) 
 
 const STEPS_OF: Readonly<Record<Lens, string>> = { api: 'with API steps', browser: 'with browser steps', load: 'load tests', scan: 'with security checks' };
 
-export function Wall({ tests, files, run, ended, lastMs, start, open }: WallProps): ReactNode {
+export function Wall({ old, row, marked, weaknesses, sinceOf, toSecurity, tests, files, run, ended, lastMs, start, open }: WallProps): ReactNode {
   const many = tests.length > MANY;
-  const bad = run === null ? tests.filter((t) => t.state === 'bad') : [];
-  const broken = files.filter((f) => f.errors > 0);
+  const weak = run === null ? weaknesses.filter((w) => !w.slight) : [];
+  const told = new Set(weak.flatMap((w) => w.seen));
+  // A weakness is told once, however many tests it fails.
+  const bad = run === null ? tests.filter((t) => t.state === 'bad' && !(told.has(t.key) && reasonOf(t.entry)?.weakness === true)) : [];
+  const broken = old === null ? files.filter((f) => f.errors > 0) : [];
+  const stand = useMemo(() => (marked === null ? null : new Set(marked)), [marked]);
   const faded = (t: Test): boolean =>
     run !== null ? run.planned !== null && !run.planned.has(t.key) && !run.going.has(t.key)
+    : stand !== null ? !stand.has(t.key)
     : ended !== null && ended.stopped && !ended.ran.has(t.key);
   const lanes = useMemo(() => KINDS.map((lens) => ({ lens, mine: tests.filter((t) => t.kind === lens), runs: chosen(tests, { kind: 'kind', lens }).length })).filter((l) => l.mine.length > 0), [tests]);
   const draw = (t: Test, tile: boolean): ReactNode => {
@@ -197,11 +230,12 @@ export function Wall({ tests, files, run, ended, lastMs, start, open }: WallProp
           </>
         ) : (
           <>
-            {lastMs !== null && <p><b>{took(lastMs)}</b>last run</p>}
-            <p><b>{num(files.filter((f) => f.tests.length + f.crawls.length > 0).length)}</b>files</p>
+            {lastMs !== null && <p><b>{took(lastMs)}</b>{old === null ? 'last run' : 'this run'}</p>}
+            {old === null && <p><b>{num(files.filter((f) => f.tests.length + f.crawls.length > 0).length)}</b>files</p>}
           </>
         )}
       </div>
+      {run === null && row}
       {run === null && <Note ended={ended} start={start} />}
       {run === null && broken.length > 0 && (
         <section className="look" data-broken>
@@ -211,14 +245,15 @@ export function Wall({ tests, files, run, ended, lastMs, start, open }: WallProp
           </div>
         </section>
       )}
-      {bad.slice(0, TOLD).map((t) => <Failed key={t.key} test={t} open={open} />)}
+      {bad.slice(0, TOLD).map((t) => <Failed key={t.key} test={t} since={sinceOf(t)} open={open} />)}
       {bad.length > TOLD && <p className="note">And {num(bad.length - TOLD)} more, in red below.</p>}
+      {weak.slice(0, TOLD).map((w) => <Weak key={w.id} w={w} old={old !== null} tests={tests} see={(t) => (t === null ? toSecurity() : open(t))} />)}
       {lanes.map(({ lens, mine, runs }) => (
         <section key={lens} className={`lane k-${lens}`} data-lane={lens} aria-label={`${KIND_NAME[lens]} tests`}>
           <h2>
             {KIND_NAME[lens]}
             <small>{plural(mine.length, 'test')}</small>
-            {run === null && (
+            {run === null && old === null && (
               <button type="button" className="lk" onClick={() => start({ kind: 'kind', lens })}>
                 {runs === mine.length ? `Run ${runs === 1 ? 'it' : 'these'}` : `Run all ${num(runs)} ${STEPS_OF[lens]}`}
               </button>

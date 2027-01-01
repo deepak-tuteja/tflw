@@ -1,66 +1,153 @@
-// The new page (`tflw ui --next`): the wall, one test, and the run going on.
+// The new page (`tflw ui --next`): the wall, one test, what the security checks found, the run going
+// on and the runs kept.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { getResults } from '../api';
+import type { RunReport } from '../contract';
 import { Side } from './Side';
 import { TestPage } from './TestPage';
 import { RunButton, Wall } from './Wall';
-import { num } from './bits';
+import { Looking, RunRow, Strip, Trend } from './Runs';
+import { Accept, Found, Security, type Accepting } from './Security';
+import { num, plural } from './bits';
 import { countsOf, keyOf, type Choice, type Test } from './model';
+import { changesOf, Past, testsIn, whenSaid } from './past';
+import { uncheckedIn, weaknessesOf, type Weakness } from './weakness';
+import { setAccepted } from './accept';
 import { progressOf } from './running';
 import { useLook } from './look';
 import { useProject } from './useProject';
-import { useWhere, type View } from './where';
+import { useWhere, type View, type Where } from './where';
 
 const baseName = (path: string): string => path.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? path;
+const NO_REPORTS: ReadonlyMap<string, RunReport> = new Map();
+const NONE: readonly Weakness[] = [];
+
+/** One kept run, read when it is opened. `gone` when it has been forgotten since. */
+function useReport(id: string | null, have: ReadonlyMap<string, RunReport>): { readonly report: RunReport | null; readonly gone: boolean } {
+  const [got, setGot] = useState<{ readonly id: string; readonly report: RunReport | null } | null>(null);
+  const known = id === null ? undefined : have.get(id);
+  useEffect(() => {
+    if (id === null || known !== undefined) return;
+    let left = false;
+    getResults(id).then((report) => !left && setGot({ id, report })).catch(() => !left && setGot({ id, report: null }));
+    return () => {
+      left = true;
+    };
+  }, [id, known]);
+  if (known !== undefined) return { report: known, gone: false };
+  return got !== null && got.id === id ? { report: got.report, gone: got.report === null } : { report: null, gone: false };
+}
 
 export function App(): ReactNode {
-  const { read, unconfigured, problem, tests, run, ended, start, stop } = useProject();
+  const { read, unconfigured, problem, tests: now, run, ended, start, stop } = useProject();
   const [look, turn] = useLook();
   const [where, go] = useWhere();
   const [view, setView] = useState<View>('steps');
+  const [marked, mark] = useState<readonly string[] | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
   const spoken = useRef('');
+  const picked = useRef(false);
+
+  const past = useMemo(() => (read === null ? null : new Past(read.history)), [read]);
+  const asked = where.at === 'security' ? null : (where.run ?? null);
+  const { report, gone } = useReport(asked, read?.reports ?? NO_REPORTS);
+  const place = asked === null || past === null ? -1 : past.placeOf(asked);
+  const old = place === -1 || report === null ? null : past!.kept[place]!;
+  const at = old === null ? null : place;
+  const tests = useMemo(() => (old === null || report === null || read === null ? now : testsIn(read.project, old.id, report)), [old, report, read, now]);
+  const weaknesses = useMemo(() => (read === null ? NONE : weaknessesOf(tests, old === null || report === null ? read.reports : new Map([[old.id, report]]))), [read, tests, old, report]);
+  const fix = useMemo(() => weaknesses.filter((w) => !w.accepted), [weaknesses]);
+  const unchecked = useMemo(() => {
+    for (const id of read?.history.runs ?? []) {
+      const r = read!.reports.get(id);
+      if (r?.scanCoverage !== undefined) return uncheckedIn(r);
+    }
+    return null;
+  }, [read]);
+  const acceptedOf = useCallback((t: Test) => weaknesses.some((w) => w.accepted && w.seen.includes(t.key)), [weaknesses]);
+  const block = past === null ? undefined : (at ?? past.whole.at(-1));
+  const changes = useMemo(() => (past === null || block === undefined || run !== null ? null : changesOf(past, block, tests, acceptedOf)), [past, block, run, tests, acceptedOf]);
 
   const test = where.at === 'test' ? (tests.find((t) => t.key === keyOf(where.file, where.name)) ?? null) : null;
-  const open = useCallback((t: Test) => go({ at: 'test', file: t.file, name: t.name, view }), [go, view]);
+  const open = useCallback((t: Test) => go({ at: 'test', file: t.file, name: t.name, view, ...(asked === null ? {} : { run: asked }) }), [go, view, asked]);
   const openKey = useCallback((key: string) => {
     const cut = key.indexOf('\u0000');
-    go({ at: 'test', file: key.slice(0, cut), name: key.slice(cut + 1), view });
-  }, [go, view]);
-  const toWall = useCallback(() => go({ at: 'wall' }), [go]);
+    go({ at: 'test', file: key.slice(0, cut), name: key.slice(cut + 1), view, ...(asked === null ? {} : { run: asked }) });
+  }, [go, view, asked]);
+  const toWall = useCallback(() => go({ at: 'wall', ...(asked === null ? {} : { run: asked }) }), [go, asked]);
+  const toSecurity = useCallback(() => go({ at: 'security' }), [go]);
   const toView = useCallback((v: View) => {
     setView(v);
     if (where.at === 'test') go({ ...where, view: v });
   }, [go, where]);
-  /** One test keeps the reader on it; anything more is watched from the wall. */
+  /** The same screen, in another run; `null` is now. */
+  const pick = useCallback((to: number | null) => {
+    picked.current = true;
+    const id = to === null ? undefined : past?.kept[to]?.id;
+    const here: Where = where.at === 'security' ? { at: 'wall' } : where;
+    const { run: _was, ...rest } = here as Exclude<Where, { at: 'security' }>;
+    go({ ...rest, ...(id === undefined ? {} : { run: id }) } as Where);
+  }, [go, past, where]);
+  /** One test keeps the reader on it; anything more is watched from the wall, as it is now. */
   const begin = useCallback((c: Choice) => {
     start(c);
-    if (c.kind !== 'test') toWall();
-  }, [start, toWall]);
+    if (c.kind !== 'test') go({ at: 'wall' });
+    else if (asked !== null) pick(null);
+  }, [start, go, asked, pick]);
+
+  const env = read === null ? undefined : (read.project.envs.find((e) => e.isDefault) ?? read.project.envs[0]);
+  const accepting = useMemo<Accepting>(() => ({
+    can: run === null && old === null && env !== undefined,
+    set: async (w, on, startList) => {
+      const r = await setAccepted(w, env?.name ?? '', on, startList);
+      if (!r.ok) return r;
+      const mine = now.filter((t) => w.seen.includes(t.key)).map((t) => t.written);
+      const written = [...new Map(mine.map((x) => [keyOf(x.file, x.name), x])).values()];
+      setSaid(`${on ? `Accepted, and written to ${r.path}` : `Taken out of ${r.path}`}. ${plural(written.length, 'test')} that found it ${written.length === 1 ? 'runs' : 'run'} again${on ? '' : ', and will fail until it is fixed'}.`);
+      if (written.length > 0) start(written.length === 1 ? { kind: 'test', written: written[0]! } : { kind: 'files', files: [...new Set(written.map((x) => x.file))] });
+      return r;
+    },
+  }), [run, old, env, now, start]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && where.at === 'test') toWall();
+      if (e.key === 'Escape' && where.at !== 'wall') toWall();
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey || where.at !== 'wall' || run !== null || past === null) return;
+      if (e.target instanceof Element && e.target.closest('input, [role="menu"]') !== null) return;
+      const i = past.whole.indexOf(at ?? past.whole.at(-1) ?? -1);
+      const to = past.whole[i + (e.key === 'ArrowLeft' ? -1 : 1)];
+      if (i !== -1 && to !== undefined) pick(to === past.whole.at(-1) ? null : to);
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
-  }, [where, toWall]);
-  const here = where.at === 'wall' ? '' : `${where.file}/${where.name}`;
+  }, [where, toWall, past, at, pick, run]);
+  const here = where.at === 'test' ? `${where.file}/${where.name}` : where.at;
   useEffect(() => {
     document.getElementById('main')?.scrollTo(0, 0);
+    if (where.at !== 'security') setSaid(null);
   }, [here]);
+  useEffect(() => mark(null), [asked, run === null, read]);
+  // The screen is drawn anew for another run, so whoever came by keyboard is put back on the run they chose.
+  useEffect(() => {
+    if (!picked.current || (asked !== null && old === null)) return;
+    picked.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-run][aria-current], [data-history] [aria-current]')?.focus({ preventScroll: true });
+  });
   const name = read === null ? '' : baseName(read.project.root);
-  const title = test === null ? name : test.name;
+  const title = where.at === 'security' ? `Security · ${name}` : test === null ? name : test.name;
   useEffect(() => {
     document.title = title === '' ? 'tflw' : `${title} · tflw`;
   }, [title]);
 
   const c = useMemo(() => countsOf(tests), [tests]);
+  const badNow = useMemo(() => countsOf(now).bad, [now]);
   const progress = run === null ? null : progressOf(run);
   // Said once when it starts and once when it ends, not at every test.
   if (run !== null) spoken.current = run.stopping ? 'Stopping' : 'Running';
   else if (ended !== null) spoken.current = ended.problem !== null ? 'The run could not start' : `${ended.stopped ? 'Stopped' : 'Finished'}: ${ended.done - ended.failed} passed, ${ended.failed} failed`;
 
-  if (read === null) {
+  if (read === null || past === null) {
     return (
       <div className="alone">
         {unconfigured !== null ? (
@@ -79,43 +166,107 @@ export function App(): ReactNode {
       </div>
     );
   }
-  const env = read.project.envs.find((e) => e.isDefault) ?? read.project.envs[0];
   const newest = read.history.runs[0];
+  const lost = asked !== null && (gone || place === -1);
+  const waiting = asked !== null && !lost && old === null;
+  const checks = unchecked !== null || weaknesses.length > 0;
+  const sinceOf = (t: Test): string | null => {
+    const times = past.timesOf(t.key).filter((x) => x.verdict !== 'skip' && (at === null || x.place >= at));
+    const end = times.findIndex((x) => x.verdict !== 'fail');
+    const streak = end === -1 ? times.length : end;
+    return streak < 2 ? null : whenSaid(past.kept[times[streak - 1]!.place]!.startedAt).replace(/^on /, '');
+  };
+  const seenSince = (w: Weakness): string | null => {
+    const h = w.fingerprint === null ? null : past.weakness(w.fingerprint);
+    if (h === null) return null;
+    if (w.accepted) return `Accepted since ${h.accepted === null ? 'just now' : whenSaid(past.kept[h.accepted]!.startedAt).replace(/^on /, '')}. Your tests pass, and it stays on this list until you fix it.`;
+    return `First seen ${whenSaid(past.kept[h.first]!.startedAt)}.`;
+  };
+  const same = old === null || (test?.entry?.sourceHash !== undefined && now.find((t) => t.key === test.key)?.entry?.sourceHash === test.entry.sourceHash);
+  const banner = old !== null && <Looking run={old} back={() => pick(null)} />;
   return (
-    <div className={`app${where.at === 'wall' ? '' : ' one'}`} data-running={run !== null || undefined}>
-      <a className="skip" href="#main" onClick={(e) => {
-        e.preventDefault();
-        document.querySelector<HTMLElement>('#main button')?.focus();
-      }}>Skip to the tests</a>
-      <header className="top">
-        <button type="button" className="logo" onClick={toWall} aria-label="tflw, all tests">tfl<i>w</i></button>
-        <span className="mut project">{name}</span>
-        {env !== undefined && <span className="mut env"><i className="dot ok" />{env.name}</span>}
-        <span className="sp" />
-        <span className="sum" data-sum>
-          <span className="ok">{num(c.ok)} passed</span>
-          {c.bad > 0 && <span className="bad">{num(c.bad)} failed</span>}
-        </span>
-        <button type="button" className="b q" data-look onClick={turn} aria-label={look === 'dark' ? 'Switch to light' : 'Switch to dark'} title={look === 'dark' ? 'Light' : 'Dark'}>◐</button>
-        <RunButton tests={tests} run={run} start={begin} stop={stop} />
-        {progress !== null && <i className="progress" style={{ '--part': run?.planned == null || progress.total === 0 ? 0 : progress.done / progress.total } as React.CSSProperties} />}
-      </header>
-      <p className="sr" role="status">{spoken.current}</p>
-      {where.at === 'wall' ? (
-        <Wall tests={tests} files={read.project.files} run={run} ended={ended} lastMs={newest === undefined ? null : (read.reports.get(newest)?.durationMs ?? null)} start={begin} open={open} />
-      ) : (
-        <>
-          <Side tests={tests} current={test?.key ?? null} busy={run !== null} open={openKey} toWall={toWall} start={begin} />
-          {test === null ? (
-            <main id="main" className="test">
-              <h1>This test is not in the project any more.</h1>
-              <p className="mut">It was renamed, moved or deleted. The list on the left has every test there is.</p>
-            </main>
-          ) : (
-            <TestPage key={test.key} test={test} tests={tests} run={run} stamp={read} view={where.view} toView={toView} start={begin} />
+    <Accept.Provider value={accepting}>
+      <div className={`app${where.at === 'test' ? ' one' : ''}${old === null ? '' : ' past'}`} data-running={run !== null || undefined}>
+        <a className="skip" href="#main" onClick={(e) => {
+          e.preventDefault();
+          document.querySelector<HTMLElement>('#main button')?.focus();
+        }}>Skip to the tests</a>
+        <header className="top">
+          <button type="button" className="logo" onClick={() => go({ at: 'wall' })} aria-label="tflw, all tests">tfl<i>w</i></button>
+          <span className="mut project">{name}</span>
+          {env !== undefined && <span className="mut env"><i className="dot ok" />{env.name}</span>}
+          <span className="sp" />
+          <span className="sum" data-sum>
+            <span className="ok">{num(c.ok)} passed</span>
+            {c.bad > 0 && <span className="bad">{num(c.bad)} failed</span>}
+          </span>
+          {checks && old === null && (
+            <button type="button" className="b q" data-to-security aria-current={where.at === 'security' ? 'page' : undefined} aria-label={`Security, ${fix.length === 0 ? 'nothing' : num(fix.length)} to fix`} onClick={toSecurity}>
+              Security{fix.length > 0 && <b className="count">{num(fix.length)}</b>}
+            </button>
           )}
-        </>
-      )}
-    </div>
+          <button type="button" className="b q" data-look onClick={turn} aria-label={look === 'dark' ? 'Switch to light' : 'Switch to dark'} title={look === 'dark' ? 'Light' : 'Dark'}>◐</button>
+          <RunButton tests={now} run={run} start={begin} stop={stop} />
+          {progress !== null && <i className="progress" style={{ '--part': run?.planned == null || progress.total === 0 ? 0 : progress.done / progress.total } as React.CSSProperties} />}
+        </header>
+        <p className="sr" role="status">{spoken.current}</p>
+        {lost || waiting ? (
+          <main id="main" className="wall">
+            {waiting ? <p className="mut">Reading that run…</p> : (
+              <>
+                <h1>That run is not kept any more.</h1>
+                <p className="note">tflw keeps the newest runs and deletes the oldest. <button type="button" className="lk" onClick={() => pick(null)}>Back to now</button></p>
+              </>
+            )}
+          </main>
+        ) : where.at === 'security' ? (
+          <Security weaknesses={weaknesses} unchecked={unchecked} tests={tests} sinceOf={seenSince} said={said} open={open} toWall={toWall} />
+        ) : where.at === 'wall' ? (
+          <Wall
+            old={old}
+            row={<>{banner}<RunRow past={past} at={at} badNow={badNow} changes={changes} marked={marked} mark={mark} pick={pick} /></>}
+            marked={marked}
+            weaknesses={fix}
+            sinceOf={sinceOf}
+            toSecurity={toSecurity}
+            tests={tests}
+            files={read.project.files}
+            run={run}
+            ended={old === null ? ended : null}
+            lastMs={old !== null ? old.durationMs : newest === undefined ? null : (past.kept[0]?.durationMs ?? null)}
+            start={begin}
+            open={open}
+          />
+        ) : (
+          <>
+            <Side tests={tests} current={test?.key ?? null} busy={run !== null || old !== null} open={openKey} toWall={toWall} start={begin} />
+            {test === null ? (
+              <main id="main" className="test">
+                {banner}
+                <h1>{old === null ? 'This test is not in the project any more.' : 'That run did not run this test.'}</h1>
+                <p className="mut">{old === null ? 'It was renamed, moved or deleted. The list on the left has every test there is.' : 'The list on the left has the tests it ran.'}</p>
+              </main>
+            ) : (
+              <Found.Provider value={fix.filter((w) => w.seen.includes(test.key))}>
+                <TestPage
+                  key={`${test.key}${asked ?? ''}`}
+                  old={old}
+                  same={same}
+                  strip={<>{banner}<Strip past={past} test={test} at={at} accepted={acceptedOf(test)} pick={pick} /></>}
+                  trend={<Trend past={past} test={test} at={at} pick={pick} />}
+                  test={test}
+                  tests={tests}
+                  run={run}
+                  stamp={read}
+                  view={where.view}
+                  toView={toView}
+                  start={begin}
+                />
+              </Found.Provider>
+            )}
+          </>
+        )}
+      </div>
+    </Accept.Provider>
   );
 }

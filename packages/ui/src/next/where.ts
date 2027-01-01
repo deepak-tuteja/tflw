@@ -3,22 +3,31 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 export type View = 'steps' | 'flow' | 'source';
-export type Where = { readonly at: 'wall' } | { readonly at: 'test'; readonly file: string; readonly name: string; readonly view: View };
+/** `run` is the kept run being looked at; without one the page shows now. */
+export type Where =
+  | { readonly at: 'wall'; readonly run?: string }
+  | { readonly at: 'test'; readonly file: string; readonly name: string; readonly view: View; readonly run?: string }
+  | { readonly at: 'security' };
 
 const VIEWS: readonly string[] = ['steps', 'flow', 'source'];
 
 export function readHash(hash: string): Where {
-  const m = /^#\/test\/([^/]+)\/([^/]+)(?:\/([a-z]+))?$/.exec(hash);
-  if (m === null) return { at: 'wall' };
+  if (hash === '#/security') return { at: 'security' };
+  const old = /^#\/run\/([^/]+)(\/.*)?$/.exec(hash);
+  const run = old === null ? {} : { run: old[1]! };
+  const m = /^\/test\/([^/]+)\/([^/]+)(?:\/([a-z]+))?$/.exec(old === null ? hash.slice(1) : (old[2] ?? ''));
+  if (m === null) return { at: 'wall', ...run };
   try {
-    return { at: 'test', file: decodeURIComponent(m[1]!), name: decodeURIComponent(m[2]!), view: VIEWS.includes(m[3] ?? '') ? (m[3] as View) : 'steps' };
+    return { at: 'test', file: decodeURIComponent(m[1]!), name: decodeURIComponent(m[2]!), view: VIEWS.includes(m[3] ?? '') ? (m[3] as View) : 'steps', ...run };
   } catch {
     return { at: 'wall' };
   }
 }
 
 export function hashOf(w: Where): string {
-  return w.at === 'wall' ? '#/' : `#/test/${encodeURIComponent(w.file)}/${encodeURIComponent(w.name)}${w.view === 'steps' ? '' : `/${w.view}`}`;
+  if (w.at === 'security') return '#/security';
+  const run = w.run === undefined ? '#' : `#/run/${w.run}`;
+  return w.at === 'wall' ? `${run}/` : `${run}/test/${encodeURIComponent(w.file)}/${encodeURIComponent(w.name)}${w.view === 'steps' ? '' : `/${w.view}`}`;
 }
 
 const listen = (fn: () => void): (() => void) => {
