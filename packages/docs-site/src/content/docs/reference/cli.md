@@ -190,7 +190,7 @@ with `&` does not listen: type in the terminal it is running in.
 
 A typed password is never written down, and never leaves the page. The step reads a secret instead:
 
-```tflw fragment
+```text
 fill field "Password" with env(SHOP_PASSWORD)
 ```
 
