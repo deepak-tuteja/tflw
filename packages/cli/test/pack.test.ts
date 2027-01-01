@@ -87,7 +87,7 @@ test('the published tarball contains dist/cli.cjs + dist/mtls-worker.cjs + dist/
   const ui = files.filter((f) => f.startsWith('dist/ui/'));
   const hashless = (f: string) => f.replace(/^dist\/ui\/assets\//, '').replace(/-[\w-]{8}\.woff2$/, '.woff2');
   const fonts = ui.filter((f) => f.endsWith('.woff2')).map(hashless).sort();
-  assert.deepEqual(ui.filter((f) => !/^dist\/ui\/assets\/(index-[\w-]+\.(js|css)|[\w-]+\.woff2)$/.test(f)).sort(), ['dist/ui/favicon.svg', 'dist/ui/index.html']);
+  assert.deepEqual(ui.filter((f) => !/^dist\/ui\/assets\/((index|next|highlight|rolldown-runtime)-[\w-]+\.(js|css)|[\w-]+\.woff2)$/.test(f)).sort(), ['dist/ui/favicon.svg', 'dist/ui/index.html', 'dist/ui/next.html']);
   assert.ok(ui.some((f) => /^dist\/ui\/assets\/index-[\w-]+\.js$/.test(f)), 'the page ships no script');
   // `M213` `S0` (`D1098`) — the four themes' five vendored families. Asserted as the **exact set of
   // faces**, by stem, because every omission here is a decision and each fails differently:
