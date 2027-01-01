@@ -54,6 +54,9 @@ const PAGE: readonly Group[] = [
     o('pause', 'Wait a fixed time', 'pause 1s'),
   ] },
 ];
+/** Not a line: the window that writes them. */
+export const RECORD = '\u0000record';
+const DOING: Group = { title: 'In a browser window', offers: [o('record', 'Do it yourself, and it is written down', RECORD)] };
 const PEOPLE: Group = { title: 'How many people', offers: [
   o('ramp up', 'Grow to this many', 'ramp to 10 users over 10s'),
   o('hold', 'Keep this many', 'hold 10 users for 10s'),
@@ -69,7 +72,7 @@ const SAFE: Group = { title: 'Weaknesses', offers: [
 /** What the list offers a test of this kind. A load test says how many people once. */
 export function offersFor(kind: Lens, body: readonly { readonly source: string }[]): readonly Group[] {
   if (kind === 'load') return [...(body.some((s) => /^(ramp to|hold)\b/.test(s.source)) ? [] : [PEOPLE]), LIMITS, REQUESTS, ANSWER, VALUES];
-  if (kind === 'browser') return [...PAGE, REQUESTS, ANSWER, VALUES];
+  if (kind === 'browser') return [DOING, ...PAGE, REQUESTS, ANSWER, VALUES];
   return [...(kind === 'scan' ? [SAFE] : []), REQUESTS, ANSWER, VALUES, { title: 'In a browser', offers: [...PAGE[0]!.offers, ...PAGE[1]!.offers] }];
 }
 

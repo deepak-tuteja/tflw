@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSource } from '@tflw/lang';
 
-import { recordedLine } from '../src/record.js';
+import { inForeground, passwordSecret, recordedLine } from '../src/record.js';
 
 /**
  * A recorded line is only worth anything if the grammar takes it back.
@@ -120,6 +120,18 @@ test('`M231` `F`: the other two tab statements are the language’s own, and nam
   assert.equal(line({ kind: 'close', locator: null, value: null }), 'close tab');
 });
 
+test('a typed password is a secret’s name, and a check is what the language writes for one', () => {
+  assert.deepEqual(recordedLine({ kind: 'fill', locator: 'field "Password"', value: '', secret: true }, 'SHOP_PASSWORD'), { ok: true, text: 'fill field "Password" with env(SHOP_PASSWORD)' });
+  assert.equal(line({ kind: 'see', locator: 'text "Welcome back, Sam"', value: null }), 'expect text "Welcome back, Sam" is visible');
+});
+
+test('the one secret that reads like a password is the one meant, and two are not guessed between', () => {
+  assert.equal(passwordSecret(['SHOP_EMAIL', 'SHOP_PASSWORD']), 'SHOP_PASSWORD');
+  assert.equal(passwordSecret(['ADMIN_PW', 'ADMIN_PW', 'KEY']), 'ADMIN_PW');
+  assert.equal(passwordSecret(['ADMIN_PW', 'USER_PW']), 'PASSWORD');
+  assert.equal(passwordSecret([]), 'PASSWORD');
+});
+
 test('`M231` `G`: `tflw record` writes steps to stdout and everything else to stderr (`M219-01`, `D1265`)', async () => {
   /**
    * **The claim this round rests on, gated at the layer that makes it** — and it is not gated
@@ -153,4 +165,11 @@ test('`M231` `G`: `tflw record` writes steps to stdout and everything else to st
 
   assert.equal(out, '', `stdout carries steps and nothing else — a redirect must produce a file whose every line is one:\n${JSON.stringify(out)}`);
   assert.match(errText, /^recording http:\/\/127\.0\.0\.1:1\/ — press Ctrl\+C to stop\./, 'the banner is on stderr, where it cannot be mistaken for a gesture the grammar refused');
+});
+
+test('a recorder in the background does not read the keyboard, or the terminal would stop it', () => {
+  assert.equal(inForeground('  4242  4242\n'), true);
+  assert.equal(inForeground('  4242  4100\n'), false);
+  // No terminal, no `ps`, or one that says something else: not hearing a word is the small loss.
+  for (const ps of ['  4242  -1\n', '', 'ps: unknown option', '4242\n']) assert.equal(inForeground(ps), false, ps);
 });

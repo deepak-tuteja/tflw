@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cancelRun, getHistory, getNewest, getProject, getResults, getRuns, getStderr, startRun, subscribe } from '../api';
-import type { HistoryView, ProjectView, RunEvent, RunReport, UnconfiguredView } from '../contract';
+import type { HistoryView, ProjectView, ReportEntry, RunEvent, RunReport, UnconfiguredView } from '../contract';
 import { chosen, requestOf, runsNeeded, testsOf, type Choice, type Test } from './model';
 import { during, endedOf, fold, started, type Ended, type Running } from './running';
 
@@ -30,10 +30,14 @@ export interface ProjectState {
   readonly run: Running | null;
   readonly ended: Ended | null;
   readonly start: (choice: Choice) => void;
+  /** One test of a file that is no part of the project, and the result it left. */
+  readonly attempt: (file: string, only: string) => Promise<Attempt>;
   readonly stop: () => void;
   /** Reads the project again; what is started after it is started from what it read. */
   readonly refresh: () => Promise<void>;
 }
+
+export type Attempt = { readonly entries: readonly ReportEntry[] } | { readonly problem: string };
 
 const NO_TESTS: readonly Test[] = [];
 
@@ -46,6 +50,8 @@ export function useProject(): ProjectState {
   const reports = useRef(new Map<string, RunReport>());
   const following = useRef<string | null>(null);
   const over = useRef(new Set<string>());
+  /** Who waits for a run that is an attempt: it ends with them, and not on the wall. */
+  const attempts = useRef(new Map<string, (stderr: string | null) => void>());
   /** The newest run the page has read, and how often a newer one could not be. */
   const known0 = useRef<readonly Test[]>(NO_TESTS);
   const newest = useRef<string | null>(null);
@@ -120,6 +126,12 @@ export function useProject(): ProjectState {
             await refresh();
             over.current.add(first.id);
             following.current = null;
+            const waits = attempts.current.get(first.id);
+            if (waits !== undefined) {
+              attempts.current.delete(first.id);
+              setRun(null);
+              return waits(stderr);
+            }
             setRun((was) => {
               setEnded(endedOf({ ...now, stopping: was?.stopping ?? false }, stderr));
               return null;
@@ -197,6 +209,24 @@ export function useProject(): ProjectState {
     },
     [follow],
   );
+  const attempt = useCallback(async (file: string, only: string): Promise<Attempt> => {
+    if (following.current !== null || starting.current) return { problem: 'Another run is going on.' };
+    starting.current = true;
+    try {
+      const r = await startRun({ files: [file], only, evidence: 'full', trace: true });
+      const stderr = await new Promise<string | null>((done) => {
+        attempts.current.set(r.id, done);
+        follow(started(r.id, null, [], Date.now()));
+      });
+      const report = await getResults(r.id).catch(() => null);
+      const entries = report?.tests.filter((t) => t.file === file) ?? [];
+      return entries.length > 0 ? { entries } : { problem: stderr?.trim() || 'It did not run.' };
+    } catch (e) {
+      return { problem: e instanceof Error ? e.message : String(e) };
+    } finally {
+      starting.current = false;
+    }
+  }, [follow]);
   const id = run?.id;
   const stop = useCallback(() => {
     if (id === undefined) return;
@@ -204,5 +234,5 @@ export function useProject(): ProjectState {
     void cancelRun(id);
   }, [id]);
 
-  return { read, unconfigured, problem, tests, run, ended, start, stop, refresh };
+  return { read, unconfigured, problem, tests, run, ended, start, attempt, stop, refresh };
 }

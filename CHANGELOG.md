@@ -19,6 +19,9 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
   the time so far, the users, how often it ran and failed, `p95`, each limit, and the seconds that ended.
 - **`narrowedBy` in `results.json`**: what made a run smaller than the whole suite, such as the files named
   on the command line. A run of everything does not have it.
+- **`tflw record` can write a check.** Type `check` and press Enter where it runs, then click what should
+  be there: the step is `expect … is visible`, and nothing is clicked. `act` takes the word back, and
+  `stop` ends the recording.
 
 ### Changed
 
@@ -35,6 +38,14 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 - **`tflw run --failed` finds a failing row of a table.** Its name in the report is not the one in the
   file, so alone it ended with `none of the previously-failed tests were found`, and beside another
   failure it was left out.
+- **`tflw record` does not write a typed password down.** It was in the step as plain text. The step now
+  reads a secret, such as `env(SHOP_PASSWORD)`, and the password never leaves the page. If you have steps
+  recorded before this, look for passwords in them.
+- **`tflw record` keeps the name of a field you type into.** It wrote `fill css "input[name=\"city\"]"`
+  for a field called Town, and a click on it before that. It is `fill field "Town"` now, alone.
+- **`tflw record` and `tflw pick` name a dropdown by its label**, where they put all its options into the
+  name too.
+- **`tflw record` keeps what was typed last** when it is stopped before the field is left.
 
 ## [0.6.2] — 2027-01-01
 

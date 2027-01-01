@@ -47,13 +47,13 @@ function useReport(id: string | null, have: ReadonlyMap<string, RunReport>): { r
 }
 
 export function App(): ReactNode {
-  const { read, unconfigured, problem, tests: saved, run, ended, start, stop, refresh } = useProject();
+  const { read, unconfigured, problem, tests: saved, run, ended, start, attempt, stop, refresh } = useProject();
   const [store] = useState(() => new Drafts());
   const { drafts } = useDrafts(store);
   const [saving, setSaving] = useState(false);
   const held = useRef(saved);
   // From the moment a file is written until the project is read again, a new test is in neither.
-  const now = useMemo(() => (saving ? held.current : run === null ? withNew(saved, drafts) : saved), [saving, saved, drafts, run]);
+  const now = useMemo(() => (saving ? held.current : withNew(saved, drafts)), [saving, saved, drafts]);
   held.current = now;
   const [asking, setAsking] = useState<'keys' | 'new' | null>(null);
   const [find, setFind] = useState(0);
@@ -68,6 +68,8 @@ export function App(): ReactNode {
   const [said, setSaid] = useState<string | null>(null);
   const spoken = useRef('');
   const picked = useRef(false);
+  /** The new test a window opens for as soon as it is there. */
+  const recordNext = useRef<string | null>(null);
 
   const past = useMemo(() => (read === null ? null : new Past(read.history)), [read]);
   const asked = where.at === 'security' ? null : (where.run ?? null);
@@ -172,6 +174,7 @@ export function App(): ReactNode {
   const create = useCallback(async (t: NewTest) => {
     if (read?.project.files.some((f) => f.path === t.file) === true && store.text(t.file) === null) await store.read(t.file);
     store.change(t.file, append(store.text(t.file) ?? '', t.name, t.body));
+    if (t.record) recordNext.current = keyOf(t.file, t.name);
     setView('steps');
     go({ at: 'test', file: t.file, name: t.name, view: 'steps' });
   }, [read, store, go]);
@@ -383,6 +386,12 @@ export function App(): ReactNode {
                   save={(files, over) => void save(files, over)}
                   open={openKey}
                   say={say}
+                  web={read.project.webBaseUrl}
+                  env={env?.name ?? ''}
+                  recordNext={recordNext}
+                  attempt={attempt}
+                  scratch={read.project.playScratch}
+                  ignored={read.project.playIgnored}
                 />
               </Found.Provider>
             )}

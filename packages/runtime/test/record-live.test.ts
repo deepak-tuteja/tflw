@@ -18,7 +18,7 @@ import type { AddressInfo } from 'node:net';
 import { chromium, type Browser, type Page } from 'playwright';
 
 import { createServer as createNetServer } from 'node:net';
-import { BrowserManager, cdpArgs, wireRecordSession, type RecordedAction } from '../src/browser.js';
+import { BrowserManager, cdpArgs, wireRecordSession, type RecordedAction, type RecordWire } from '../src/browser.js';
 
 /** A form with the two fields and the submit button the dogfood session used. Served over HTTP
  *  rather than `setContent`, because `addInitScript` has to run for a real document load. */
@@ -55,13 +55,29 @@ const ORDER = `<!doctype html><meta charset="utf-8"><title>o</title>
 const RECEIPT = `<!doctype html><meta charset="utf-8"><title>r</title>
 <button id="print">Print receipt</button>`;
 
+/** A form as a small shop writes one: each label wraps its control, and nothing has an id. */
+const SHOP = `<!doctype html><meta charset="utf-8"><title>s</title>
+<form action="/done">
+  <label>Town <input name="city"></label>
+  <label>Postcode <input name="postcode"></label>
+  <label>Grind
+    <select name="grind"><option>Whole bean</option><option>Filter</option></select>
+  </label>
+  <label><input type="checkbox" name="gift"> Gift wrap this order</label>
+  <label>Your password <input name="pw" type="password"></label>
+  <button type="button" id="show" onclick="document.querySelector('[name=pw]').type='text'">Show it</button>
+  <button type="button" onclick="document.title='clicked'">Save for later</button>
+  <button>Place the order</button>
+</form>
+<ul><li>Decaf, 250g <button>Remove</button></li></ul>`;
+
 let server: Server;
 let base: string;
 let browser: Browser;
 
 before(async () => {
   server = createServer((req, res) => {
-    const body = req.url?.startsWith('/catalog') ? CATALOG : req.url?.startsWith('/order') ? ORDER : req.url?.startsWith('/receipt') ? RECEIPT : PAGE;
+    const body = req.url?.startsWith('/shop') ? SHOP : req.url?.startsWith('/catalog') ? CATALOG : req.url?.startsWith('/order') ? ORDER : req.url?.startsWith('/receipt') ? RECEIPT : PAGE;
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(body);
   });
@@ -83,7 +99,7 @@ after(async () => {
  * keystroke that produced it. Waiting a constant is how this gate would pass on a fast machine and
  * flake on a loaded one.
  */
-const recorded = async (drive: (page: Page) => Promise<void>, at = ''): Promise<readonly RecordedAction[]> => {
+const recorded = async (drive: (page: Page, wire: RecordWire) => Promise<void>, at = ''): Promise<readonly RecordedAction[]> => {
   const page = await browser.newPage();
   const out: RecordedAction[] = [];
   /* **Snapshotted before the teardown**, because tearing down closes tabs and a closing tab is
@@ -91,9 +107,9 @@ const recorded = async (drive: (page: Page) => Promise<void>, at = ''): Promise<
      `finally` would be reading the harness. */
   let taken: readonly RecordedAction[] = [];
   try {
-    await wireRecordSession(page, (a) => out.push(a), () => undefined);
+    const wire = await wireRecordSession(page, (a) => out.push(a), () => undefined);
     await page.goto(`${base}${at}`);
-    await drive(page);
+    await drive(page, wire);
     let seen = -1;
     for (let quiet = 0; quiet < 6 && (seen !== out.length || quiet < 2); ) {
       if (seen === out.length) quiet++;
@@ -354,4 +370,108 @@ test('G12: a click sent over the CDP endpoint is recorded like a person\'s', asy
     await driver?.close().catch(() => {});
     await manager.close();
   }
+});
+
+const said = (out: readonly RecordedAction[]): string[] => out.map((a) => [a.kind, a.locator, a.value].filter((x) => x !== null).join(' '));
+
+test('a field that was typed into keeps its name, and the click that only went there is not a step', async () => {
+  const out = await recorded(async (page) => {
+    await page.click('[name=city]');
+    await page.keyboard.type('Bristol');
+    await page.click('[name=postcode]');
+    await page.keyboard.type('BS1');
+    await page.click('text=Save for later');
+  }, 'shop');
+  assert.deepEqual(said(out), ['fill field "Town" Bristol', 'fill field "Postcode" BS1', 'click button "Save for later"']);
+});
+
+test('…and keeps it when Enter has already left the page', async () => {
+  const out = await recorded(async (page, wire) => {
+    await page.click('[name=city]');
+    await page.keyboard.type('Bristol');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/done/);
+    await wire.finish();
+  }, 'shop');
+  assert.equal(said(out)[0], 'fill field "Town" Bristol');
+});
+
+test('the control: a click into a field that nothing was typed into is still a step', async () => {
+  const out = await recorded(async (page) => {
+    await page.click('[name=city]');
+    await page.click('text=Save for later');
+  }, 'shop');
+  assert.deepEqual(said(out), ['click field "Town"', 'click button "Save for later"']);
+});
+
+test('a label names its dropdown by its own words, not by every option in it', async () => {
+  const out = await recorded(async (page) => {
+    await page.selectOption('[name=grind]', 'Filter');
+  }, 'shop');
+  assert.deepEqual(said(out), ['select field "Grind" Filter']);
+});
+
+test('a press on a checkbox’s words ticks the box once', async () => {
+  const out = await recorded(async (page) => {
+    await page.click('text=Gift wrap this order');
+  }, 'shop');
+  assert.deepEqual(said(out), ['tick field "Gift wrap this order"']);
+});
+
+test('a password is never handed over, not even after the page shows it as plain text', async () => {
+  const out = await recorded(async (page) => {
+    await page.click('[name=pw]');
+    await page.keyboard.type('made-up');
+    await page.click('#show');
+    await page.click('[name=pw]');
+    await page.keyboard.type('-word');
+    await page.click('text=Save for later');
+  }, 'shop');
+  const fills = out.filter((a) => a.kind === 'fill');
+  assert.ok(fills.length > 0 && fills.every((a) => a.secret === true && a.value === ''), JSON.stringify(out));
+  assert.doesNotMatch(JSON.stringify(out), /made|word"/);
+  assert.equal(fills[0]!.locator, 'field "Your password"');
+});
+
+test('a check names what was pressed without pressing it, and then recording goes on', async () => {
+  let title = '';
+  const out = await recorded(async (page, wire) => {
+    await wire.check(true);
+    await page.click('text=Save for later');
+    title = await page.title();
+    await wire.check(true);
+    await page.click('li', { position: { x: 4, y: 8 } });
+    await page.click('text=Save for later');
+  }, 'shop');
+  assert.equal(title, 's', 'the page never felt the press');
+  assert.deepEqual(said(out), ['see button "Save for later"', 'see text "Decaf, 250g"', 'click button "Save for later"']);
+});
+
+test('…for one press only, also on the next page', async () => {
+  const out = await recorded(async (page, wire) => {
+    await wire.check(true);
+    await page.click('text=Save for later');
+    await wire.finish();
+    await page.reload();
+    await page.click('text=Save for later');
+  }, 'shop');
+  assert.deepEqual(said(out).filter((s) => !s.startsWith('open')), ['see button "Save for later"', 'click button "Save for later"']);
+});
+
+test('…and can be taken back', async () => {
+  const out = await recorded(async (page, wire) => {
+    await wire.check(true);
+    await wire.check(false);
+    await page.click('text=Save for later');
+  }, 'shop');
+  assert.deepEqual(said(out), ['click button "Save for later"']);
+});
+
+test('what was typed last is written when the recording ends, without leaving the field', async () => {
+  const out = await recorded(async (page, wire) => {
+    await page.click('[name=city]');
+    await page.keyboard.type('Bath');
+    await wire.finish();
+  }, 'shop');
+  assert.deepEqual(said(out), ['fill field "Town" Bath']);
 });

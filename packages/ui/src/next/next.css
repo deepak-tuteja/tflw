@@ -171,6 +171,8 @@ pre { font: 13.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywh
 @keyframes flow { to { stroke-dashoffset: -11; } }
 
 /* The frame. */
+/* What only a screen reader sees stays inside the part that scrolls, or the whole page would. */
+:is(main, nav, aside) { position: relative; }
 .app { height: 100%; display: grid; grid-template: 60px minmax(0, 1fr) / minmax(0, 1fr); }
 .app.one { grid-template-columns: 300px minmax(0, 1fr) 400px; }
 .top { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 18px; padding: 0 20px; border-bottom: 1px solid var(--line); }
@@ -679,3 +681,32 @@ dialog::backdrop { background: var(--shade); opacity: 0.75; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; transition: none !important; }
 }
+
+/* Recording in a browser window, and picking from one. */
+.ro { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); margin-right: 9px; }
+:is(.rc.on, .pk) .ro { animation: ro 1.1s infinite alternate; }
+@keyframes ro { to { opacity: 0.35; } }
+.rc { margin: 2px 0 20px 34px; border: 1px solid var(--amb-line); background: var(--amb-bg); border-radius: 14px; padding: 15px 18px; scroll-margin: 90px 0 84px; animation: up 0.25s; }
+.rc h2 { font-size: 16px; font-weight: 650; }
+.rc p { margin: 5px 0 13px; color: var(--mut); font-size: 14.5px; line-height: 1.5; }
+.rc p b { color: var(--ink); }
+.rc code { font: 13px var(--mono); color: var(--ink); }
+.rc pre { margin-bottom: 12px; max-height: 160px; overflow: auto; }
+.rc .ft { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+.rc .sp { flex: 1; }
+.rc.bad { border-color: var(--bad-edge); background: var(--bad-soft); }
+.rc.bad h2 { color: var(--bad-ink); }
+.two { display: flex; gap: 10px; margin-left: 34px; }
+.two .addb { flex: 1; width: auto; margin: 2px 0 0; }
+.rw.rec { box-shadow: inset 3px 0 0 var(--amb); }
+.rw .rx { border: 0; background: none; flex: none; align-self: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 7px; color: var(--dim); }
+.rw .rx:is(:hover, :focus-visible) { color: var(--ink); background: var(--hover); }
+.hh { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 10px 16px 12px; border-top: 1px solid var(--amb-line); background: var(--amb-bg); font-size: 14px; line-height: 1.45; color: var(--mut); }
+.hh > span:first-child { flex: 1 1 260px; }
+.hh b { color: var(--ink); }
+.hh .chip { color: var(--ink); border-color: var(--amb-line); }
+:is(.hh, .ed) .chip.q { border-color: transparent; color: var(--mut); }
+.ed .ft { flex-wrap: wrap; }
+.pk { font-size: 14px; }
+.why p b { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .ro { animation: none !important; } }

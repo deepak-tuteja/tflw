@@ -192,7 +192,7 @@ export async function dropScratch(ifMatch: string | null): Promise<{ ok: true; r
  */
 export function pickLocators(
   path: string,
-  on: { line: (text: string) => void; problem: (text: string) => void; end: () => void },
+  on: SessionEvents,
 ): () => void {
   return sessionStream('/api/pick', path, on, 'the pick session could not be started');
 }
@@ -207,19 +207,23 @@ export function pickLocators(
  */
 export function recordActions(
   path: string,
-  on: { line: (text: string) => void; problem: (text: string) => void; end: () => void },
+  on: SessionEvents,
 ): () => void {
   return sessionStream('/api/record', path, on, 'the recording could not be started');
 }
 
-function sessionStream(
-  route: string,
-  path: string,
-  on: { line: (text: string) => void; problem: (text: string) => void; end: () => void },
-  refusal: string,
-): () => void {
+/** What a window tells the page: its id first, then a line at a time, and what went wrong. */
+export interface SessionEvents {
+  readonly line: (text: string) => void;
+  readonly problem: (text: string) => void;
+  readonly end: () => void;
+  readonly session?: (id: string) => void;
+}
+
+function sessionStream(route: string, path: string, on: SessionEvents, refusal: string): () => void {
   const source = new EventSource(withToken(`${route}?path=${encodeURIComponent(path)}`));
   source.onmessage = (m: MessageEvent<string>) => on.line(JSON.parse(m.data) as string);
+  source.addEventListener('session', (m) => on.session?.(JSON.parse((m as MessageEvent<string>).data) as string));
   source.addEventListener('problem', (m) => on.problem(JSON.parse((m as MessageEvent<string>).data) as string));
   source.addEventListener('end', () => {
     source.close();
@@ -237,6 +241,18 @@ function sessionStream(
     source.close();
     on.end();
   };
+}
+
+/** One word to an open window: the next press is a check, or an action again, or this is the end.
+ *  Whether it was still there to hear it. */
+export async function tellSession(id: string, say: 'check' | 'act' | 'stop'): Promise<boolean> {
+  return (await fetch('/api/session', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, say }) }))).ok;
+}
+
+/** Downloads the browser tflw drives. It takes as long as it takes. */
+export async function installBrowsers(): Promise<{ readonly ok: boolean; readonly said: string }> {
+  const res = await fetch('/api/install-browsers', authed({ method: 'POST' }));
+  return res.ok ? ((await res.json()) as { ok: boolean; said: string }) : { ok: false, said: await res.text() };
 }
 
 export async function startRun(request: RunRequest): Promise<RunRecord> {

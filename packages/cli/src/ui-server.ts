@@ -41,7 +41,7 @@ import { open as openFile, type FileHandle } from 'node:fs/promises';
 import { pageRunFlags } from './run-flags.js';
 import { join, resolve, relative, dirname, extname, sep, basename } from 'node:path';
 import { createRequire } from 'node:module';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_RUNS_KEPT, parseSource, parseConfigSource, format, lensesOfTest, lensesOfCrawl, stepLensCounts, pageOpening, LENSES, type ConfigFile, type EnvBlock, type Lens, type StepLens } from '@tflw/lang';
 import { newestRun, readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSummary } from '@tflw/reporter';
 import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@tflw/runtime';
@@ -600,6 +600,9 @@ export const SCRATCH_PATH = '.scratch.tflw';
  * one write call site is untouched.
  */
 export const PLAY_SCRATCH = '.play.tflw';
+
+/** What the page may say to a window it opened: the words `tflw record` listens for. */
+export const SESSION_WORDS: readonly string[] = ['check', 'act', 'stop'];
 
 /**
  * Every file `tflw init` can write, under any flag — what `runInit` reports as `created`.
@@ -1599,6 +1602,9 @@ export class UiServer {
   /** This session's token (`D1316`) — in the URL `tflw ui` prints, and nowhere else. */
   readonly token: string;
   private readonly runs = new Map<string, LiveRun>();
+  /** The browser windows open right now, by the id the page was told. */
+  private readonly windows = new Map<string, ChildProcess>();
+  private installing: Promise<{ ok: boolean; said: string }> | null = null;
   private readonly staticDir: string;
 
   constructor(private readonly opts: UiServerOptions) {
@@ -1629,6 +1635,7 @@ export class UiServer {
 
   async close(): Promise<void> {
     for (const run of this.runs.values()) if (run.record.status === 'running') run.child?.kill('SIGINT');
+    for (const child of this.windows.values()) child.kill('SIGINT');
     this.closing = true;
     this.server.closeAllConnections();
     await new Promise<void>((resolveClose, reject) => this.server.close((e) => (e ? reject(e) : resolveClose())));
@@ -2270,9 +2277,14 @@ export class UiServer {
       const child = spawn(process.execPath, [...(this.opts.execArgv ?? []), this.opts.cliEntry, ...argv], {
         cwd: this.opts.root,
         env: { ...process.env, FORCE_COLOR: '0' },
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
       });
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      // What the page names this window by when it has a word for it. It lives as long as the child.
+      const id = randomUUID();
+      this.windows.set(id, child);
+      child.stdin!.on('error', () => undefined);
+      res.write(`event: session\ndata: ${JSON.stringify(id)}\n\n`);
 
       let buffered = '';
       child.stdout!.setEncoding('utf8');
@@ -2291,6 +2303,7 @@ export class UiServer {
       child.stderr!.setEncoding('utf8');
       child.stderr!.on('data', (chunk: string) => res.write(`event: problem\ndata: ${JSON.stringify(chunk)}\n\n`));
       child.on('close', (code) => {
+        this.windows.delete(id);
         res.write(`event: end\ndata: ${JSON.stringify({ exitCode: code })}\n\n`);
         res.end();
       });
@@ -2302,6 +2315,39 @@ export class UiServer {
         if (child.exitCode === null) child.kill('SIGINT');
       });
       return;
+    }
+
+    // `POST /api/session` — one word to a window this server opened, and only a word it knows. `stop`
+    // ends it by itself, so what was typed last is still written before the stream ends.
+    if (path === '/api/session' && method === 'POST') {
+      let request: { id?: unknown; say?: unknown };
+      try {
+        request = JSON.parse(await readBody(req)) as { id?: unknown; say?: unknown };
+      } catch {
+        return json(res, 400, { error: 'the request is not JSON' });
+      }
+      if (typeof request.say !== 'string' || !SESSION_WORDS.includes(request.say)) return json(res, 400, { error: `a session hears ${SESSION_WORDS.join(', ')}` });
+      const child = typeof request.id === 'string' ? this.windows.get(request.id) : undefined;
+      if (child === undefined) return json(res, 404, { error: 'that window is closed' });
+      child.stdin!.write(`${request.say}\n`);
+      return json(res, 200, { ok: true });
+    }
+
+    // `POST /api/install-browsers` — what the terminal command does, and answers once it is done.
+    if (path === '/api/install-browsers' && method === 'POST') {
+      this.installing ??= new Promise<{ ok: boolean; said: string }>((done) => {
+        const child = spawn(process.execPath, [...(this.opts.execArgv ?? []), this.opts.cliEntry, 'install-browsers'], { cwd: this.opts.root, env: { ...process.env, FORCE_COLOR: '0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+        this.windows.set('install', child);
+        let said = '';
+        child.stderr!.setEncoding('utf8');
+        child.stderr!.on('data', (chunk: string) => (said = (said + chunk).slice(-4000)));
+        child.on('error', (e) => done({ ok: false, said: e.message }));
+        child.on('close', (code) => done({ ok: code === 0, said: said.trim() }));
+      }).finally(() => {
+        this.windows.delete('install');
+        this.installing = null;
+      });
+      return json(res, 200, await this.installing);
     }
 
     // `DELETE /api/scratch` — drop `D1047`'s scratch buffer (`M200` `A2-6`, `D1054`).

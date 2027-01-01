@@ -1383,6 +1383,9 @@ export interface PickedLocator {
  * computed entirely in the page (`installPickClickCapture`), verified against the live DOM in
  * Node (`resolvePickedLocator`) before anything is ever printed. */
 interface RawPickInfo {
+  /** The recorder's own name for the element, kept in the page and never written into it. Absent
+   *  for a `pick`, which marks the element with an attribute instead. */
+  readonly mark?: string;
   readonly buttonName: string | null;
   readonly fieldName: string | null;
   readonly listName: string | null;
@@ -1443,14 +1446,14 @@ function installPickClickCapture(marker: string): void {
         fieldName = ariaLabel.trim();
       } else {
         let label: string | null = null;
+        // The label's own words, without the control it wraps: a `<select>` inside its label would
+        // otherwise give the field the name of every option it has.
         const id = el.getAttribute('id');
-        if (id) {
-          const lbl = document.querySelector(`label[for="${CSS.escape(id)}"]`);
-          if (lbl?.textContent?.trim()) label = lbl.textContent.trim();
-        }
-        if (!label) {
-          const parentLabel = el.closest('label');
-          if (parentLabel?.textContent?.trim()) label = parentLabel.textContent.trim();
+        for (const found of [id ? document.querySelector(`label[for="${CSS.escape(id)}"]`) : null, el.closest('label')]) {
+          if (!found || label) continue;
+          const words = found.cloneNode(true) as Element;
+          words.querySelectorAll('select, textarea, button, input, datalist, script, style').forEach((control) => control.remove());
+          label = (words.textContent ?? '').replace(/\s+/g, ' ').trim() || null;
         }
         if (label) {
           fieldName = label;
@@ -1537,12 +1540,14 @@ function installPickClickCapture(marker: string): void {
 // not have: it sees that a page changed, not what about the change mattered. Expectations are
 // authored in Compose, beside the response or the element they are about.
 
-const RECORD_MARKER_ATTR = 'data-tflw-record';
 
 /** One page event, as the injected script reports it. Deliberately close to the DOM: everything
  *  interpretive happens in Node. */
 export interface RawRecordEvent {
-  readonly kind: 'click' | 'input' | 'change' | 'press';
+  /** `check` is a press made while a check was asked for: it names an element and does nothing. */
+  readonly kind: 'click' | 'input' | 'change' | 'press' | 'check';
+  /** The field holds a password. `value` is then empty: the page does not hand it over. */
+  readonly secret?: boolean;
   readonly raw: RawPickInfo;
   /** The element's value for `input`/`change`; the key or chord for `press`. */
   readonly value: string | null;
@@ -1575,7 +1580,8 @@ export interface RecordScope {
 
 /** One recorded action, already resolved to a locator the language can print. */
 export interface RecordedAction {
-  readonly kind: 'click' | 'fill' | 'select' | 'tick' | 'untick' | 'press' | 'open' | 'switch' | 'close';
+  /** `see` is a check the person asked for (`RecordSession.check`): this is on the page. */
+  readonly kind: 'click' | 'fill' | 'select' | 'tick' | 'untick' | 'press' | 'open' | 'switch' | 'close' | 'see';
   /** `button "Sign in"` — the same syntax `pick` prints, and `null` for an `open`, a `switch`, a
    *  `close` or a page-level `press`, which name no element. */
   readonly locator: string | null;
@@ -1595,6 +1601,9 @@ export interface RecordedAction {
    * runs — which is the race a flat recording loses intermittently rather than loudly.
    */
   readonly opensNewTab?: boolean;
+  /** This `fill` typed a password. `value` is empty, because the page never handed it over — the
+   *  step names a secret instead. */
+  readonly secret?: boolean;
 }
 
 /**
@@ -1611,10 +1620,27 @@ export interface RecordedAction {
  * call to a `__name` helper that exists only in this module, and the failure is a
  * `ReferenceError` inside the page that nothing at the CLI can see.
  */
-function installRecordCapture(marker: string): void {
+function installRecordCapture(): void {
+  // Each element acted on keeps one identity for as long as its page lives, so a name can still be
+  // verified after the next element was touched. The prefix is the document's own: a page that
+  // replaced this one starts a new set, and nothing in it can be taken for an element that is gone.
+  (window as unknown as { __tflwRecordIds: unknown }).__tflwRecordIds = { page: Math.random().toString(36).slice(2), next: 0, of: new WeakMap<Element, string>(), secret: new WeakSet<Element>() };
+  (window as unknown as { __tflwRecordMark: (el: Element) => string }).__tflwRecordMark = (el) => {
+    const ids = (window as unknown as { __tflwRecordIds: { page: string; next: number; of: WeakMap<Element, string> } }).__tflwRecordIds;
+    const known = ids.of.get(el);
+    if (known !== undefined) return known;
+    const mark = `${ids.page}-${(ids.next += 1)}`;
+    ids.of.set(el, mark);
+    return mark;
+  };
+  // A password stays one after the page's own *show password* turns its field into plain text.
+  (window as unknown as { __tflwRecordSecret: (el: Element) => boolean }).__tflwRecordSecret = (el) => {
+    const { secret } = (window as unknown as { __tflwRecordIds: { secret: WeakSet<Element> } }).__tflwRecordIds;
+    if (el.tagName !== 'INPUT') return false;
+    if ((el as HTMLInputElement).type === 'password' || /(^|\s)(current|new)-password(\s|$)/.test(el.getAttribute('autocomplete') ?? '')) secret.add(el);
+    return secret.has(el);
+  };
   (window as unknown as { __tflwRecordRaw: (el: Element) => unknown }).__tflwRecordRaw = (el) => {
-    document.querySelectorAll(`[${marker}]`).forEach((prior) => prior.removeAttribute(marker));
-    el.setAttribute(marker, '1');
     const tag = el.tagName;
     const ariaLabel = el.getAttribute('aria-label');
 
@@ -1636,14 +1662,14 @@ function installRecordCapture(marker: string): void {
       fieldName = ariaLabel.trim();
     } else {
       let label: string | null = null;
+      // The label's own words, without the control it wraps: a `<select>` inside its label would
+      // otherwise give the field the name of every option it has.
       const id = el.getAttribute('id');
-      if (id) {
-        const lbl = document.querySelector(`label[for="${CSS.escape(id)}"]`);
-        if (lbl?.textContent?.trim()) label = lbl.textContent.trim();
-      }
-      if (!label) {
-        const parentLabel = el.closest('label');
-        if (parentLabel?.textContent?.trim()) label = parentLabel.textContent.trim();
+      for (const found of [id ? document.querySelector(`label[for="${CSS.escape(id)}"]`) : null, el.closest('label')]) {
+        if (!found || label) continue;
+        const words = found.cloneNode(true) as Element;
+        words.querySelectorAll('select, textarea, button, input, datalist, script, style').forEach((control) => control.remove());
+        label = (words.textContent ?? '').replace(/\s+/g, ' ').trim() || null;
       }
       if (label) {
         fieldName = label;
@@ -1659,6 +1685,10 @@ function installRecordCapture(marker: string): void {
     if (el.children.length === 0) {
       const t = (el.textContent ?? '').trim();
       textName = t.length > 0 && t.length < 120 ? t : null;
+    } else {
+      // Words beside other elements (*Coffee, £9.00 [Remove]*) are still what was pressed.
+      const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '').join(' ').replace(/\s+/g, ' ').trim();
+      textName = own.length > 0 && own.length < 120 ? own : null;
     }
 
     let cssPath: string;
@@ -1692,6 +1722,7 @@ function installRecordCapture(marker: string): void {
     const isFieldish = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.getAttribute('role') === 'textbox';
     const isListish = tag === 'UL' || tag === 'OL' || el.getAttribute('role') === 'list';
     return {
+      mark: (window as unknown as { __tflwRecordMark: (el: Element) => string }).__tflwRecordMark(el),
       buttonName,
       fieldName,
       listName,
@@ -1724,7 +1755,10 @@ function installRecordCapture(marker: string): void {
     (window as unknown as { __tflwRecordReport: (e: unknown) => void }).__tflwRecordReport({
       kind,
       raw: (window as unknown as { __tflwRecordRaw: (el: Element) => unknown }).__tflwRecordRaw(el),
-      value,
+      // What was typed into a password field never leaves the page: not to this process, not to a
+      // test file, not to a terminal somebody is sharing.
+      value: kind !== 'press' && (window as unknown as { __tflwRecordSecret: (el: Element) => boolean }).__tflwRecordSecret(el) ? '' : value,
+      secret: (window as unknown as { __tflwRecordSecret: (el: Element) => boolean }).__tflwRecordSecret(el),
       inputType: el.tagName === 'INPUT' ? String(input.type ?? '').toLowerCase() : null,
       tag: el.tagName,
       checked: el.tagName === 'INPUT' ? Boolean(input.checked) : null,
@@ -1737,8 +1771,45 @@ function installRecordCapture(marker: string): void {
     });
   };
 
+  // **A check is a press that is not a click.** While one is asked for, the page shows what is under
+  // the pointer, and the press names it without reaching it — then recording goes on.
+  (window as unknown as { __tflwRecordOver: unknown }).__tflwRecordOver = null;
+  (window as unknown as { __tflwRecordShow: (el: HTMLElement | null) => void }).__tflwRecordShow = (el) => {
+    const w = window as unknown as { __tflwRecordOver: { el: HTMLElement; outline: string; offset: string } | null };
+    if (w.__tflwRecordOver) {
+      w.__tflwRecordOver.el.style.outline = w.__tflwRecordOver.outline;
+      w.__tflwRecordOver.el.style.outlineOffset = w.__tflwRecordOver.offset;
+      w.__tflwRecordOver = null;
+    }
+    if (!el) return;
+    w.__tflwRecordOver = { el, outline: el.style.outline, offset: el.style.outlineOffset };
+    el.style.outline = '3px solid #2f6fd6';
+    el.style.outlineOffset = '2px';
+  };
+  document.addEventListener('mouseover', (event) => {
+    if (!(window as unknown as { __tflwRecordChecking?: boolean }).__tflwRecordChecking) return;
+    (window as unknown as { __tflwRecordShow: (el: HTMLElement | null) => void }).__tflwRecordShow(event.target instanceof HTMLElement ? event.target : null);
+  }, true);
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+    window.addEventListener(type, (event) => {
+      const w = window as unknown as { __tflwRecordChecking?: boolean; __tflwRecordShow: (el: HTMLElement | null) => void; __tflwRecordSend: (k: string, el: Element, v: string | null, d: number | null) => void };
+      if (!w.__tflwRecordChecking) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (type !== 'click') return;
+      w.__tflwRecordShow(null);
+      if (!(event.target instanceof Element) || event.target === document.body || event.target === document.documentElement) return;
+      w.__tflwRecordChecking = false;
+      w.__tflwRecordSend('check', event.target, null, null);
+    }, true);
+  }
+
   document.addEventListener('click', (event) => {
     if (event.target instanceof Element) {
+      // A press on a label's words is the browser's way to reach its control, and the control
+      // reports what happened to it. Writing both would do it twice.
+      const label = event.target.closest('a, button, input, select, textarea') === null ? event.target.closest('label') : null;
+      if (label?.control && label.control.tagName !== 'BUTTON') return;
       (window as unknown as { __tflwRecordSend: (k: string, el: Element, v: string | null, d: number | null) => void }).__tflwRecordSend('click', event.target, null, event.detail);
     }
   }, true);
@@ -1898,7 +1969,12 @@ function scope(at: RecordedLocator): { within?: string } {
 }
 
 export class RecordCoalescer {
-  private pending: { readonly cssPath: string; readonly raw: RawPickInfo; readonly scopes: readonly RecordScope[]; value: string } | null = null;
+  private pending: { readonly cssPath: string; readonly raw: RawPickInfo; readonly scopes: readonly RecordScope[]; readonly at: RecordedLocator; readonly secret: boolean; value: string } | null = null;
+  /**
+   * A click into a text field, held until the next event says what it was for. Typing into the same
+   * field makes it the way there, and `fill` goes there by itself; anything else makes it a step.
+   */
+  private held: { readonly cssPath: string; readonly action: RecordedAction } | null = null;
   /**
    * **What has already been written for each element** — `M220` `E` (`D1175`, closing the second
    * half of `M219-02`).
@@ -1925,12 +2001,21 @@ export class RecordCoalescer {
    * emit one; that leaves a stale entry for a `<select>`'s own path, which is harmless because a
    * `<select>` never reaches the text-`change` branch that reads this map.
    */
-  flush(): { readonly raw: RawPickInfo; readonly scopes: readonly RecordScope[]; readonly value: string } | null {
+  flush(): { readonly raw: RawPickInfo; readonly scopes: readonly RecordScope[]; readonly at: RecordedLocator; readonly secret: boolean; readonly value: string } | null {
     const out = this.pending;
     this.pending = null;
     if (out === null) return null;
     this.written.set(out.cssPath, out.value);
-    return { raw: out.raw, scopes: out.scopes, value: out.value };
+    return { raw: out.raw, scopes: out.scopes, at: out.at, secret: out.secret, value: out.value };
+  }
+
+  /** What is still waiting for a next event, for a session that will not have one. */
+  finish(): readonly RecordedAction[] {
+    const out: RecordedAction[] = this.held === null ? [] : [this.held.action];
+    this.held = null;
+    const typed = this.flush();
+    if (typed !== null) out.push({ kind: 'fill', locator: typed.at.syntax, value: typed.value, ...scope(typed.at), ...(typed.secret ? { secret: true } : {}) });
+    return out;
   }
 
   /**
@@ -1945,39 +2030,45 @@ export class RecordCoalescer {
     resolve: (raw: RawPickInfo, scopes: readonly RecordScope[]) => Promise<RecordedLocator>,
   ): Promise<readonly RecordedAction[]> {
     const out: RecordedAction[] = [];
-    const emitPending = async (): Promise<void> => {
-      const flushed = this.flush();
-      if (flushed === null) return;
-      const at = await resolve(flushed.raw, flushed.scopes);
-      out.push({ kind: 'fill', locator: at.syntax, value: flushed.value, ...scope(at) });
+    const emitPending = (): void => {
+      out.push(...this.finish());
+    };
+    /**
+     * **The field is named when typing starts, not when the step is written.** The step is written
+     * when the person moves on, and by then the page may be another page: `Enter` in a sign-in form
+     * had already left the field the name was to be checked against.
+     */
+    const typing = async (): Promise<void> => {
+      if (this.held?.cssPath === event.raw.cssPath) this.held = null;
+      const same = this.pending?.cssPath === event.raw.cssPath ? this.pending : null;
+      if (same === null) emitPending();
+      this.pending = { cssPath: event.raw.cssPath, raw: event.raw, scopes: event.scopes, at: same?.at ?? (await resolve(event.raw, event.scopes)), secret: event.secret ?? false, value: event.value ?? '' };
     };
 
     if (event.kind === 'input') {
       // A checkbox or a radio fires `input` too, and its `value` is the attribute — `"on"` by
       // default — not what the user did. Its state is a `change`.
       if (event.inputType === 'checkbox' || event.inputType === 'radio') return out;
-      if (this.pending !== null && this.pending.cssPath !== event.raw.cssPath) await emitPending();
-      this.pending = { cssPath: event.raw.cssPath, raw: event.raw, scopes: event.scopes, value: event.value ?? '' };
+      await typing();
       return out;
     }
 
     if (event.kind === 'change') {
       if (event.inputType === 'checkbox' || event.inputType === 'radio') {
-        await emitPending();
+        emitPending();
         const ticked = await resolve(event.raw, event.scopes);
         out.push({ kind: event.checked ? 'tick' : 'untick', locator: ticked.syntax, value: null, ...scope(ticked) });
         return out;
       }
       if (event.tag === 'SELECT') {
         if (this.pending !== null && this.pending.cssPath === event.raw.cssPath) this.flush();
-        else await emitPending();
+        else emitPending();
         const chosen = await resolve(event.raw, event.scopes);
         out.push({ kind: 'select', locator: chosen.syntax, value: event.value ?? '', ...scope(chosen) });
         return out;
       }
       // A text field: the `change` is the authoritative final value, replacing whatever the
       // keystrokes left pending for the same element.
-      if (this.pending !== null && this.pending.cssPath !== event.raw.cssPath) await emitPending();
       /* **…unless it is the value that has just been written** (`D1175`). A `press` flushed the
          pending fill a moment ago and the browser then fired this `change` because `Enter` commits
          the field — so without this the same statement is written twice, and a replay types the
@@ -1985,12 +2076,12 @@ export class RecordCoalescer {
          half: an author who cleared the field and retyped the identical string produced `input`
          events on the way, and those are a real second fill. */
       if (this.pending === null && this.written.get(event.raw.cssPath) === (event.value ?? '')) return out;
-      this.pending = { cssPath: event.raw.cssPath, raw: event.raw, scopes: event.scopes, value: event.value ?? '' };
-      await emitPending();
+      await typing();
+      emitPending();
       return out;
     }
 
-    await emitPending();
+    emitPending();
     if (event.kind === 'click') {
       /* **A click on a checkbox, a radio or a `<select>` is not a click.** The browser fires both
          — `click` then `change` — and writing the click as well would tick the box and then tick
@@ -2014,7 +2105,14 @@ export class RecordCoalescer {
          real gesture and a form submit, and dropping every `detail === 0` click would lose it. */
       if (event.detail === 0 && !event.activeIsTarget) return out;
       const clicked = await resolve(event.raw, event.scopes);
-      out.push({ kind: 'click', locator: clicked.syntax, value: null, ...scope(clicked) });
+      const click: RecordedAction = { kind: 'click', locator: clicked.syntax, value: null, ...scope(clicked) };
+      if (event.tag === 'TEXTAREA' || (event.tag === 'INPUT' && !['button', 'submit', 'reset', 'image', 'file', 'range', 'color'].includes(event.inputType ?? ''))) this.held = { cssPath: event.raw.cssPath, action: click };
+      else out.push(click);
+      return out;
+    }
+    if (event.kind === 'check') {
+      const seen = await resolve(event.raw, event.scopes);
+      out.push({ kind: 'see', locator: seen.syntax, value: null, ...scope(seen) });
       return out;
     }
     const pressed = await resolve(event.raw, event.scopes);
@@ -2049,13 +2147,14 @@ export function wireRecordSession(
   page: PWPage,
   onAction: (action: RecordedAction) => void,
   onClosed: () => void,
-): Promise<void> {
+): Promise<RecordWire> {
   const context = page.context();
   let closed = false;
   const notifyClosed = (): void => {
     if (closed) return;
     closed = true;
-    onClosed();
+    /* The last thing typed is a step too: nobody has to leave a field before closing the window. */
+    void finish().finally(onClosed);
   };
   /* The *session* ends when the tab it was started on goes, or the browser does. A second tab
      closing is a gesture inside the session, not the end of it — which is the whole of `M219-04`
@@ -2064,6 +2163,29 @@ export function wireRecordSession(
   context.browser()?.on('disconnected', notifyClosed);
 
   const coalescer = new RecordCoalescer();
+  /** The tab the last event came from, which is where anything still waiting was done. */
+  let latest: PWPage = page;
+  /** The name of each field typed into, by the page's own mark for it. */
+  const fields = new Map<string, Promise<RecordedLocator>>();
+  /** Whether the next press is a check. Kept here because a page that navigates forgets it. */
+  let checking = false;
+  const tell = async (p: PWPage): Promise<void> => {
+    await p.evaluate((on) => {
+      const w = window as unknown as { __tflwRecordChecking?: boolean; __tflwRecordShow?: (el: null) => void };
+      w.__tflwRecordChecking = on;
+      if (!on) w.__tflwRecordShow?.(null);
+    }, checking).catch(() => undefined);
+  };
+  const check = async (on: boolean): Promise<void> => {
+    checking = on;
+    await Promise.all(tabs.filter((t) => !t.isClosed()).map(tell));
+  };
+  const finish = (): Promise<void> => {
+    queue = queue.then(() => {
+      for (const action of coalescer.finish()) emit(latest, action, null);
+    });
+    return queue;
+  };
   /** Tabs in the order they opened — the order `switch to tab N` counts in, 1-based. */
   const tabs: PWPage[] = [page];
   /** The tab the last emitted action belonged to, which is the tab a replay would be on. */
@@ -2135,6 +2257,9 @@ export function wireRecordSession(
     });
 
   const wireNavigation = (p: PWPage): void => {
+    p.on('domcontentloaded', () => {
+      if (checking) void tell(p);
+    });
     p.on('framenavigated', (frame) => {
       if (frame !== p.mainFrame()) return;
       const state = stateOf(p);
@@ -2205,16 +2330,38 @@ export function wireRecordSession(
        called it — `source.page` is that, and there is no other way to ask. */
     await context.exposeBinding('__tflwRecordReport', (source, event: RawRecordEvent) => {
       const from = source.page;
-      stateOf(from).acted = true;
+      /* A check presses nothing, so a navigation after it was not caused by it. */
+      if (event.kind !== 'check') stateOf(from).acted = true;
+      else void check(false);
       const opened = event.kind === 'click' ? armPopup(from) : null;
+      /* **Named now and not in its turn.** The queue waits on every click to learn whether it opened
+         a tab, and by then `Enter` may have left the page the name has to be checked against. One
+         field is named once, however much is typed in it. */
+      const typed = event.kind === 'input' || event.kind === 'change' ? event.raw.mark : undefined;
+      const named = (typed === undefined ? undefined : fields.get(typed)) ?? resolvePickedRecord(from, event.raw, event.scopes);
+      if (typed !== undefined) fields.set(typed, named);
       queue = queue.then(async () => {
-        const actions = await coalescer.accept(event, (raw, scopes) => resolvePickedRecord(from, raw, scopes));
+        /* What was waiting was done in the tab it was done in, and that is said before this one. */
+        if (from !== latest) for (const action of coalescer.finish()) emit(latest, action, null);
+        latest = from;
+        const actions = await coalescer.accept(event, () => named);
         const popup = opened === null ? null : await opened;
-        for (const action of actions) emit(from, action, action.kind === 'click' ? popup : null);
+        /* The popup belongs to the click just made, which is the last action: one still waiting
+           from before is written first and opened nothing. */
+        actions.forEach((action, i) => emit(from, action, action.kind === 'click' && i === actions.length - 1 ? popup : null));
       });
     });
-    await context.addInitScript(installRecordCapture, RECORD_MARKER_ATTR);
+    await context.addInitScript(installRecordCapture);
+    return { check, finish };
   })();
+}
+
+/** What a wired recording can be asked for while it runs. */
+export interface RecordWire {
+  /** Make the next press in the window a check on what was pressed, or take that back. */
+  readonly check: (on: boolean) => Promise<void>;
+  /** Write what is still waiting for a next event, and settle once everything before it is written. */
+  readonly finish: () => Promise<void>;
 }
 
 /**
@@ -2277,8 +2424,8 @@ function scopeSpellings(page: PWPage, scope: RecordScope): { readonly syntax: st
 }
 
 /**
- * `resolvePickedLocator` under the recorder's own marker attribute. One function, two markers —
- * a recording and a pick must not clear each other's mark if both are somehow live.
+ * `resolvePickedLocator` for the element the recorder's page script remembers. It leaves no mark in
+ * the page, so a recording and a pick cannot take each other's for their own.
  *
  * **AND ONE TIER MORE THAN `pick` HAS** — `M219-03`, `D1266`. `pick` answers *what do I write in
  * this field*, one element at a time, and a fallback to a structural `css` path is a fair answer
@@ -2316,8 +2463,8 @@ async function resolvePickedRecord(page: PWPage, raw: RawPickInfo, scopes: reado
       for (const strategy of candidateStrategies(scope, kind, name)) {
         const count = await strategy.pwLocator.count().catch(() => 0);
         if (count !== 1) continue;
-        const marked = await strategy.pwLocator.first().getAttribute(RECORD_MARKER_ATTR).catch(() => null);
-        if (marked === '1') return `${kind} ${JSON.stringify(name)}`;
+        const marked = await strategy.pwLocator.first().evaluate((el) => (window as unknown as { __tflwRecordMark?: (el: Element) => string }).__tflwRecordMark?.(el) ?? null).catch(() => null);
+        if (raw.mark !== undefined && marked === raw.mark) return `${kind} ${JSON.stringify(name)}`;
       }
     }
     return null;
@@ -2336,7 +2483,7 @@ async function resolvePickedRecord(page: PWPage, raw: RawPickInfo, scopes: reado
   return { syntax: `css ${JSON.stringify(raw.cssPath)}`, within: null };
 }
 
-export interface RecordSessionHandle {
+export interface RecordSessionHandle extends RecordWire {
   readonly close: () => Promise<void>;
 }
 
@@ -2352,9 +2499,10 @@ export async function startRecordSession(
   const manager = new BrowserManager({ engine, headless: false, cdpPort: opts.cdpPort });
   const browser = await manager.getBrowser();
   const page = await browser.newPage();
-  await wireRecordSession(page, onAction, onClosed);
+  const wire = await wireRecordSession(page, onAction, onClosed);
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   return {
+    ...wire,
     close: async () => {
       await manager.close().catch(() => {});
     },

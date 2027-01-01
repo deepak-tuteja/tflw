@@ -112,8 +112,9 @@ const FAULTS = `(() => {
     const out = [...e.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > edge + 0.5).at(-1);
     faults.add('wider than its window: ' + q + ' at ' + innerWidth + ', by ' + (out ? out.tagName + '.' + out.className + ' ' + out.textContent.slice(0, 30) : '?'));
   }
+  if (document.documentElement.scrollHeight > innerHeight + 1) faults.add('the page scrolls as a whole, by ' + (document.documentElement.scrollHeight - innerHeight));
   for (const n of document.body.innerText.match(/\\b[MD]\\d{3,4}\\b/g) ?? []) faults.add('a design record: ' + n);
-  if (document.getAnimations().length > 0) faults.add('something moves');
+  for (const a of document.getAnimations()) faults.add('something moves: ' + (a.animationName ?? a.transitionProperty) + ' on ' + a.effect.target.className);
   return { faults: [...faults], words };
 })()`;
 export const faultsOf = (p: Page): Promise<{ faults: string[]; words: number }> => p.evaluate(FAULTS);

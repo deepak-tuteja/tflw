@@ -8,6 +8,7 @@
 //   → for each .tflw: parseSource (abort on diagnostics) → runProgram (shared Redactor)
 //   → writeReport(report.html) + writeJunitXml + renderCliSummary → exit code (0 pass / 1 test failure / 2 usage).
 
+import { createInterface } from 'node:readline';
 import { readFile, readdir, writeFile, access, mkdir, stat } from 'node:fs/promises';
 import { watch as fsWatch, existsSync, readFileSync, statSync, realpathSync, mkdirSync, openSync, writeSync, closeSync, writeFileSync, unlinkSync } from 'node:fs';
 // M92b (`B6-09`) — `install-browsers` resolves the consumer's own `playwright` instead of letting
@@ -22,12 +23,14 @@ import { DOCTOR_FLAGS, inShard, parseShard, readRunFlags, tagsKeep } from './run
 import { parseHeader, reportToOtlp } from './otlp.js';
 import { UiServer, parseUiArgs, openInBrowser, SCRATCH_PATH, PLAY_SCRATCH } from './ui-server.js';
 import { buildStamp, getVersion, type BuildStamp } from './buildStamp.js';
-import { recordedLine } from './record.js';
+import { inForeground, passwordSecret, recordedLine } from './record.js';
 import { writeExample } from './example.js';
 import { upgrade } from './upgrade.js';
 import {
   parseSource,
   parseConfigSource,
+  requiredEnvByEnv,
+  topLevelRequiredEnv,
   renderDiagnostics,
   checkProgram,
   identityCensus,
@@ -121,7 +124,7 @@ import {
   type SelfDiagnosis,
   formatDurationMs,
 } from '@tflw/runtime';
-import { spawn, fork, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, fork, type ChildProcess } from 'node:child_process';
 import {
   writeReport,
   writeRepros,
@@ -731,11 +734,17 @@ async function recordCommand(argv: string[]): Promise<number> {
   });
   let interrupted = false;
   let session: RecordSessionHandle | undefined;
+  /* What was typed last is waiting for a next event, and there will not be one. Bounded, because a
+     page that hangs must not keep Ctrl+C from working. */
+  const end = async (): Promise<void> => {
+    await Promise.race([session?.finish(), new Promise((res) => setTimeout(res, 1500).unref())]).catch(() => undefined);
+    await session?.close();
+    resolveClosed();
+  };
   const onSigint = (): void => {
     if (interrupted) process.exit(EXIT_ABORTED);
     interrupted = true;
-    void session?.close();
-    resolveClosed();
+    void end();
   };
   process.on('SIGINT', onSigint);
   /**
@@ -757,12 +766,33 @@ async function recordCommand(argv: string[]): Promise<number> {
    */
   process.stderr.write(`recording ${url} — press Ctrl+C to stop.\n`);
 
+  const secret = passwordSecret(declaredSecrets());
+  let toldSecret = false;
+  /* The words this command listens for while it runs: `check` makes the next press a check, `act`
+     takes that back, `stop` ends the recording. A terminal and `tflw ui` say the same words. */
+  const atKeyboard = process.stdin.isTTY === true;
+  const hears = !atKeyboard || process.platform === 'win32' || inForeground(spawnSync('ps', ['-o', 'pgid=,tpgid=', '-p', String(process.pid)], { encoding: 'utf8' }).stdout ?? '');
+  const listen = (wire: RecordSessionHandle): void => {
+    const heard = createInterface({ input: process.stdin });
+    heard.on('line', (word) => {
+      if (word.trim() === 'check') void wire.check(true);
+      else if (word.trim() === 'act') void wire.check(false);
+      else if (word.trim() === 'stop') void end();
+    });
+    process.stdin.on('error', () => undefined);
+    process.stdin.unref?.();
+  };
+
   try {
     session = await startRecordSession(
       url,
       engine,
       (action) => {
-        const line = recordedLine(action);
+        const line = recordedLine(action, secret);
+        if (action.secret && !toldSecret) {
+          toldSecret = true;
+          process.stderr.write(`a password was typed and is not written down: the step reads the secret ${secret}. Declare it with \`require env ${secret}\` in tflw.config and set it in .env.\n`);
+        }
         if (line.ok) process.stdout.write(`${line.text}\n`);
         else process.stderr.write(`skipped one ${action.kind}: ${line.reason}\n`);
       },
@@ -771,7 +801,11 @@ async function recordCommand(argv: string[]): Promise<number> {
     );
     if (!interrupted && cdpPort !== undefined) process.stderr.write(`devtools: http://127.0.0.1:${cdpPort} — connect with Playwright's connectOverCDP to drive this window.\n`);
     if (interrupted) void session.close();
-    else process.stderr.write('ready — use the page as a user would. Close the window or press Ctrl+C to stop.\n');
+    else {
+      if (hears) listen(session);
+      process.stderr.write('ready — use the page as a user would. Close the window or press Ctrl+C to stop.\n');
+      if (hears && atKeyboard) process.stderr.write('to add a check, type `check` and Enter here, then press in the window what should be there.\n');
+    }
   } catch (e) {
     if (!interrupted) {
       process.off('SIGINT', onSigint);
@@ -783,6 +817,18 @@ async function recordCommand(argv: string[]): Promise<number> {
   await closed;
   process.off('SIGINT', onSigint);
   return EXIT_OK;
+}
+
+/** Every secret this project declares, or none when there is no project here or it cannot be read. */
+function declaredSecrets(): readonly string[] {
+  const path = join(process.cwd(), 'tflw.config');
+  if (!existsSync(path)) return [];
+  try {
+    const { config } = parseConfigSource(readFileSync(path, 'utf8'));
+    return [...topLevelRequiredEnv(config), ...Object.values(requiredEnvByEnv(config)).flat()];
+  } catch {
+    return [];
+  }
 }
 
 // ---- tflw watch (M5, SPEC §12) ----------------------------------------------
@@ -4429,7 +4475,8 @@ const VERB_HELP: readonly VerbHelp[] = [
         '  tflw record <url> [--browser chromium|firefox|webkit] [--cdp-port <n>]',
         '                                                      use a page in a real browser window, print one tflw step per action;',
         '                                                      `pick` is inert and this one is not — a click navigates, a form submits.',
-        '                                                      Actions only: expectations are yours to add. Runs until the window is closed or Ctrl+C;',
+        '                                                      Actions only, unless you type `check` and Enter: the next press is then a check. A typed',
+        '                                                      password becomes a secret\'s name. Runs until the window is closed or Ctrl+C;',
         '                                                      <url> is absolute, or a path opened against tflw.config\'s web',
     ],
   },

@@ -9,6 +9,7 @@ import { explains, Why } from './failure';
 import { changed, partsOf, pathsIn, sourceOf, type Form } from './forms';
 import type { Mistake } from './mistakes';
 import { Inside, kept, Words } from './StepList';
+import type { Place } from './recorded';
 import type { WrittenCard, WrittenLine } from './written';
 
 const Ticked = ({ text }: { readonly text: string }): ReactNode => text.split(/`([^`]+)`/).map((s, i) => (i % 2 === 1 ? <code key={i}>{s}</code> : s));
@@ -32,9 +33,22 @@ export interface StepFormProps {
   readonly fix: (m: Mistake) => void;
   readonly done: () => void;
   readonly cancel: () => void;
+  /** Picking the thing in a browser window instead of writing its name; null when this step has none. */
+  readonly picking: Picking | null;
+}
+export interface Picking {
+  /** The page the window is open at, or null while there is none. */
+  readonly at: string | null;
+  /** What was pressed, the newest first. */
+  readonly got: readonly Place[];
+  /** The one that is in the boxes. */
+  readonly used: Place | null;
+  readonly start: () => void;
+  readonly stop: () => void;
+  readonly use: (p: Place) => void;
 }
 
-export function StepForm({ form, set, answer, mistake, fix, done, cancel }: StepFormProps): ReactNode {
+export function StepForm({ form, set, answer, mistake, fix, done, cancel, picking }: StepFormProps): ReactNode {
   const box = useRef<HTMLFormElement>(null);
   useEffect(() => {
     const all = box.current!.querySelectorAll<HTMLInputElement>('.boxes input');
@@ -87,9 +101,17 @@ export function StepForm({ form, set, answer, mistake, fix, done, cancel }: Step
       </div>
       {form.shape !== 'line' && <p className="writes">Writes: <code><Coloured text={sourceOf(form)} /></code></p>}
       {mistake !== null && <MistakeCard m={mistake} fix={fix} />}
+      {picking !== null && (picking.at !== null || picking.got.length > 0) && (
+        <div className="ft">
+          {picking.at !== null && <span className="pk" role="status"><i className="ro" />{picking.got.length === 0 ? <>Press it in the browser window, open at <code>{picking.at}</code></> : 'Press it in the browser window'}</span>}
+          {picking.got.map((p) => <button key={`${p.kind} ${p.name}`} type="button" className="chip" data-got aria-pressed={p === picking.used} onClick={() => picking.use(p)}>{p.kind} "{p.name}"</button>)}
+          {picking.at !== null ? <button type="button" className="chip q" data-stop-picking onClick={picking.stop}>Stop picking</button> : <button type="button" className="chip q" data-pick onClick={picking.start}>Pick again</button>}
+        </div>
+      )}
       <div className="ft">
         {form.shape === 'request' && <button type="button" className="chip" onClick={() => set({ ...form, pairs: [...form.pairs, ['', '']] })}>{form.pairs.length === 0 ? 'Send a body' : 'Add a field'}</button>}
         {offer !== null && offer !== form.of['value'] && <button type="button" className="chip" data-last onClick={() => set(changed(form, 'value', offer))}>Last answer: {offer}</button>}
+        {picking !== null && picking.at === null && picking.got.length === 0 && <button type="button" className="chip" data-pick onClick={picking.start}>Pick it on the page</button>}
         <span className="sp" />
         <button type="button" className="b q s" onClick={cancel}>Cancel</button>
         <button type="submit" className="b p s" disabled={mistake !== null}>Done</button>
@@ -117,6 +139,15 @@ export interface EditStepsProps {
   readonly move: (st: number, way: -1 | 1) => void;
   readonly drop: (st: number, on: number) => void;
   readonly remove: (st: number) => void;
+  /** Recorded and not saved yet. */
+  readonly recorded: ReadonlySet<number>;
+  readonly takeOut: (st: number) => void;
+  /** What a recorded step needs said about it. */
+  readonly noteFor: (st: number) => ReactNode;
+  /** The card of the recording, below the step with this statement; -1 is the top. */
+  readonly card: { readonly under: number; readonly node: ReactNode } | null;
+  /** Opens a window to record in, at the end of the test. */
+  readonly record: (() => void) | null;
 }
 
 export function EditSteps(p: EditStepsProps): ReactNode {
@@ -149,7 +180,7 @@ export function EditSteps(p: EditStepsProps): ReactNode {
       <div key={l.st === -1 ? `r${l.at}` : l.st}>
         {l.note !== '' && <p className="memo">{l.note}</p>}
         <div
-          className={`rw ${look}${over === l.st && dragged !== null && dragged !== l.st ? ' over' : ''}${wrong.length > 0 ? ' wrong' : ''}`}
+          className={`rw ${look}${over === l.st && dragged !== null && dragged !== l.st ? ' over' : ''}${wrong.length > 0 ? ' wrong' : ''}${p.recorded.has(l.st) ? ' rec' : ''}`}
           draggable={l.st !== -1 && editing === null}
           onDragStart={(e) => {
             setDragged(l.st);
@@ -179,24 +210,29 @@ export function EditSteps(p: EditStepsProps): ReactNode {
             <Words source={l.source} />
             <small>{how === 'hd' ? (s === null ? (steps === 0 ? '' : said) : `${s.response === undefined ? '' : `${s.response.status} · `}${took(s.response?.durationMs ?? s.durationMs)}`) : s === null || how === 'sub' ? '' : kept(s)}</small>
           </button>
-          {l.st !== -1 && <Menu label={`More for line ${l.line}`} className="mo" sign="⋯" groups={more(l.st)} />}
+          {p.recorded.has(l.st) && <button type="button" className="rx" data-take={l.st} aria-label={`Take out line ${l.line}`} title="Take it out" onClick={() => p.takeOut(l.st)}>✕</button>}
+          {l.st !== -1 && !p.recorded.has(l.st) && <Menu label={`More for line ${l.line}`} className="mo" sign="⋯" groups={more(l.st)} />}
         </div>
         {l.st !== -1 && / body \{./.test(l.source) && how === 'hd' && <p className="sent">sends {l.source.slice(l.source.indexOf('{'))}</p>}
+        {l.st !== -1 && p.noteFor(l.st)}
         {wrong.map((m) => <MistakeCard key={m.line} m={m} fix={p.fix} />)}
       </div>
     );
   };
   const steps = entry !== null && 'steps' in entry ? entry.steps.length : 0;
   const lookOf = (l: WrittenLine): string => (l.step === null ? (l.fresh && steps > 0 ? 'new' : 'wait') : l.step.ok ? 'ok' : 'bad');
+  const holder = p.card === null ? -1 : cards.reduce((last, c, i) => ([...c.acts, ...c.checks, ...c.subs].some((l) => l.st !== -1 && l.st <= p.card!.under) ? i : last), -1);
+  const card = p.card !== null && <li key="card" data-card-at>{p.card.node}</li>;
   return (
     <ol className="steps" data-steps>
+      {holder === -1 && card}
       {cards.map((c, i) => {
         const lines = [...c.acts, ...c.checks];
         const looks = lines.map(lookOf);
         const look = looks.includes('bad') || (lines.length === 0 && c.inside.some((s) => !s.ok)) ? 'bad' : (looks[0] ?? 'ok');
         const lastOwn = Math.max(...[...lines, ...c.subs].map((l) => l.st));
         const own = lines.some((l) => l.st !== -1);
-        return (
+        return [
           <li key={i} className={`st ${look}${[...lines, ...c.subs].some((l) => l.st !== -1 && l.st === sel) ? ' sel' : ''}${c.under ? ' under' : ''}`} data-card={look}>
             <i className={`dot ${look}`} />
             <div className="card">
@@ -207,11 +243,13 @@ export function EditSteps(p: EditStepsProps): ReactNode {
             </div>
             {entry !== null && editing === null && explains(entry, [...lines.map((l) => l.step), ...c.inside]) && <Why entry={entry} />}
             {own && editing === null && <button type="button" className="ins" data-add-after={lastOwn} aria-label={`Add after line ${body[lastOwn]!.to}`} title="Add here" onClick={() => p.add(lastOwn)}><b>+</b></button>}
-          </li>
-        );
+          </li>,
+          i === holder && card,
+        ];
       })}
-      <li>
+      <li className="two">
         <button type="button" className="addb" data-add onClick={() => p.add(body.length - 1)}>+ Add a step or check <kbd>/</kbd></button>
+        {p.record !== null && <button type="button" className="addb" data-record onClick={p.record}><span><i className="ro" />Record in a browser</span></button>}
       </li>
     </ol>
   );

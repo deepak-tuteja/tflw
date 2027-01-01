@@ -27,9 +27,10 @@ export function Dialog({ label, className, close, children }: { readonly label: 
   );
 }
 
-const Foot = ({ ok, close, disabled = false }: { readonly ok: string; readonly close: () => void; readonly disabled?: boolean }): ReactNode => (
+const Foot = ({ ok, close, disabled = false, more }: { readonly more?: ReactNode; readonly ok: string; readonly close: () => void; readonly disabled?: boolean }): ReactNode => (
   <div className="ft">
     <button type="button" className="b q" onClick={close}>Cancel</button>
+    {more}
     <button type="submit" className="b p" disabled={disabled}>{ok}</button>
   </div>
 );
@@ -105,11 +106,28 @@ export function TableDialog({ literals, line, close, done }: { readonly literals
   );
 }
 
+export function SecretDialog({ close, done }: { readonly close: () => void; readonly done: (name: string) => void }): ReactNode {
+  const [name, setName] = useState('');
+  const to = name.trim().toUpperCase().replace(/\W+/g, '_').replace(/^(?=\d)/, '_');
+  return (
+    <Dialog label="A secret for this password" close={close}>
+      <form className="nt" onSubmit={(e) => { e.preventDefault(); if (to !== '') done(to); close(); }}>
+        <h2>A secret for this password</h2>
+        <Field label="Its name" value={name} set={setName} hint="ADMIN_PASSWORD" start />
+        <p className="mut">Only the name. The value goes in your <code>.env</code> file, never here.</p>
+        <Foot ok="Use it" close={close} disabled={to === ''} />
+      </form>
+    </Dialog>
+  );
+}
+
 export interface NewTest {
   readonly kind: Lens;
   readonly name: string;
   readonly file: string;
   readonly body: readonly string[];
+  /** And then a window to record the rest in. */
+  readonly record: boolean;
 }
 /** `refuse` says why a name or a file will not do, or null. */
 export function NewTestDialog({ files, file: here, web, refuse, close, done }: { readonly web: boolean; readonly files: readonly string[]; readonly file: string; readonly refuse: (name: string, file: string) => string | null; readonly close: () => void; readonly done: (t: NewTest) => void }): ReactNode {
@@ -123,10 +141,11 @@ export function NewTestDialog({ files, file: here, web, refuse, close, done }: {
     <Dialog label="New test" close={close}>
       <form className="nt" data-new-test onSubmit={(e) => {
         e.preventDefault();
+        const record = (e.nativeEvent as SubmitEvent).submitter?.hasAttribute('data-and-record') === true;
         const to = /\.tflw$/.test(file.trim()) ? file.trim().replace(/^\.\//, '') : `${file.trim().replace(/^\.\//, '') || 'new'}.tflw`;
         const said = name.trim() === '' ? 'Give it a name first.' : refuse(name.trim(), to);
         if (said !== null) return setWhy(said);
-        done({ kind, name: name.trim(), file: to, body: start.body(answer) });
+        done({ kind, name: name.trim(), file: to, body: start.body(answer), record });
         close();
       }}>
         <h2>New test</h2>
@@ -144,7 +163,7 @@ export function NewTestDialog({ files, file: here, web, refuse, close, done }: {
         <datalist id="new-files">{files.map((f) => <option key={f} value={f} />)}</datalist>
         {kind === 'browser' && !web && <p className="mut" data-no-web>Your tests have no page to open yet. Add a line such as <code>web "http://localhost:3000"</code> to <code>tflw.config</code>, under the api line.</p>}
         {why !== null && <p className="no" role="alert">{why}</p>}
-        <Foot ok="Create it" close={close} />
+        <Foot ok="Create it" close={close} more={kind === 'browser' && web && <button type="submit" className="b" data-and-record>Create it and record</button>} />
       </form>
     </Dialog>
   );

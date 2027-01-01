@@ -1317,6 +1317,67 @@ test('GET /api/pick streams the child’s lines, and the child dies with the con
   }
 });
 
+test('POST /api/session says one known word to the window it names, and to no other', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tflw-session-'));
+  const stub = join(dir, 'stub.mjs');
+  await writeFile(join(dir, 'tflw.config'), 'env local\n  web "http://localhost:3000"\n', 'utf8');
+  // Repeats what it hears, and ends on `stop` by itself as the real one does. Bounded, so a leak ends too.
+  await writeFile(stub, [
+    'import { createInterface } from "node:readline";',
+    'createInterface({ input: process.stdin }).on("line", (l) => { process.stdout.write(`heard ${l}\\n`, () => l === "stop" && process.exit(0)); });',
+    'setTimeout(() => process.exit(1), 10000).unref();',
+  ].join('\n'), 'utf8');
+  const ui = new UiServer({ token: TOKEN, root: dir, cliEntry: stub, execArgv: [], staticDir: join(dir, 'no-static') });
+  try {
+    const base = `http://127.0.0.1:${await ui.listen(0)}`;
+    const say = (body: unknown): Promise<Response> => api(`${base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await api(`${base}/api/record?path=/`);
+    const reader = res.body!.getReader();
+    let seen = '';
+    const until = async (want: RegExp): Promise<RegExpExecArray> => {
+      for (;;) {
+        const m = want.exec(seen);
+        if (m !== null) return m;
+        const { value, done } = await reader.read();
+        assert.ok(!done, `the stream ended before ${want}: ${seen}`);
+        seen += new TextDecoder().decode(value);
+      }
+    };
+    const id = JSON.parse((await until(/event: session\ndata: (.*)\n/))[1]!) as string;
+    assert.equal((await say({ id, say: 'rm -rf' })).status, 400, 'only the words it knows');
+    assert.equal((await say({ id, say: 'check\nstop' })).status, 400, 'and one at a time');
+    assert.equal((await say({ id: 'another', say: 'check' })).status, 404);
+    assert.equal((await say({ id, say: 'check' })).status, 200);
+    await until(/data: "heard check"/);
+    assert.equal((await say({ id, say: 'stop' })).status, 200);
+    await until(/data: "heard stop"/);
+    await until(/event: end\ndata: \{"exitCode":0\}/);
+    assert.doesNotMatch(seen, /rm -rf/);
+    assert.equal((await say({ id, say: 'check' })).status, 404, 'a window that is closed hears nothing');
+  } finally {
+    await ui.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('POST /api/install-browsers runs the command once, however often it is asked', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tflw-install-'));
+  const stub = join(dir, 'stub.mjs');
+  const calls = join(dir, 'calls');
+  await writeFile(join(dir, 'tflw.config'), 'env local\n  web "http://localhost:3000"\n', 'utf8');
+  await writeFile(stub, `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(" ") + "\\n"); setTimeout(() => { process.stderr.write("no network\\n"); process.exit(2); }, 400);`, 'utf8');
+  const ui = new UiServer({ token: TOKEN, root: dir, cliEntry: stub, execArgv: [], staticDir: join(dir, 'no-static') });
+  try {
+    const base = `http://127.0.0.1:${await ui.listen(0)}`;
+    const answers = await Promise.all([0, 1].map(async () => (await api(`${base}/api/install-browsers`, { method: 'POST' })).json()));
+    assert.deepEqual(answers, [{ ok: false, said: 'no network' }, { ok: false, said: 'no network' }]);
+    assert.equal(await readFile(calls, 'utf8'), 'install-browsers\n');
+  } finally {
+    await ui.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('DELETE /api/scratch drops the file, which the project view never counted', async () => {
   // `D1054`, amended by `M205` Q15. This test was written the other way up: it asserted that a
   // scratch file **is** a file to the project view (`before + 1`) — *"which is the whole

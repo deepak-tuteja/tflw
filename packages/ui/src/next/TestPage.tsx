@@ -3,7 +3,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProgramCheckOptions } from '@tflw/lang';
-import type { KeptRun, StepResult } from '../contract';
+import { getConfig, getFile, installBrowsers, putConfig, putFile } from '../api';
+import type { KeptRun, ReportEntry, StepResult } from '../contract';
 import { chosen, KIND_NAME, type Choice, type Test } from './model';
 import { isStill, type Running } from './running';
 import { Menu, num, plural, RowValues, Source, took, type Item } from './bits';
@@ -17,13 +18,17 @@ import { useDrafts, type Drafts } from './drafts';
 import * as edit from './edit';
 import { formOf, sourceOf, type Form } from './forms';
 import { mistakesIn, repaired, tidied, type Mistake } from './mistakes';
-import { offersFor } from './offers';
+import { offersFor, RECORD } from './offers';
+import { byPlace, carry, Lines, missingIn, needing, pageAt, placeIn, placeOf, placeOfStep, recordedIn, secretIn, secretsOf, swapPlace, without, withSecret, type Cannot, type Marks, type Place } from './recorded';
+import { CannotOpen, PlaceNote, Recorded, Recording, SecretNote } from './RecordCard';
+import { useWindow } from './useWindow';
+import type { Attempt } from './useProject';
 import { writtenCards } from './written';
 import { EditSteps, MistakeCard, StepForm } from './EditSteps';
 import { TableCard } from './TableCard';
 import { TextEditor } from './TextEditor';
 import { AddList } from './AddList';
-import { NoteDialog, SettingsDialog, TableDialog } from './Dialog';
+import { NoteDialog, SecretDialog, SettingsDialog, TableDialog } from './Dialog';
 import { pressed } from './keys';
 import type { View } from './where';
 
@@ -76,17 +81,37 @@ export interface TestPageProps {
   readonly sessions: readonly string[];
   readonly save: (files: readonly string[], over?: boolean) => void;
   readonly open: (key: string) => void;
-  readonly say: (text: string) => void;
+  readonly say: (text: string, bad?: boolean) => void;
+  /** Where the project's pages are, or null. */
+  readonly web: string | null;
+  readonly env: string;
+  /** The test a window is to open for; whoever it is takes it out. */
+  readonly recordNext: { current: string | null };
+  readonly attempt: (file: string, only: string) => Promise<Attempt>;
+  /** The name of the copy that is run when something is tried, and whether git leaves it alone. */
+  readonly scratch: string;
+  readonly ignored: boolean;
 }
 
-export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save, open, say }: TestPageProps): ReactNode {
+/** The recorded steps nobody has saved yet. */
+interface Rec extends Marks {
+  /** Everything recorded so far is one change: the first of them begins it. */
+  readonly begun: boolean;
+  readonly cannot: Cannot | null;
+  /** The steps by place somebody decided to leave, by their text. */
+  readonly left: readonly string[];
+  /** What was done and could not be written down. */
+  readonly missed: readonly string[];
+}
+
+export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save: saveFiles, open, say, web, env, recordNext, attempt, scratch, ignored }: TestPageProps): ReactNode {
   const { file } = test;
   const [picked, setPicked] = useState<number | null>(null);
   const [chose, setChose] = useState<number | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [whole, setWhole] = useState(false);
   const [goTo, setGoTo] = useState<{ readonly line: number } | null>(null);
-  const [asks, setAsks] = useState<{ readonly kind: 'settings' | 'table' } | { readonly kind: 'add'; readonly after: number } | { readonly kind: 'note'; readonly st: number } | null>(null);
+  const [asks, setAsks] = useState<{ readonly kind: 'settings' | 'table' } | { readonly kind: 'add'; readonly after: number } | { readonly kind: 'note' | 'secret'; readonly st: number } | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
 
   const { drafts, disk } = useDrafts(store);
@@ -102,10 +127,12 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
 
   const going = run?.going.get(test.key) ?? null;
   const live = test.state === 'run';
-  const entry = test.entry;
+  const [tried, setTried] = useState<{ readonly text: string; readonly entry: ReportEntry } | null>(null);
+  const [trying, setTrying] = useState(false);
+  const entry = old === null && tried !== null && tried.text === text ? tried.entry : test.entry;
   const load = test.kind === 'load' || entry?.kind === 'workload';
   /** Changed here and now: not while it runs, and not in a run of the past. */
-  const can = old === null && run === null && text !== null && decl !== null;
+  const can = old === null && (run === null || trying) && text !== null && decl !== null;
   const cardsCan = can && decl.kind === 'test' && !load;
   const dirty = draft !== undefined;
   const changedHere = dirty && (decl === null || before === null || text!.split('\n').slice(decl.from - 1, decl.to).join('\n') !== was!.split('\n').slice(before.from - 1, before.to).join('\n'));
@@ -177,6 +204,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   };
   const openStep = (st: number): void => {
     commit();
+    if (win.now !== null) void win.stop();
     setChose(st);
     const s = declIn(store.text(file) ?? '')?.body[st];
     if (s !== undefined) setEditing({ st, form: formOf(s.source), fresh: false });
@@ -187,6 +215,178 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
     if (!openIt || st === -1) return;
     setEditing({ st, form: formOf(source.split('\n')[0]!), fresh: true });
     if (view !== 'steps') toView('steps');
+  };
+  // ---- a browser window: recording in it, and picking from it ----
+  const win = useWindow();
+  const [rec, setRecState] = useState<Rec | null>(null);
+  const recNow = useRef<Rec | null>(null);
+  const setRec = (to: Rec | null): void => {
+    recNow.current = to;
+    setRecState(to);
+  };
+  useEffect(() => {
+    if (recNow.current !== null && text !== null && recNow.current.text !== text) setRec({ ...recNow.current, ...carry(recNow.current, text) });
+  }, [text]);
+  const marks = rec === null || text === null ? null : carry(rec, text);
+  const recorded = useMemo(() => (marks === null || decl === null ? [] : recordedIn(marks, decl)), [marks?.lines.join(), text, decl]);
+  const recording = win.now?.kind === 'record' ? win.now : null;
+  const [secrets, setSecrets] = useState<readonly string[]>([]);
+  useEffect(() => void getConfig().then((c) => setSecrets(secretsOf(c.text)), () => undefined), [stamp]);
+
+  /** One recorded step into the text as it is at this moment, which may not be what is on the screen. */
+  const write = useRef<(source: string) => void>(() => undefined);
+  write.current = (source) => {
+    const r = recNow.current;
+    const t = store.text(file);
+    const d = t === null ? null : declIn(t);
+    if (r === null || t === null || d === null) return;
+    const at = carry(r, t);
+    const after = placeOf(at, d);
+    const to = edit.insert(t, d, after, source);
+    const by = to.text.split('\n').length - t.split('\n').length;
+    setRec({ ...r, text: to.text, lines: [...at.lines.map((l) => (l >= to.line ? l + by : l)), to.line], under: to.line, begun: true });
+    store.change(file, to.text, r.begun && at.lines.length > 0 ? 'same' : 'new');
+    setEditing((e) => (e !== null && e.st > after ? { ...e, st: e.st + (declIn(to.text)?.body.length ?? 0) - d.body.length } : e));
+  };
+  const record = (after: number): void => {
+    commit();
+    const t = store.text(file);
+    const d = t === null ? null : declIn(t);
+    if (t === null || d === null) return;
+    const s = d.body[after];
+    const page = pageAt(d, after + 1, edit.tableOf(t, d), row);
+    const begin: Rec = { text: t, lines: [], under: s === undefined ? 0 : s.line, begun: false, cannot: null, left: [], missed: [] };
+    if (view !== 'steps') toView('steps');
+    setTried(null);
+    if (web === null) return setRec({ ...begin, cannot: { why: 'address' } });
+    setRec(begin);
+    // The window begins by opening its page, which the test does already.
+    let first = true;
+    const missed = (said: string): void => {
+      if (recNow.current !== null) setRec({ ...recNow.current, missed: [...recNow.current.missed, said] });
+    };
+    const lines = new Lines((source) => {
+      const again = first && page.above && source.startsWith('open ');
+      first = false;
+      if (!again) write.current(source);
+    }, missed);
+    win.open('record', page.path, {
+      line: (l) => lines.take(l),
+      missed,
+      end: (cannot) => {
+        lines.end();
+        const r = recNow.current;
+        if (r !== null) setRec(cannot !== null ? { ...r, cannot } : r.lines.length === 0 ? null : r);
+      },
+    });
+    requestAnimationFrame(() => document.querySelector('[data-recording]')?.scrollIntoView({ block: 'nearest' }));
+  };
+  // It is over once nothing it wrote is waiting to be saved.
+  useEffect(() => {
+    if (rec !== null && recording === null && rec.cannot === null && (recorded.length === 0 || draft === undefined)) setRec(null);
+  }, [rec, recording, recorded, draft]);
+  // A new test that was asked for with a window.
+  useEffect(() => {
+    if (recordNext.current !== test.key || !can || win.now !== null) return;
+    recordNext.current = null;
+    record(decl.body.length - 1);
+  });
+  const takeOut = (only?: number): void => {
+    const gone = recorded.filter((r) => only === undefined || r.st === only);
+    const d = store.state().drafts.get(file);
+    // Nothing else was changed since: it goes back to what it was, and no change is left.
+    const back = d?.back.at(-1);
+    const all = without(text!, gone);
+    if (only === undefined && back === all) store.undo(file);
+    else change(all);
+    if (only === undefined) setRec(null);
+  };
+  /** The names of secrets its recorded steps use, and the project does not know yet. */
+  const unknownNow = (): readonly string[] => {
+    const t = store.text(file);
+    const d = t === null ? null : declIn(t);
+    if (recNow.current === null || d === null) return [];
+    const mine = recordedIn(carry(recNow.current, t!), d);
+    return [...new Set(d.body.filter((s) => mine.some((r) => s.line >= r.from && s.line <= r.to)).flatMap((s) => secretIn(s.source) ?? []))].filter((n) => !secrets.includes(n));
+  };
+  /** Their names go to the settings first, or what is saved could not run. */
+  const first = async (): Promise<boolean> => {
+    const unknown = unknownNow();
+    if (unknown.length === 0) return true;
+    const config = await getConfig().catch(() => null);
+    const put = config === null ? null : await putConfig(needing(config.text, unknown), config.etag);
+    if (put?.ok === true) {
+      setSecrets([...secrets, ...unknown]);
+      say(`${unknown.join(' and ')} is in tflw.config now. Put its value in your .env file.`);
+      return true;
+    }
+    say(`tflw.config could not be changed${put === null ? '' : `: ${put.error}`}`, true);
+    return false;
+  };
+  const save = (files: readonly string[], over?: boolean): void => void (async () => {
+    await win.stop();
+    if (await first()) saveFiles(files, over);
+  })();
+  const tryIt = async (): Promise<void> => {
+    await win.stop();
+    const t = store.text(file);
+    const d = t === null ? null : declIn(t);
+    if (t === null || d === null) return;
+    setTrying(true);
+    setTried(null);
+    const copy = `${file.slice(0, file.lastIndexOf('/') + 1)}${scratch}`;
+    const there = await getFile(copy).catch(() => null);
+    const put = await putFile(copy, t, there?.etag ?? null, true).catch((e: unknown) => ({ ok: false as const, error: String(e) }));
+    const r: Attempt = put.ok ? await attempt(copy, d.name) : { problem: put.error };
+    setTrying(false);
+    if ('problem' in r) return say(`It could not be tried: ${r.problem}`, true);
+    const names = edit.namesOf(t, d);
+    const mineOf = r.entries.find((e) => !e.ok) ?? r.entries.find((e) => e.name === names[row]) ?? r.entries[0]!;
+    setTried({ text: t, entry: mineOf });
+  };
+  const verdict = tried === null || tried.text !== text ? null : `${tried.entry.ok ? 'It passed.' : 'It failed.'} Your file was not changed.${ignored ? '' : ` A copy ran, called ${scratch}: add that name to .gitignore.`}`;
+
+  const [got, setGot] = useState<readonly Place[]>([]);
+  const [used, setUsed] = useState<Place | null>(null);
+  const intoForm = (p: Place): void => {
+    setUsed(p);
+    setEditing((e) => (e === null ? e : { ...e, form: 'place' in e.form.of ? { ...e.form, of: { ...e.form.of, place: p.kind, name: p.name } } : formOf(swapPlace(sourceOf(e.form), p)) }));
+  };
+  const pickFor = (st: number): void => {
+    const page = pageAt(decl!, st, table, row);
+    setGot([]);
+    setUsed(null);
+    win.open('pick', page.path, {
+      line: (l) => {
+        const p = placeIn(l);
+        if (p === null) return;
+        setGot((was) => [p, ...was.filter((x) => x.kind !== p.kind || x.name !== p.name)].slice(0, 3));
+        intoForm(p);
+      },
+      end: (cannot) => cannot !== null && say(cannot.why === 'browser' ? 'The browser tflw uses is not on this computer yet. Run npx tflw install-browsers.' : cannot.why === 'down' ? `Nothing answered at ${web ?? ''}${page.path}. Start your site, then try again.` : cannot.why === 'other' ? cannot.said : 'This project does not say where its pages are. Add a web line to tflw.config.', true),
+    });
+  };
+  const repick = (st: number): void => {
+    openStep(st);
+    if (web === null) say('This project does not say where its pages are. Add a web line to tflw.config.', true);
+    else pickFor(st);
+  };
+  // The form it was for is closed, and so is the window.
+  useEffect(() => {
+    if (editing === null && win.now?.kind === 'pick') void win.stop();
+    if (editing === null) setGot([]);
+  }, [editing === null, win]);
+  const noteFor = (st: number): ReactNode => {
+    const s = decl!.body[st]!;
+    if (!recorded.some((r) => s.line >= r.from && s.line <= r.to)) return null;
+    const name = secretIn(s.source);
+    const place = placeOfStep(s.source);
+    return (
+      <>
+        {name !== null && <SecretNote name={name} declared={secrets.includes(name)} names={secrets} use={(n) => change(edit.replace(text!, s, withSecret(s.source, n)))} other={() => setAsks({ kind: 'secret', st })} />}
+        {place !== null && byPlace(place) && !rec!.left.includes(s.source) && recording === null && <PlaceNote repick={() => repick(st)} leave={() => setRec({ ...rec!, left: [...rec!.left, s.source] })} />}
+      </>
+    );
   };
   const askAdd = (after: number): void => {
     commit();
@@ -214,19 +414,27 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
     setEditing({ ...editing, form: editing.form.shape === 'line' ? { ...editing.form, of: { line: fixed } } : formOf(fixed) });
   };
 
-  const runIt = (): void => {
+  const runIt = (): void => void (async () => {
     commit();
-    start({ kind: 'test', written: test.written });
-  };
+    await win.stop();
+    if (await first()) start({ kind: 'test', written: test.written });
+  })();
 
   // What is half typed when the reader goes somewhere else is kept, as a change like any other.
   const leave = useRef(commit);
   leave.current = commit;
   useEffect(() => () => leave.current(), []);
   useEffect(() => setEditing(null), [run === null]);
+  useEffect(() => {
+    if (run !== null) setTried(null);
+  }, [run?.id]);
   const act = useRef<(key: string, e: KeyboardEvent) => boolean>(() => false);
   act.current = (key, e) => {
-    if (key === 'run') runIt();
+    if (key === 'escape') {
+      if (win.now === null) return false;
+      if (win.now.checking) win.check(false);
+      else void win.stop();
+    } else if (key === 'run') runIt();
     else if (key === 'save') {
       commit();
       save([file]);
@@ -244,7 +452,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   };
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
-      const name = pressed(e);
+      const name = e.key === 'Escape' && document.querySelector('dialog[open], [role="menu"]') === null ? 'escape' : pressed(e);
       if (name === null || !act.current(name, e)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -307,6 +515,20 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
     const plain = got !== undefined && /^(-?\d+(\.\d+)?|true|false|null|"(?:\\.|[^"\\])*")$/.test(got);
     const column = /^expect .* equals \{(\w+)\}$/.exec(line ?? '')?.[1];
     const k = column === undefined || table === null ? -1 : table.columns.indexOf(column);
+    const lost = missingIn(reason?.step?.detail);
+    const again = tried !== null && entry === tried.entry ? () => void tryIt() : runIt;
+    if (lost !== null && failing !== -1) {
+      return (
+        <div className="does">
+          {lost.closest !== null && placeOfStep(line!) !== null && <button type="button" className="b p" data-closest onClick={() => {
+            change(edit.replace(text, decl.body[failing]!, swapPlace(line!, lost.closest!)));
+            if (again === runIt) runIt();
+          }}>Change it to “{edit.unquote(`"${lost.closest.name}"`)}”</button>}
+          <button type="button" className="b" data-repick onClick={() => repick(failing)}>Pick it on the page</button>
+          <button type="button" className="b" onClick={again}>Run again</button>
+        </div>
+      );
+    }
     return (
       <div className="does">
         {plain && k !== -1 && <button type="button" className="b p" data-take-answer onClick={() => {
@@ -317,7 +539,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
           change(edit.replace(text, decl.body[failing]!, line!.replace(/ equals .*$/, () => ` equals ${got}`)));
           runIt();
         }}>Change the check to {edit.fromCell(got)}</button>}
-        <button type="button" className="b" onClick={runIt}>Run again</button>
+        <button type="button" className="b" onClick={again}>Run again</button>
       </div>
     );
   })();
@@ -399,7 +621,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
               </div>
             )}
           </div>
-          {test.state === 'none' && run === null && <p className="note">This test has not run yet.{load ? '' : ' This is what it will do.'}</p>}
+          {test.state === 'none' && run === null && tried === null && <p className="note">This test has not run yet.{load ? '' : ' This is what it will do.'}</p>}
           {skipped !== undefined && !live && <p className="note">Skipped: {skipped}</p>}
           {can && here.filter((m) => m.line <= decl.head).map((m) => view !== 'source' && !load && <MistakeAbove key={m.line} m={m} fix={fix} />)}
           {table !== null && can && view !== 'source' && !load && (
@@ -439,7 +661,19 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
                   entry={entry}
                   sel={sel}
                   editing={editing?.st ?? null}
-                  form={editing !== null && <StepForm key={`${editing.st}${editing.form.shape}`} form={editing.form} set={(form) => setEditing({ ...editing, form })} answer={answerOf(editing.st)} mistake={formMistake} fix={fixForm} done={() => { commit(); focusStep(editing.st); }} cancel={cancel} />}
+                  form={editing !== null && <StepForm key={`${editing.st}${editing.form.shape}`} form={editing.form} set={(form) => setEditing({ ...editing, form })} answer={answerOf(editing.st)} mistake={formMistake} fix={fixForm} done={() => { commit(); focusStep(editing.st); }} cancel={cancel} picking={web === null || placeOfStep(sourceOf(editing.form)) === null ? null : {
+                    at: win.now?.kind === 'pick' ? win.now.path : null, got, used, start: () => pickFor(editing.st), stop: () => void win.stop(), use: intoForm,
+                  }} />}
+                  recorded={new Set(recorded.map((r) => r.st))}
+                  takeOut={takeOut}
+                  noteFor={noteFor}
+                  record={test.kind === 'browser' && rec === null ? () => record(decl!.body.length - 1) : null}
+                  card={marks === null ? null : { under: placeOf(marks, decl!), node: recording !== null ? <Recording now={recording} count={recorded.length} missed={rec!.missed} check={win.check} stop={() => void win.stop()} />
+                    : rec!.cannot !== null ? <CannotOpen cannot={rec!.cannot} at={`${web ?? ''}${pageAt(decl!, placeOf(marks, decl!) + 1, table, row).path}`} env={env} close={() => setRec(null)} again={() => record(placeOf(marks, decl!))}
+                      download={async () => { const r = await installBrowsers().catch((e: unknown) => ({ ok: false, said: String(e) })); return r.ok ? null : r.said || 'It could not be downloaded.'; }} />
+                    : recorded.length === 0 ? null
+                    : <Recorded count={recorded.length} missed={rec!.missed} checks={recorded.some((r) => decl!.body.some((s) => s.line >= r.from && s.line <= r.to && edit.isCheck(s.source)))} trying={trying} tried={verdict} broken={mistakes.length > 0} tryIt={() => void tryIt()}
+                      addCheck={() => addAt(recorded.at(-1)!.st, 'expect text "" is visible', true)} takeOut={() => takeOut()} save={() => save([file])} run={runIt} /> }}
                   mistakes={mistakes}
                   fix={fix}
                   open={openStep}
@@ -470,7 +704,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
             </ValueActs.Provider>
           )
         )}
-        {draft !== undefined && old === null && run === null && editing === null && (
+        {draft !== undefined && old === null && run === null && editing === null && rec === null && (
           <div className={`save${mistakes.length > 0 || draft.moved ? ' wrong' : ''}${wide ? ' wide' : ''}`} role="group" aria-label="Changes not saved" data-save-bar>
             {draft.moved ? (
               <>
@@ -492,7 +726,8 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
         {can && asks?.kind === 'settings' && <SettingsDialog head={edit.headOf(text, decl)} sessions={sessions} load={load} close={() => setAsks(null)} done={(h) => change(edit.setHead(text, decl, h))} />}
         {can && asks?.kind === 'table' && <TableDialog literals={edit.literalsOf(decl)} line={(l) => `line ${decl.body[l.at]!.line}: ${decl.body[l.at]!.source.split('\n')[0]!}`} close={() => setAsks(null)} done={(picks) => { change(edit.makeTable(text, decl, picks)); if (view === 'source') toView('steps'); }} />}
         {can && asks?.kind === 'note' && decl.body[asks.st] !== undefined && <NoteDialog note={decl.body[asks.st]!.note} close={() => setAsks(null)} done={(n) => change(edit.setNote(text, decl.body[asks.st]!, n))} />}
-        {can && asks?.kind === 'add' && <AddList groups={offersFor(test.kind, decl.body)} close={() => setAsks(null)} add={(s, isWhole) => addAt(asks.after, s, !isWhole && !load)} />}
+        {can && asks?.kind === 'secret' && decl.body[asks.st] !== undefined && <SecretDialog close={() => setAsks(null)} done={(n) => change(edit.replace(text, decl.body[asks.st]!, withSecret(decl.body[asks.st]!.source, n)))} />}
+        {can && asks?.kind === 'add' && <AddList groups={offersFor(test.kind, decl.body)} close={() => setAsks(null)} add={(s, isWhole) => s === RECORD ? record(asks.after) : addAt(asks.after, s, !isWhole && !load)} />}
       </Repair.Provider>
     </RowValues.Provider>
   );

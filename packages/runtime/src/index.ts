@@ -75,5 +75,5 @@ export { startPickSession, wirePickSession, type PickedLocator, type PickLocator
 // `M213` `S5` — the recorder (`D1095`). `RecordCoalescer` and `pathOfUrl` are exported for the
 // same reason `wirePickSession` is: they are where the judgement lives, and a test that had to
 // drive a headed browser to reach them would be a test nobody runs.
-export { startRecordSession, wireRecordSession, RecordCoalescer, pathOfUrl, type RecordedAction, type RawRecordEvent, type RecordSessionHandle } from './browser.js';
+export { startRecordSession, wireRecordSession, RecordCoalescer, pathOfUrl, type RecordedAction, type RawRecordEvent, type RecordSessionHandle, type RecordWire } from './browser.js';
 export type { SnapshotDiffAsset } from './snapshot.js';
