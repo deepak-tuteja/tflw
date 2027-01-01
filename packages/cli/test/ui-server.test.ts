@@ -224,9 +224,10 @@ test('safeJoin refuses a path that escapes its base, including the sibling-prefi
   assert.equal(safeJoin('/base/report', '/etc/passwd'), null);
 });
 
-test('parseUiArgs: defaults, --port, --no-open, a directory, and the two refusals', () => {
-  assert.deepEqual(parseUiArgs([], '/cwd'), { root: '/cwd', port: 4141, open: true });
-  assert.deepEqual(parseUiArgs(['--port', '0', '--no-open', 'proj'], '/cwd'), { root: resolve('/cwd', 'proj'), port: 0, open: false });
+test('parseUiArgs: defaults, --port, --no-open, --next, a directory, and the two refusals', () => {
+  assert.deepEqual(parseUiArgs([], '/cwd'), { root: '/cwd', port: 4141, open: true, next: false });
+  assert.deepEqual(parseUiArgs(['--port', '0', '--no-open', 'proj'], '/cwd'), { root: resolve('/cwd', 'proj'), port: 0, open: false, next: false });
+  assert.equal((parseUiArgs(['--next'], '/cwd') as { next: boolean }).next, true);
   assert.deepEqual(parseUiArgs(['--port', 'x'], '/cwd'), { usage: '--port takes a number 0-65535, got x' });
   assert.deepEqual(parseUiArgs(['--port'], '/cwd'), { usage: '--port takes a number 0-65535, got nothing' });
   assert.deepEqual(parseUiArgs(['--host', '0.0.0.0'], '/cwd'), { usage: 'unknown flag `--host` for `tflw ui`' });
@@ -1435,6 +1436,42 @@ test('`M250` `G16` (`D1394`): the first Ctrl-C stops a functional run gracefully
       assert.deepEqual(results.tests.map((t) => [t.name, t.ok]), [['held', true]], 'the test in flight finished; the next never started');
       const kept = await readdir(join(dir, 'report', 'runs'));
       assert.equal(kept.length, 1, 'and the partial run was kept');
+    } finally {
+      child.kill('SIGKILL');
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test('a Ctrl-C after a browser has opened still writes and keeps the whole report, and a load test that had not begun is not in it', { skip: SIGNALS_UNOBSERVABLE }, async () => {
+  await withFixtureServer(async (baseUrl, slow) => {
+    const dir = await fixtureProject(baseUrl);
+    await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n  web "${baseUrl}"\n`, 'utf8');
+    await writeFile(
+      join(dir, 'three.tflw'),
+      `test "opens a page"\n  open "/health"\n  expect css "body" is visible\n\ntest "held"\n  api GET /slow\n  expect status equals 200\n\ntest "load, never started"\n  hold 1 users for 2s\n  threshold p95 duration is less than 500ms\n  threshold error rate is less than 1%\n  api GET /health\n  expect status equals 200\n`,
+      'utf8',
+    );
+    const env: NodeJS.ProcessEnv = { ...process.env, FORCE_COLOR: '0' };
+    delete env.TFLW_KEEP_ID;
+    const child = spawn(process.execPath, ['--import', tsxLoader, cliEntry, 'run', '--no-color', 'three.tflw'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout!.on('data', (d) => (out += d));
+    child.stderr!.on('data', (d) => (out += d));
+    const exited = new Promise<number | null>((done) => child.on('exit', (code) => done(code)));
+    try {
+      for (let i = 0; i < 400 && slow.held() === 0; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(slow.held(), 1, `the run reached its held request; output:\n${out}`);
+      child.kill('SIGINT');
+      // Long enough for a browser to close: that is when the process used to end.
+      await new Promise((r) => setTimeout(r, 1500));
+      slow.release();
+      assert.equal(await exited, 130, `exit 130, the interrupted code; output:\n${out}`);
+      const [id] = await readdir(join(dir, 'report', 'runs'));
+      const results = JSON.parse(await readFile(join(dir, 'report', 'runs', id!, 'results.json'), 'utf8')) as { aborted?: boolean; failed: number; tests: { name: string; ok: boolean }[] };
+      assert.equal(results.aborted, true);
+      assert.deepEqual(results.tests.map((t) => [t.name, t.ok]), [['opens a page', true], ['held', true]]);
+      assert.equal(results.failed, 0, 'nothing failed: one test did not run');
     } finally {
       child.kill('SIGKILL');
       await rm(dir, { recursive: true, force: true });

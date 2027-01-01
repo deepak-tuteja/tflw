@@ -1,13 +1,13 @@
 {
   "note": "Recorded by `npm run verify:settled-reads:update`. See scripts/verify-settled-reads.mjs. An equality, not a ceiling (`M201`): a repair updates this file, and the diff is the record.",
   "totals": {
-    "reads": 956,
-    "atRisk": 862,
-    "high": 310,
-    "medium": 63,
-    "low": 489,
+    "reads": 980,
+    "atRisk": 885,
+    "high": 326,
+    "medium": 65,
+    "low": 494,
     "declared": 87,
-    "inPage": 106,
+    "inPage": 110,
     "inRetry": 49
   },
   "tests": {
@@ -1073,6 +1073,73 @@
         "high": 0,
         "medium": 0,
         "low": 3
+      }
+    },
+    "packages/cli/test/ui-next-see.test.ts": {
+      "before any run: every test is there, and opening one shows what it will do": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "Run all shows each test as it is reached, and ends on exactly what the report holds": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a failed test: the line, both values, the answer, and the steps it did not reach": {
+        "high": 1,
+        "medium": 2,
+        "low": 1
+      },
+      "the flow ties a kept value to the request that uses it": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "each way to run some of the tests runs as many as it says": {
+        "high": 1,
+        "medium": 0,
+        "low": 1
+      },
+      "one test runs from its own page, and a fixed one turns green there": {
+        "high": 2,
+        "medium": 0,
+        "low": 0
+      },
+      "Stop: what ran is new, what did not says so and keeps its last result": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a run started in a terminal is followed here": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a mistake in a file is said, and a run that cannot start says why": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "the keyboard reaches everything: skip, search, arrows, open, and back": {
+        "high": 2,
+        "medium": 0,
+        "low": 1
+      },
+      "light or dark follows the computer until the button is pressed, and then is kept": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "every screen can be read: contrast, sizes, width, words and no motion, light and dark": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "a thousand tests: squares for the ones that passed, the failures by name, and folders beside a test": {
+        "high": 4,
+        "medium": 0,
+        "low": 0
       }
     }
   }

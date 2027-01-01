@@ -60,6 +60,9 @@ export interface UiServerOptions {
    * nothing for the bundle. Never the parent's whole `process.execArgv`: under `node --test` that
    * carries `--test` itself, and the child would run as a test runner instead of as tflw. */
   readonly execArgv?: readonly string[];
+  /** Which of the bundle's two pages `/` is: today's, or the one being built beside it
+   *  (`tflw ui --next`, in no help text until it does everything today's does). */
+  readonly page?: 'index.html' | 'next.html';
   /** Where the page's static bundle is; defaults to `ui/` beside `cliEntry`. */
   readonly staticDir?: string;
   /** The session token (`D1316`). Minted at construction when absent; a test passes one so the
@@ -1761,7 +1764,7 @@ export class UiServer {
       res.end(NEEDS_TOKEN_PAGE);
       return;
     }
-    const file = join(this.staticDir, 'index.html');
+    const file = join(this.staticDir, this.opts.page ?? 'index.html');
     let html: string;
     try {
       html = await readFile(file, 'utf8');
@@ -2495,7 +2498,7 @@ export class UiServer {
     // index.html; everything else is a file under the bundle or a 404.
     if (method !== 'GET' && method !== 'HEAD') return json(res, 405, { error: `${method} ${path}` });
     const wanted = path === '/' || extname(path) === '' ? 'index.html' : path.slice(1);
-    if (wanted === 'index.html') return this.sendPage(req, res, url);
+    if (wanted === 'index.html' || wanted === 'next.html') return this.sendPage(req, res, url);
     const file = safeJoin(this.staticDir, wanted);
     if (file !== null && (await sendFile(res, file))) return;
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
@@ -2505,10 +2508,11 @@ export class UiServer {
 
 /** `tflw ui [dir] [--port N] [--no-open]` — parsed here so the mapping is testable without a
  * socket; returns the exit code for a usage error, or the options. */
-export function parseUiArgs(argv: readonly string[], cwd: string): { root: string; port: number; open: boolean } | { usage: string } {
+export function parseUiArgs(argv: readonly string[], cwd: string): { root: string; port: number; open: boolean; next: boolean } | { usage: string } {
   let root = cwd;
   let port = UI_DEFAULT_PORT;
   let open = true;
+  let next = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--port') {
@@ -2517,13 +2521,15 @@ export function parseUiArgs(argv: readonly string[], cwd: string): { root: strin
       port = Number(v);
     } else if (a === '--no-open') {
       open = false;
+    } else if (a === '--next') {
+      next = true;
     } else if (a.startsWith('--')) {
       return { usage: `unknown flag \`${a}\` for \`tflw ui\`` };
     } else {
       root = resolve(cwd, a);
     }
   }
-  return { root, port, open };
+  return { root, port, open, next };
 }
 
 /** Open the URL in the machine's browser — best effort, never awaited, never fatal. */

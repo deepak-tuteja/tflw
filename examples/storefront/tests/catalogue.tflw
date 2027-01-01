@@ -19,8 +19,8 @@ test "the shelf page shows the same three things a person can read"
   expect text "The Coffee Shelf" is visible
   expect text "Espresso blend, 250g" is visible
 
-# One test, two doors. `D1043`: a test belongs to every lens whose constructs it carries, so this
-# one is in API *and* BROWSER — nothing labels it, the `api` step and the `open` do.
+# One test, two kinds of work. It sends a request and it opens a page, so it counts as an API test
+# and as a browser test. Nothing labels it: the `api` step and the `open` do.
 @catalogue @checkout @functional
 test "an order placed over the API is the one the shop page can price"
   api POST /orders body { itemId: 2, qty: 3 }

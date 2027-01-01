@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>tflw</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Light or dark, settled before the first paint: the choice the button stored, or the
+         computer's own setting. `look.ts` writes the same attribute. -->
+    <script nonce="__TFLW_NONCE__">
+      var look = null;
+      try {
+        look = localStorage.getItem('tflw.look');
+      } catch (e) {
+        /* no storage: the computer's setting decides */
+      }
+      if (look !== 'light' && look !== 'dark') look = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-look', look);
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/next/main.tsx"></script>
+  </body>
+</html>

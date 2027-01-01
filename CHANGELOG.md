@@ -11,6 +11,24 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
+## [Unreleased]
+
+### Added
+
+- **`load:tick`**, a line in `--format ndjson` and `events.ndjson` once a second while a load test runs:
+  the time so far, the users, how often it ran and failed, `p95`, each limit, and the seconds that ended.
+
+### Fixed
+
+- **Ctrl-C keeps the whole report of a run that had opened a browser.** The browser library ended the
+  process while the report was being written, so the kept run had half of it, or none. Stop in `tflw ui`
+  did the same.
+- **A load test that had not begun when a run was stopped is not called a failure.** It is not in the
+  report, like every other test that did not run.
+- **`tflw run --failed` finds a failing row of a table.** Its name in the report is not the one in the
+  file, so alone it ended with `none of the previously-failed tests were found`, and beside another
+  failure it was left out.
+
 ## [0.6.2] — 2027-01-01
 
 Fixes only. The first is worth the upgrade if you run load tests with `--workers`.

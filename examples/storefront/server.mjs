@@ -233,12 +233,12 @@ export function startStorefront(port = PORT) {
     }
     // ---- the order page, and the three things it is made of --------------------------------------
     //
-    // **This page is where the browser half of the language becomes runnable.** The rest of this
-    // shop is two documents and a form, which is enough for `open`, `click` and `expect text` and
-    // nothing else — so nineteen of the twenty-two browser statements tflw can write had no
-    // surface in this example to be written against, and the docs photographed a test using three
-    // of them beside a sentence claiming twenty-two (`M234`). Every control on it is a thing a
-    // small shop does; none of it is a widget put there to be tested.
+    // **This page is what the browser tests work on.** The rest of this shop is two documents and
+    // a form, which is enough for `open`, `click` and `expect text` and for little else. Here
+    // there is something to fill in, choose, tick, drag, drop a file on and download, a question
+    // to answer and a second tab, so each browser step tflw has can be tried. Every control on it
+    // is a thing a small shop does.
+    // None of it was put there only to be tested.
     if (req.method === 'GET' && ASSET[path]) {
       const [type, body] = ASSET[path];
       res.writeHead(200, { 'content-type': type, 'x-content-type-options': 'nosniff' });
@@ -275,8 +275,8 @@ export function startStorefront(port = PORT) {
 }
 
 // Run as `node server.mjs` (`npm run shop`), not imported. `pathToFileURL`, never `new URL(argv[1],
-// 'file://')`: that reads `D:\\…\\server.mjs` as a URL whose scheme is `d:`, so on Windows the shop
-// exited 0 without listening (`M259-06`). And the real path, because Node resolves the main module
+// 'file://')`: that reads `D:\\…\\server.mjs` as an address of the kind `d:`, so on Windows the shop
+// would end without listening. And the real path, because Node finds the main file
 // through symlinks while `argv[1]` keeps them (macOS's `/tmp` is one).
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   startStorefront().then(() => process.stdout.write(`the coffee shelf is on http://127.0.0.1:${PORT}\n`));

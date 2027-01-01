@@ -6,12 +6,12 @@
 # and **three headers that each decide something**. If you are looking for where tflw's Compose
 # pane earns the Headers and Body tabs, it is this file.
 #
-# **The bodies are one line each, and that is the canonical form, not a compromise.** A bracketed
-# value may be written across several lines — the lexer holds `newline` while a `{` or `[` is open,
-# so tflw reads it happily — but `print` writes it back on one line, so a multi-line body here
-# would make this the one file in the repository that does not round-trip whole. The layout belongs
-# in the *view*: open any of these in `tflw ui` and press **format** in the Body tab. The file stays
-# canonical; the pane is where it becomes readable (`M215`).
+# **Each body is on one line, and that is how `tflw fmt` writes it.** You may write one across
+# several lines and tflw reads it the same: a line may end anywhere while a `{` or a `[` is open.
+# The formatter puts it back on one line, so a file always looks the same whoever wrote it.
+# To read a long one, open the test in `tflw ui` and press **format** in its Body tab. That changes
+# how it is shown there, and not the file.
+#
 #
 # **Each test builds its own basket.** Nothing here leans on a test that ran before it: `capture`
 # is scoped to one test, and tests may run in parallel. A file whose third test only passes because
@@ -54,8 +54,8 @@ test "the whole checkout — who is ordering, where it goes, and how it is paid"
   api POST /baskets body { customer: { email: "ada@example.com", name: "Ada Whitfield" }, lines: [{ itemId: 2, qty: 4 }], coupon: "SHELF10" }
   expect status equals 201
   capture body.id as basketId
-  # A key of its own each run (`M260`): a literal one made the second run against the same shop a
-  # replay — `200`, not `201` — so this file passed once per shop and then read as flaky.
+  # A new key on each run. With the same one the shop would answer a second run with the first
+  # run's order, `200` and not `201`, and this test would pass only once for each start of the shop.
   let orderKey = unique("ada-order")
 
   api POST /orders/checkout body { basketId: "{basketId}", contact: { email: "ada@example.com", phone: "+44 7700 900123" }, shipping: { line1: "14 Bridge Street", city: "Bristol", postcode: "BS1 4ST", country: "GB" }, payment: { method: "card", last4: "4242" }, notes: "leave with the neighbour at number 16" }

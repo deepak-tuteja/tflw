@@ -402,3 +402,12 @@ test('exhaustiveEntry throws and names the kind it did not know (D462)', () => {
   assert.throws(() => exhaustiveEntry({} as unknown as never), /unhandled report entry kind: undefined/);
   assert.throws(() => exhaustiveEntry(null as unknown as never), /unhandled report entry kind: undefined/);
 });
+
+test('a load tick is masked too: a test name can hold a value from a secret', () => {
+  const redactor = new Redactor();
+  redactor.register('API_KEY', 'sk-live-9f8e7d6c');
+  const tick: RunEvent = { type: 'load:tick', test: 'uses sk-live-9f8e7d6c', elapsedMs: 1000, plannedMs: 5000, users: 1, iterations: 3, failures: 0, p95: 2, seconds: [], thresholds: [] };
+  const masked = redactEvent(tick, redactor);
+  assert.doesNotMatch(JSON.stringify(masked), /sk-live/);
+  assert.equal(masked.type === 'load:tick' && masked.iterations, 3, 'the numbers are as they were');
+});

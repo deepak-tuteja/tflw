@@ -1,0 +1,185 @@
+// Everything the page has read: the project, what each test last did, and the run going on now.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cancelRun, getHistory, getProject, getResults, getRuns, getStderr, startRun, subscribe } from '../api';
+import type { HistoryView, ProjectView, RunEvent, RunReport, UnconfiguredView } from '../contract';
+import { chosen, requestOf, runsNeeded, testsOf, type Choice, type Test } from './model';
+import { during, endedOf, fold, started, type Ended, type Running } from './running';
+
+/** What arrives between two paints is folded at once: a large suite sends thousands a second. */
+const BATCH_MS = 50;
+const POLL_MS = 4_000;
+/** `results.json` can be megabytes; a browser opens six connections to one host anyway. */
+const AT_ONCE = 4;
+
+interface Read {
+  readonly project: ProjectView;
+  readonly history: HistoryView;
+  readonly reports: ReadonlyMap<string, RunReport>;
+}
+
+export interface ProjectState {
+  readonly read: Read | null;
+  readonly unconfigured: UnconfiguredView | null;
+  readonly problem: string | null;
+  /** Every test, with the run going on folded in. */
+  readonly tests: readonly Test[];
+  readonly run: Running | null;
+  readonly ended: Ended | null;
+  readonly start: (choice: Choice) => void;
+  readonly stop: () => void;
+}
+
+const NO_TESTS: readonly Test[] = [];
+
+export function useProject(): ProjectState {
+  const [read, setRead] = useState<Read | null>(null);
+  const [unconfigured, setUnconfigured] = useState<UnconfiguredView | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [run, setRun] = useState<Running | null>(null);
+  const [ended, setEnded] = useState<Ended | null>(null);
+  const reports = useRef(new Map<string, RunReport>());
+  const following = useRef<string | null>(null);
+  const over = useRef(new Set<string>());
+  const unfollow = useRef<() => void>(() => undefined);
+
+  const refresh = useCallback(async (): Promise<void> => {
+    try {
+      const project = await getProject();
+      if (!project.configured) {
+        setUnconfigured(project);
+        return;
+      }
+      const history = await getHistory();
+      const need = runsNeeded(history);
+      const missing = need.filter((id) => !reports.current.has(id));
+      const worker = async (): Promise<void> => {
+        for (let id = missing.shift(); id !== undefined; id = missing.shift()) {
+          const report = await getResults(id).catch(() => null);
+          if (report !== null) reports.current.set(id, report);
+        }
+      };
+      await Promise.all(Array.from({ length: AT_ONCE }, worker));
+      for (const id of reports.current.keys()) if (!need.includes(id)) reports.current.delete(id);
+      setUnconfigured(null);
+      setRead({ project, history, reports: new Map(reports.current) });
+      setProblem(null);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  const follow = useCallback(
+    (first: Running) => {
+      if (following.current !== null) return;
+      following.current = first.id;
+      setEnded(null);
+      setRun(first);
+      let now = first;
+      let waiting: RunEvent[] = [];
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const flush = (): void => {
+        timer = null;
+        now = fold(now, waiting);
+        waiting = [];
+        // `stopping` is set by the button, on the state and not here.
+        setRun((was) => (was === null ? now : { ...now, stopping: was.stopping }));
+      };
+      const close = subscribe(first.id, {
+        open: () => {
+          waiting = [];
+          now = first;
+        },
+        event: (e) => {
+          waiting.push(e);
+          timer ??= setTimeout(flush, BATCH_MS);
+        },
+        noise: () => undefined,
+        end: (end) => {
+          if (timer !== null) clearTimeout(timer);
+          now = { ...fold(now, waiting), end };
+          void (async () => {
+            const stderr = [...now.going.values()].some((g) => g.result !== null) ? null : await getStderr(first.id).catch(() => null);
+            // The kept report first, then the live picture goes: nothing blinks back in between.
+            await refresh();
+            over.current.add(first.id);
+            following.current = null;
+            setRun((was) => {
+              setEnded(endedOf({ ...now, stopping: was?.stopping ?? false }, stderr));
+              return null;
+            });
+          })();
+        },
+      });
+      unfollow.current = () => {
+        if (timer !== null) clearTimeout(timer);
+        close();
+        following.current = null;
+      };
+    },
+    [refresh],
+  );
+
+  useEffect(() => {
+    void refresh();
+    return () => unfollow.current();
+  }, [refresh]);
+
+  // A run started in a terminal or another tab is followed like one started here, and a file changed
+  // in an editor is read again when the reader comes back to the page.
+  useEffect(() => {
+    let first = true;
+    const look = async (): Promise<void> => {
+      if (document.visibilityState !== 'visible' || following.current !== null) return;
+      const runs = await getRuns().catch(() => null);
+      if (runs === null || following.current !== null) return;
+      const going = runs.find((r) => r.status === 'running');
+      const done = runs.filter((r) => r.status !== 'running' && !over.current.has(r.id));
+      for (const r of done) over.current.add(r.id);
+      if (going !== undefined) follow(started(going.id, null, null, Date.parse(going.startedAt), going.followed === true));
+      else if (done.length > 0 && !first) await refresh();
+      first = false;
+    };
+    void look();
+    const every = setInterval(() => void look(), POLL_MS);
+    const back = (): void => {
+      if (document.visibilityState === 'visible' && following.current === null) void refresh();
+    };
+    document.addEventListener('visibilitychange', back);
+    addEventListener('focus', back);
+    return () => {
+      clearInterval(every);
+      document.removeEventListener('visibilitychange', back);
+      removeEventListener('focus', back);
+    };
+  }, [follow, refresh]);
+
+  const known = useMemo(() => (read === null ? NO_TESTS : testsOf(read.project, read.history, read.reports)), [read]);
+  const tests = useMemo(() => (run === null ? known : during(known, run)), [known, run]);
+
+  const starting = useRef(false);
+  const start = useCallback(
+    (choice: Choice) => {
+      if (following.current !== null || starting.current) return;
+      const picked = chosen(known, choice);
+      if (picked.length === 0) return;
+      starting.current = true;
+      setEnded(null);
+      startRun(requestOf(choice))
+        .then((r) => follow(started(r.id, choice, picked, Date.now())))
+        .catch((e: unknown) => setEnded({ choice, stopped: false, done: 0, failed: 0, total: picked.length, ran: new Set(), problem: e instanceof Error ? e.message : String(e) }))
+        .finally(() => {
+          starting.current = false;
+        });
+    },
+    [known, follow],
+  );
+  const id = run?.id;
+  const stop = useCallback(() => {
+    if (id === undefined) return;
+    setRun((was) => (was === null ? null : { ...was, stopping: true }));
+    void cancelRun(id);
+  }, [id]);
+
+  return { read, unconfigured, problem, tests, run, ended, start, stop };
+}

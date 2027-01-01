@@ -69,6 +69,7 @@ test('every line of events.ndjson validates, and the first names the schema', as
     { type: 'test:start', name: 'fails', file: 'a.tflw' },
     { type: 'step:end', test: 'fails', step: step as never, file: 'a.tflw' },
     { type: 'test:end', result: report.tests[1]!, file: 'a.tflw' },
+    { type: 'load:tick', test: 'busy', file: 'a.tflw', elapsedMs: 1003, plannedMs: 20_000, users: 4, iterations: 380, failures: 1, p95: 4.5, seconds: [{ offsetSeconds: 0, count: 380, failures: 1, p95: 4.5 }], thresholds: [{ label: 'p95 duration', op: 'lessThan', target: 250, actual: 4.5, ok: true, line: 3 }] },
     { type: 'run:end', report },
   ];
   const dir = await mkdtemp(join(tmpdir(), 'tflw-schema-events-'));

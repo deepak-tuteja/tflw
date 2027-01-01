@@ -253,8 +253,9 @@ export async function getStderr(id: string): Promise<string> {
 /** The run's stream: every line the child wrote (replayed first, then live), and the server's
  * `end`. Returns the unsubscribe. A line that is not JSON is the child's own noise and is passed
  * to `onNoise` rather than dropped — the page shows what the terminal would have. */
-export function subscribe(id: string, on: { event: (e: RunEvent) => void; noise: (line: string) => void; end: (e: EndEvent) => void }): () => void {
+export function subscribe(id: string, on: { /** The stream opened, or opened again after a break: what follows starts from the first line. */ open?: () => void; event: (e: RunEvent) => void; noise: (line: string) => void; end: (e: EndEvent) => void }): () => void {
   const source = new EventSource(withToken(`/api/runs/${encodeURIComponent(id)}/events`));
+  source.onopen = () => on.open?.();
   source.onmessage = (m: MessageEvent<string>) => {
     try {
       on.event(JSON.parse(m.data) as RunEvent);
