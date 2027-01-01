@@ -76,13 +76,27 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
     box.current?.select();
     box.current?.focus();
   }, [asked]);
-  useEffect(() => {
-    list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
-  }, [current]);
+
   // A test opened from elsewhere is shown in the list, also when its file was folded.
   useEffect(() => {
     if (here !== undefined) setShut((s) => (s.has(here) ? new Set([...s].filter((f) => f !== here)) : s));
   }, [current, here]);
+  // The open test sits in the middle of the list when it comes from somewhere else. One pressed in the
+  // list is in view already, and the list does not move under the pointer.
+  const placed = useRef(false);
+  const folded = here !== undefined && shut.has(here);
+  useEffect(() => {
+    const box = list.current;
+    const rows = [...(box?.querySelectorAll<HTMLElement>('.r[aria-current]') ?? [])];
+    const row = rows.at(-1);
+    if (box === null || row === undefined) return;
+    const frame = box.getBoundingClientRect();
+    const inView = rows.some((r) => { const at = r.getBoundingClientRect(); return at.top >= frame.top && at.bottom <= frame.bottom; });
+    if (placed.current && inView) return;
+    placed.current = true;
+    const at = row.getBoundingClientRect();
+    box.scrollTop += at.top + at.height / 2 - (frame.top + frame.height / 2);
+  }, [current, folded]);
 
   const row = (t: Test): ReactNode => <Row key={t.key} id={t.key} name={t.name} state={t.state} here={t.key === current} open={open} />;
   const fileRows = (some: readonly (readonly [string, readonly Test[]])[]): ReactNode =>

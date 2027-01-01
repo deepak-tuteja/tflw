@@ -114,6 +114,16 @@ test('the list says which folder and file each test is in, and a file folds', as
       await p.locator('.fq').fill('');
       await settlesOn(p, 'open again', () => p.locator('[data-file="tests/checkout.tflw"] [data-row]').count(), 2);
 
+      // From the wall, a test far down is in the middle of the list; one pressed in it stays put.
+      const off = (row: string): Promise<number> => p.locator(`[data-row="${row}"]`).evaluate((e) => { const r = e.getBoundingClientRect(); const n = e.closest('nav')!.getBoundingClientRect(); return Math.round(r.y + r.height / 2 - n.y - n.height / 2); });
+      await p.locator('[data-to-wall]').click();
+      await p.locator('[data-test="one of many 20"]').click();
+      await settlesOn(p, 'in the middle', async () => Math.abs(await off('one of many 20')) <= 2, true);
+      const was = await off('one of many 23');
+      await p.locator('[data-row="one of many 23"]').click();
+      await p.locator('[data-test-page="one of many 23"]').waitFor();
+      assert.equal(await off('one of many 23'), was);
+
       // Half way through a long file its name is still there, and nothing shows through it.
       await p.locator('[data-row="one of many 20"]').scrollIntoViewIfNeeded();
       const over = (): Promise<boolean> => p.locator('[data-file="tests/many.tflw"] .name').evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(e.ownerDocument.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
