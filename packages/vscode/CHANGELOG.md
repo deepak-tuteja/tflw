@@ -4,6 +4,10 @@ The extension's own changes. tflw's are in the repository's
 [`CHANGELOG.md`](https://github.com/deepak-tuteja/tflw/blob/main/CHANGELOG.md); the extension
 starts the `tflw lsp` your project installs, so most of what it can do arrives there.
 
+## 0.6.2 — 2027-01-01
+
+- **`minimatch` 11.0.31 is bundled**, for a moderate advisory in the version before it.
+
 ## 0.6.1 — 2026-12-27
 
 No change to the extension itself. With tflw 0.6.1 it no longer underlines `… of request to "…"` in a

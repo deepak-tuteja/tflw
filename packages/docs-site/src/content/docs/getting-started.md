@@ -12,7 +12,7 @@ needs a browser, which tflw [downloads for you](/guide/browser-basics).
 In your project's folder:
 
 ```sh
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.1/tflw-0.6.1.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.2/tflw-0.6.2.tgz
 ```
 
 `package.json` records that address, so everybody on your team gets the same file. tflw is not on
