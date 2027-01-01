@@ -71,7 +71,7 @@ test('a choice’s tests are the ones tflw will run, which can be more than one 
   const p = project(declared('api', 1, ['api'], ['smoke']), declared('both', 2, ['api', 'browser'], ['@smoke']), declared('row {n}', 3, ['api']));
   const tests = read(p, [['r1', report([result('api', true), result('both', false), result('row 1', true), result('row 2', false)])]]);
   assert.equal(kindOf(['api', 'browser']), 'browser');
-  assert.deepEqual(chosen(tests, { kind: 'lens', lens: 'api' }).map((t) => t.name), ['api', 'both', 'row 1', 'row 2']);
+  assert.deepEqual(chosen(tests, { kind: 'kind', lens: 'api' }).map((t) => t.name), ['api', 'both', 'row 1', 'row 2']);
   assert.deepEqual(chosen(tests, { kind: 'failed' }).map((t) => t.name), ['both', 'row 1', 'row 2'], 'a failing row brings its whole table: tflw runs a test whole');
   const row = tests.find((t) => t.name === 'row 2')!;
   assert.equal(chosen(tests, { kind: 'test', written: row.written }).length, 2);

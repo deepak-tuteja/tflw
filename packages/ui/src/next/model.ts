@@ -134,7 +134,7 @@ export function testsOf(project: ProjectView, history: HistoryView | null, repor
 export type Choice =
   | { readonly kind: 'all' }
   | { readonly kind: 'failed' }
-  | { readonly kind: 'lens'; readonly lens: Lens }
+  | { readonly kind: 'kind'; readonly lens: Lens }
   | { readonly kind: 'tag'; readonly tag: string }
   | { readonly kind: 'file'; readonly file: string }
   | { readonly kind: 'test'; readonly written: Written };
@@ -148,7 +148,7 @@ export function chosen(tests: readonly Test[], choice: Choice): readonly Test[] 
       const failing = new Set(tests.filter((t) => t.state === 'bad').map((t) => t.written));
       return tests.filter((t) => failing.has(t.written));
     }
-    case 'lens':
+    case 'kind':
       return tests.filter((t) => t.written.lenses.includes(choice.lens));
     case 'tag':
       return tests.filter((t) => t.written.tags.includes(choice.tag));
@@ -165,7 +165,7 @@ export function requestOf(choice: Choice): RunRequest {
       return {};
     case 'failed':
       return { failed: true };
-    case 'lens':
+    case 'kind':
       return { kinds: [choice.lens] };
     case 'tag':
       return { tags: [choice.tag] };

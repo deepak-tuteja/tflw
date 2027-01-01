@@ -18,7 +18,7 @@ const choiceName = (c: Choice): string => {
       return 'everything';
     case 'failed':
       return 'what failed';
-    case 'lens':
+    case 'kind':
       return KIND_NAME[c.lens];
     case 'tag':
       return c.tag.startsWith('@') ? c.tag : `@${c.tag}`;
@@ -177,7 +177,7 @@ export function Wall({ tests, files, run, ended, lastMs, start, open }: WallProp
   const faded = (t: Test): boolean =>
     run !== null ? run.planned !== null && !run.planned.has(t.key) && !run.going.has(t.key)
     : ended !== null && ended.stopped && !ended.ran.has(t.key);
-  const lanes = useMemo(() => KINDS.map((lens) => ({ lens, mine: tests.filter((t) => t.kind === lens), runs: chosen(tests, { kind: 'lens', lens }).length })).filter((l) => l.mine.length > 0), [tests]);
+  const lanes = useMemo(() => KINDS.map((lens) => ({ lens, mine: tests.filter((t) => t.kind === lens), runs: chosen(tests, { kind: 'kind', lens }).length })).filter((l) => l.mine.length > 0), [tests]);
   const draw = (t: Test, tile: boolean): ReactNode => {
     if (!tile) return <Square key={t.key} test={t} faded={faded(t)} open={open} />;
     const load = t.state === 'run' ? (run?.going.get(t.key)?.load ?? null) : null;
@@ -217,7 +217,7 @@ export function Wall({ tests, files, run, ended, lastMs, start, open }: WallProp
             {KIND_NAME[lens]}
             <small>{plural(mine.length, 'test')}</small>
             {run === null && (
-              <button type="button" className="lk" onClick={() => start({ kind: 'lens', lens })}>
+              <button type="button" className="lk" onClick={() => start({ kind: 'kind', lens })}>
                 {runs === mine.length ? `Run ${runs === 1 ? 'it' : 'these'}` : `Run all ${num(runs)} ${STEPS_OF[lens]}`}
               </button>
             )}
@@ -242,7 +242,7 @@ export function RunButton({ tests, run, start, stop }: { readonly tests: readonl
     const failed = chosen(tests, { kind: 'failed' }).length;
     return [
       { items: failed === 0 ? [] : [{ label: 'What failed', count: failed, pick: () => start({ kind: 'failed' }) }] },
-      { title: 'One kind', items: KINDS.map((lens) => ({ label: KIND_NAME[lens], count: chosen(tests, { kind: 'lens', lens }).length, pick: () => start({ kind: 'lens', lens }) })).filter((i) => i.count > 0) },
+      { title: 'One kind', items: KINDS.map((lens) => ({ label: KIND_NAME[lens], count: chosen(tests, { kind: 'kind', lens }).length, pick: () => start({ kind: 'kind', lens }) })).filter((i) => i.count > 0) },
       { title: 'With a tag', items: tagsOf(tests).map(({ tag, count }) => ({ label: tag.startsWith('@') ? tag : `@${tag}`, count, pick: () => start({ kind: 'tag', tag }) })) },
     ];
   }, [tests, start]);

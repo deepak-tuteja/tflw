@@ -142,6 +142,11 @@ const settles = async <T>(what: string, got: () => Promise<T>, want: T, p: Page 
   assert.deepEqual(s.value, want, what);
 };
 const text = (selector: string, p: Page = page): Promise<string> => p.locator(selector).first().innerText();
+/** Waits until the text there matches, and shows what it was when it never does. */
+const says = async (selector: string, want: RegExp, p: Page = page): Promise<void> => {
+  const s = await settle(() => text(selector, p), { what: `text matching ${want}`, reached: (v) => want.test(v), rule: 'equal' }, { attempts: 100, delayMs: 50, page: p });
+  assert.match(s.value, want);
+};
 const newest = async (dir = root): Promise<RunReport> => {
   const runs = (await readdir(join(dir, 'report', 'runs'))).sort();
   return JSON.parse(await readFile(join(dir, 'report', 'runs', runs.at(-1)!, 'results.json'), 'utf8')) as RunReport;
@@ -159,10 +164,10 @@ const openTest = async (name: string): Promise<void> => {
 
 test('before any run: every test is there, and opening one shows what it will do', async () => {
   await page.locator('.wall').waitFor();
-  assert.equal(await text('h1'), '5 tests, none run yet.', 'the table counts once until its rows have run');
+  await settles('the table counts once until its rows have run', () => text('h1'), '5 tests, none run yet.');
   await openTest('the shelf has coffee');
   await settles('its steps, from the file', () => page.locator('[data-steps] [data-card]').evaluateAll((all) => all.map((e) => e.getAttribute('data-card'))), ['wait', 'wait']);
-  assert.match(await text('.note'), /has not run yet/);
+  await says('.note', /has not run yet/);
   await toWall();
 });
 
@@ -176,26 +181,23 @@ test('Run all shows each test as it is reached, and ends on exactly what the rep
   const report = await newest();
   assert.equal(report.tests.length, TILES);
   await settles('the tiles are the report', () => states(), shown(report));
-  assert.equal(await text('h1'), `1 test failed. The other ${TILES - 1} passed.`);
-  assert.equal(await page.locator('[data-note]').count(), 0, 'the headline already says it');
-  const failed = await text('[data-failed]');
-  assert.match(failed, /tests\/shop\.tflw, line 12: expected status 200, got 202/);
+  await settles('h1', () => text('h1'), `1 test failed. The other ${TILES - 1} passed.`);
+  await settles('the headline already says it', () => page.locator('[data-note]').count(), 0);
+  await says('[data-failed]', /tests\/shop\.tflw, line 12: expected status 200, got 202/);
 });
 
 test('a failed test: the line, both values, the answer, and the steps it did not reach', async () => {
   await page.locator('[data-failed] button').click();
   await page.locator('[data-test-page="an order is packed"]').waitFor();
-  assert.match(await text('[data-why]'), /Line 12 failed[\s\S]*Expected status\s*200[\s\S]*It answered\s*202/);
+  await says('[data-why]', /Line 12 failed[\s\S]*Expected status\s*200[\s\S]*It answered\s*202/);
   await settles('one failed, one not reached', () => page.locator('[data-steps] [data-card]').evaluateAll((all) => all.map((e) => e.getAttribute('data-card'))), ['bad', 'wait']);
-  assert.match(await text('[data-answer]'), /202[\s\S]*POST \/orders[\s\S]*id\s*1/);
+  await says('[data-answer]', /202[\s\S]*POST \/orders[\s\S]*id\s*1/);
   await page.getByRole('button', { name: 'Flow', exact: true }).click();
   await page.locator('[data-flow] [data-card="bad"] [data-why]').waitFor();
   await page.getByRole('button', { name: 'Source', exact: true }).click();
-  const source = page.locator('main .src');
-  await source.waitFor();
-  assert.equal(await source.locator('li.bad').getAttribute('data-line'), '12');
-  assert.match(await source.innerText(), /^@shop @slow\ntest "an order is packed"[\s\S]*GET \/orders\/1/m);
-  assert.doesNotMatch(await source.innerText(), /with each/, 'and not the test below it');
+  await settles('the line that failed', () => page.locator('main .src li.bad').getAttribute('data-line'), '12');
+  await says('main .src', /^@shop @slow\ntest "an order is packed"[\s\S]*GET \/orders\/1/m);
+  await settles('and not the test below it', async () => (await text('main .src')).includes('with each'), false);
   await page.getByRole('button', { name: 'Steps', exact: true }).click();
 });
 
@@ -203,7 +205,7 @@ test('the flow ties a kept value to the request that uses it', async () => {
   await openTest('the shelf has coffee');
   await page.getByRole('button', { name: 'Flow', exact: true }).click();
   await page.locator('[data-flow] path.kept').waitFor({ state: 'attached' });
-  assert.deepEqual(await page.locator('[data-flow] text').allTextContents(), ['first']);
+  await settles('the value’s name', () => page.locator('[data-flow] text').allTextContents(), ['first']);
   await page.getByRole('button', { name: 'Steps', exact: true }).click();
 });
 
@@ -212,15 +214,15 @@ test('each way to run some of the tests runs as many as it says', async () => {
     await toWall();
     await page.getByRole('button', { name: 'Run only some tests' }).click();
     const item = page.getByRole('menuitem', { name: new RegExp(`^${name} `) });
-    assert.equal(await item.locator('small').innerText(), String(count), `${name}, beside it`);
+    await settles(`${name}, beside it`, () => item.locator('small').innerText(), String(count));
     await item.click();
     await page.locator('[data-stop]').waitFor();
     await idle();
     await page.locator('[data-note]').waitFor();
     assert.equal((await newest()).tests.length, count, `${name}, run`);
-    assert.equal(await page.locator('.wall [data-test]').count(), TILES, 'and the others stay as they were');
+    await settles('and the others stay as they were', () => page.locator('.wall [data-test]').count(), TILES);
   }
-  assert.match(await text('[data-note]'), /You just ran @slow, 1 test: it failed\./);
+  await says('[data-note]', /You just ran @slow, 1 test: it failed\./);
 });
 
 test('one test runs from its own page, and a fixed one turns green there', async () => {
@@ -237,7 +239,7 @@ test('one test runs from its own page, and a fixed one turns green there', async
 
 test('a row of a table says that its table runs whole', async () => {
   await openTest('a large cup');
-  assert.equal(await text('[data-run-one]'), 'Run all 2 rows');
+  await settles('[data-run-one]', () => text('[data-run-one]'), 'Run all 2 rows');
 });
 
 test('Stop: what ran is new, what did not says so and keeps its last result', { skip: SIGNALS_UNOBSERVABLE }, async () => {
@@ -255,10 +257,11 @@ test('Stop: what ran is new, what did not says so and keeps its last result', { 
   assert.notEqual(report.startedAt, before);
   assert.equal(report.aborted, true, 'the stopped run was kept');
   await settles('the headline', () => text('h1'), `Stopped after ${report.tests.length} of ${TILES}.`);
-  assert.match(await text('[data-note]'), new RegExp(`The other ${TILES - report.tests.length} show what they did last time`));
-  const out = await page.locator('.wall .out').evaluateAll((all) => all.map((e) => e.getAttribute('data-test')));
-  assert.deepEqual(out.filter((name) => report.tests.some((t) => t.name === name)), [], 'only tests that did not run are set back');
-  assert.equal(out.length, TILES - report.tests.length);
+  await says('[data-note]', new RegExp(`The other ${TILES - report.tests.length} show what they did last time`));
+  const ran = report.tests.map((t) => t.name);
+  const out = (): Promise<(string | null)[]> => page.locator('.wall .out').evaluateAll((all) => all.map((e) => e.getAttribute('data-test')));
+  await settles('each test that did not run is set back', async () => (await out()).length, TILES - ran.length);
+  await settles('and none that did', async () => (await out()).filter((name) => ran.includes(name!)), []);
   await writeFile(join(root, 'tests', 'pages.tflw'), PAGES);
 });
 
@@ -266,8 +269,8 @@ test('a load test shows its numbers while it runs, and the report’s when it is
   await openTest('the shelf holds up');
   await page.locator('[data-run-one]').click();
   await page.locator('[data-live-load] .nums').waitFor();
-  assert.match(await text('[data-live-load]'), /Running now[\s\S]* of 2 s[\s\S]*times run[\s\S]*2\s*users now/);
-  assert.match(await text('[data-live-load] [data-limits]'), /Errors 0% inside the limit of 1% so far/);
+  await says('[data-live-load]', /Running now[\s\S]* of 2 s[\s\S]*times run[\s\S]*2\s*users now/);
+  await says('[data-live-load] [data-limits]', /Errors 0% inside the limit of 1% so far/);
   await idle();
   const [t] = (await newest()).tests;
   assert.ok(t?.kind === 'workload');
@@ -280,7 +283,7 @@ test('a run started in a terminal is followed here', async () => {
   const child = spawn(process.execPath, ['--import', tsxLoader, cliEntry, 'run', 'tests/busy.tflw', '--no-color'], { cwd: root, stdio: 'ignore' });
   try {
     await page.locator('[data-outside]').waitFor();
-    assert.equal(await page.locator('[data-stop]').count(), 0, 'the page cannot stop it, so it does not offer to');
+    await settles('the page cannot stop it, so it does not offer to', () => page.locator('[data-stop]').count(), 0);
     await idle();
   } finally {
     child.kill();
@@ -290,15 +293,15 @@ test('a run started in a terminal is followed here', async () => {
 test('a mistake in a file is said, and a run that cannot start says why', async () => {
   await writeFile(join(root, 'tests', 'pages.tflw'), PAGES.replace('is visible', 'is vsible'));
   await page.reload();
-  assert.match(await text('[data-broken]'), /tests\/pages\.tflw has 1 error/);
+  await says('[data-broken]', /tests\/pages\.tflw has 1 error/);
   await page.locator('[data-run-all]').click();
   await page.locator('.problem').waitFor();
-  assert.equal(await text('h1'), 'The run could not start.');
-  assert.match(await text('.problem'), /tests\/pages\.tflw:4/);
+  await settles('h1', () => text('h1'), 'The run could not start.');
+  await says('.problem', /tests\/pages\.tflw:4/);
   await writeFile(join(root, 'tests', 'pages.tflw'), PAGES);
   await page.reload();
   await page.locator('.wall').waitFor();
-  assert.equal(await page.locator('[data-broken]').count(), 0);
+  await settles('the mistake is gone', () => page.locator('[data-broken]').count(), 0);
 });
 
 test('the keyboard reaches everything: skip, search, arrows, open, and back', async () => {
@@ -469,13 +472,14 @@ test('a thousand tests: squares for the ones that passed, the failures by name, 
   try {
     await p.goto(s.url);
     await p.locator('.sq').first().waitFor();
-    assert.equal(await text('h1', p), '1 test failed. The other 999 passed.');
-    assert.deepEqual([await p.locator('.sq').count(), await p.locator('.ti').allInnerTexts()], [999, ['rule 777\nexpected 201, got 200']]);
+    await settles('the headline', () => text('h1', p), '1 test failed. The other 999 passed.', p);
+    await settles('a square each', () => p.locator('.sq').count(), 999, p);
+    await settles('and the failure by name', () => p.locator('.ti').allInnerTexts(), ['rule 777\nexpected 201, got 200'], p);
     assert.deepEqual((await faultsOf(p)).faults, []);
     await p.locator('.ti').click();
     await p.locator('[data-test-page="rule 777"]').waitFor();
-    assert.equal(await p.locator('[data-folder]').count(), 5);
-    assert.ok((await p.locator('nav .r').count()) < 250, 'only the folder being read is open');
+    await settles('a folder each', () => p.locator('[data-folder]').count(), 5, p);
+    await settles('only the folder being read is open', async () => (await p.locator('nav .r').count()) < 250, true, p);
     await p.locator('.fq').fill('rule 99');
     await settles('the search', () => p.locator('[data-row]').count(), 11, p);
     assert.deepEqual((await faultsOf(p)).faults, []);
@@ -493,7 +497,7 @@ test('a folder with no project says what to do', async () => {
   try {
     await p.goto(s.url);
     await p.locator('h1').waitFor();
-    assert.match(await text('.alone', p), /There is no tflw project here yet\.[\s\S]*npx tflw init/);
+    await says('.alone', /There is no tflw project here yet\.[\s\S]*npx tflw init/, p);
   } finally {
     await p.close();
     await s.server.close();
