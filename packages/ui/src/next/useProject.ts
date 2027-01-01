@@ -8,7 +8,9 @@ import { during, endedOf, fold, started, type Ended, type Running } from './runn
 
 /** What arrives between two paints is folded at once: a large suite sends thousands a second. */
 const BATCH_MS = 50;
-const POLL_MS = 4_000;
+/** How often to look for a run started in a terminal. The answer is one small file, and a run of two
+ *  seconds that falls between two looks is never seen. */
+const POLL_MS = 1_000;
 /** `results.json` can be megabytes; a browser opens six connections to one host anyway. */
 const AT_ONCE = 4;
 
