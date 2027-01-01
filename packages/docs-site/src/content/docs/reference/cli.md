@@ -188,11 +188,8 @@ with `&` does not listen: type in the terminal it is running in.
 
 ### Passwords
 
-A typed password is never written down, and never leaves the page. The step reads a secret instead:
-
-```text
-fill field "Password" with env(SHOP_PASSWORD)
-```
+A typed password is never written down, and never leaves the page. The step reads a
+secret instead: `fill field "Password" with env(SHOP_PASSWORD)`.
 
 The name is the one secret of your project that reads like a password, or `PASSWORD` when there is
 none or there are several. Declare it with `require env` in `tflw.config` and put its value in `.env`.
