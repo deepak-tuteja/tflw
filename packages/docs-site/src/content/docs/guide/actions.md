@@ -169,13 +169,25 @@ To do something many times, use [a table](/guide/data-and-hooks) or a [load test
 `tflw refactor apply RF001` writes the action into a new shared file and replaces the steps with a call
 to it. `RF001` is the name in the hint.
 
-- tflw looks for three or more steps in a row, in the tests themselves. Steps with `let` or `capture` are
-  not part of it.
+- tflw looks for three or more steps in a row, in the tests themselves.
+- Steps with `let` or `capture` can be part of it. If a test reads one of those values later, the action
+  ends with `give` and the call keeps the value: `let id = post orders("Widget")`. An action gives back
+  one value, so steps that make two values a test reads later are left alone.
 - It only touches steps that are the same, or differ in a value. That value becomes one of the action's
   inputs.
 - A step that uses a value only one test has is left alone.
 - The hint is advice. It never makes `tflw check` fail.
 - Run `tflw check` and `tflw run` afterwards.
+
+### Give it a better name
+
+The name in a hint is tflw's guess. Change it in every file at once:
+
+```sh
+npx tflw refactor rename "post orders" "place an order"
+```
+
+It works for an `element` too. Comments and test names keep their words.
 
 Every rule in full is in [SPEC.md §8](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#8-actions-imports-element-aliases-p2-p1718-)
 and [§11](https://github.com/deepak-tuteja/tflw/blob/main/SPEC.md#11-js-escape-hatch-p11-).

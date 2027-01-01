@@ -227,6 +227,7 @@ tflw install-browsers [--browser chromium|firefox|webkit]
 tflw pick <url> [--browser chromium|firefox|webkit]
 tflw watch [files...] [--env <name>] [--seed <n>] [--browser chromium|firefox|webkit] [--no-color]
 tflw refactor apply <id>
+tflw refactor rename "<name>" "<new name>" [file]
 tflw migrate [files...] [--env <name>] [--no-color]
 tflw --version, -v
 tflw --help, -h
@@ -238,7 +239,8 @@ everything renders into the same one report. There is no separate `load` command
 in M53). `--parallel <n>` runs files concurrently; `--workers <n>` is the unrelated, workload-only
 axis that forks load-generation processes; `--skip-workload` drops the workload-bearing tests for
 fast iteration on the functional ones. `install-browsers`/`pick`/`watch` are the browser half,
-`refactor apply` is the reuse pass, and `migrate` currently has nothing to do — no checker rule
+`refactor apply` is the reuse pass, `refactor rename` gives an action or element a new name in every
+file that uses it, and `migrate` currently has nothing to do — no checker rule
 emits a deprecation yet, so it always reports `no deprecated syntax found`.
 
 ```sh

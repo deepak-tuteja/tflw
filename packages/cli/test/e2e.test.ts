@@ -1548,6 +1548,54 @@ test('`tflw --help` mentions `tflw refactor apply`, and `tflw refactor --help` g
   assert.match(own.stdout, /tflw refactor apply <id>/);
 });
 
+test('`tflw refactor rename` renames shared steps in every file, and refuses without writing (`M282`)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-refactor-rename-'));
+  try {
+    await mkdir(join(dir, 'shared'), { recursive: true });
+    await mkdir(join(dir, 'tests'), { recursive: true });
+    await writeFile(join(dir, 'tflw.config'), `env local default\n  api "http://127.0.0.1:1"\n`, 'utf8');
+    await writeFile(join(dir, 'shared', 'say.tflw'), `action say hello()\n  log "hello"\n`, 'utf8');
+    await writeFile(join(dir, 'tests', 'a.tflw'), `import "../shared/say.tflw"\n\n# say hello, in a comment\ntest "say hello"\n  say hello()\n  say hello()\n`, 'utf8');
+    const at = (f: string): Promise<string> => readFile(join(dir, f), 'utf8');
+    const rename = (...args: string[]) => execFileAsync('node', [cliEntry, 'refactor', 'rename', ...args], { cwd: dir });
+    const refuses = async (args: string[], says: RegExp): Promise<void> => {
+      await assert.rejects(rename(...args), (e: unknown) => (e as { code?: number }).code === 2 && says.test((e as { stderr: string }).stderr), args.join(' '));
+      assert.match(await at('shared/say.tflw'), /^action say hello\(\)$/m);
+      assert.match(await at('tests/a.tflw'), /  say hello\(\)\n  say hello\(\)/);
+    };
+    await refuses(['say hello'], /usage: tflw refactor rename/);
+    await refuses(['say helo', 'greet'], /is called `say helo`\. Did you mean `say hello`\?/);
+    await refuses(['say hello', 'open hello'], /`open hello` cannot be a name here/);
+    await refuses(['say hello', 'greet', 'tests/a.tflw'], /in tests\/a\.tflw/);
+
+    const { stdout } = await rename('say hello', 'greet them');
+    assert.equal(stdout, 'renamed `action say hello` to `greet them` in shared/say.tflw\n  used 2 times: tests/a.tflw\n');
+    assert.equal(await at('tests/a.tflw'), `import "../shared/say.tflw"\n\n# say hello, in a comment\ntest "say hello"\n  greet them()\n  greet them()\n`);
+    const { stdout: after } = await execFileAsync('node', [cliEntry, 'run', '--no-color'], { cwd: dir });
+    assert.match(after, /1\/1 passed/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('steps that keep a value are shared, and the suite still passes (`M282`)', async () => {
+  await withOrdersServer(async (baseUrl) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-refactor-keeps-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      const t = (name: string): string => `test "${name}"\n  api POST /orders body { name: "${name}", qty: 3 }\n  expect status equals 201\n  capture status as made\n  expect {made} equals 201\n  log "${name} {made}"\n`;
+      await writeFile(join(dir, 'orders.tflw'), `${t('Widget')}\n${t('Gadget')}`, 'utf8');
+      const { stdout: applied } = await execFileAsync('node', [cliEntry, 'refactor', 'apply', 'RF001'], { cwd: dir });
+      assert.match(applied, /applied RF001/);
+      assert.match(await readFile(join(dir, 'orders.tflw'), 'utf8'), /  let made = post orders\("Widget"\)\n  log "Widget \{made\}"/);
+      const { stdout } = await execFileAsync('node', [cliEntry, 'run', '--no-color'], { cwd: dir });
+      assert.match(stdout, /2\/2 passed/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 test('`tflw refactor apply` extracts a real duplicated API flow, and the rewritten suite still runs green (M6, P#2)', async () => {
   await withOrdersServer(async (baseUrl) => {
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-refactor-apply-'));

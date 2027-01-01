@@ -22,6 +22,10 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 - **`tflw record` can write a check.** Type `check` and press Enter where it runs, then click what should
   be there: the step is `expect … is visible`, and nothing is clicked. `act` takes the word back, and
   `stop` ends the recording.
+- **`tflw check` offers to share steps that keep a value.** Steps with `capture` or `let` were never
+  offered. The action now gives the value back, and a test that reads it gets `let id = post orders(…)`.
+- **`tflw refactor rename "<name>" "<new name>"`** renames an action or an element where it is declared and
+  in every file that uses it.
 
 ### Changed
 
@@ -38,6 +42,8 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 - **`tflw run --failed` finds a failing row of a table.** Its name in the report is not the one in the
   file, so alone it ended with `none of the previously-failed tests were found`, and beside another
   failure it was left out.
+- **Rename in the editor reaches tests that read their table from a file.** It left the calls in such a
+  test with the old name.
 - **`tflw record` does not write a typed password down.** It was in the step as plain text. The step now
   reads a secret, such as `env(SHOP_PASSWORD)`, and the password never leaves the page. If you have steps
   recorded before this, look for passwords in them.

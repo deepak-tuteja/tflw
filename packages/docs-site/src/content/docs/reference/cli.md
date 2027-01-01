@@ -597,6 +597,21 @@ no flags — and always scans the whole default suite (no `[files]`/`--env` sele
 hint ids it consumes come from that same whole-suite scan). Re-run `tflw check`/`tflw run`
 afterward to confirm the rewritten suite is still clean and green.
 
+When a test reads a value the steps keep, the action gives that value back and the call keeps it:
+`let orderId = post orders("Widget")`.
+
+## `tflw refactor rename "<name>" "<new name>" [file]`
+
+Renames an `action` or an `element` where it is declared and in every file that uses it:
+
+```sh
+npx tflw refactor rename "post orders" "place an order"
+```
+
+Comments, test names and strings keep their words. Nothing is written when the new name cannot be a
+name, when a file that uses it already has something by that name, or when the result would not pass
+`tflw check`. Add the file when several files declare the same name.
+
 ## Global
 
 <table>

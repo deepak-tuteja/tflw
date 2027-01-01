@@ -37,6 +37,7 @@ import {
   suggest,
   detectReuse,
   detectElementReuse,
+  planRename,
   planReuseApply,
   collectMigrations,
   applyMigrations,
@@ -2962,8 +2963,9 @@ async function checkCommand(argv: string[]): Promise<number> {
  */
 async function refactorCommand(argv: string[]): Promise<number> {
   const [sub, id, ...rest] = argv;
+  if (sub === 'rename') return renameCommand(argv.slice(1));
   if (sub !== 'apply' || !id || rest.length > 0) {
-    err('usage: tflw refactor apply <id>  (e.g. `tflw refactor apply RF001` — run `tflw check` first to see current hint ids)');
+    err('usage: tflw refactor apply <id>  (e.g. `tflw refactor apply RF001` — run `tflw check` first to see current hint ids)\n       tflw refactor rename "<name>" "<new name>" [file]');
     return EXIT_USAGE;
   }
 
@@ -2996,7 +2998,7 @@ async function refactorCommand(argv: string[]): Promise<number> {
   // Every byte this command would write, built in memory first — nothing reaches disk above the
   // re-check below (`B5-02` half 3, M97c/D143).
   const pending = new Map<string, string>([...plan.files].map(([path, text]) => [join(cwd, path), text]));
-  const rejected = await checkPendingRewrite(pending, loaded, color);
+  const rejected = await checkPendingRewrite(pending, loaded, color, 'applying this hint');
   if (rejected !== undefined) return rejected;
 
   for (const [abs, source] of pending) {
@@ -3010,6 +3012,57 @@ async function refactorCommand(argv: string[]): Promise<number> {
     process.stdout.write(`applied ${hint.id}: declared \`${hint.declaration}\` in ${hint.declarationFile}\n`);
   }
   process.stdout.write(`  updated: ${plan.changed.join(', ')}\n`);
+  return EXIT_OK;
+}
+
+/**
+ * `tflw refactor rename "<name>" "<new name>" [file]` (`M282`): shared steps, or a name for a page
+ * part, under a new name in every file that uses it. Nothing is written unless the whole rewrite
+ * checks, the same rule `refactor apply` keeps.
+ */
+async function renameCommand(argv: string[]): Promise<number> {
+  const [from, to, file, ...rest] = argv;
+  if (!from || to === undefined || rest.length > 0) {
+    err('usage: tflw refactor rename "<name>" "<new name>" [file]  (e.g. `tflw refactor rename "log in" "sign in"`; the file is needed only when several declare the name)');
+    return EXIT_USAGE;
+  }
+  const cwd = process.cwd();
+  const color = process.stdout.isTTY === true;
+  const loaded = await loadAndValidate(cwd, [], undefined, color);
+  if (typeof loaded === 'number') return loaded;
+  const posix = (p: string): string => relative(cwd, resolve(cwd, p)).split(sep).join('/');
+  const entries: SuiteEntry[] = loaded.parsedFiles.map((f) => ({ path: posix(f.file), source: f.source, program: f.program }));
+  const planned = planRename(entries, from, to, file === undefined ? undefined : posix(file));
+  if (!planned.ok) {
+    switch (planned.reason) {
+      case 'unknown': {
+        const close = suggest(from, planned.near);
+        err(`no \`action\` or \`element\` is called \`${from}\`${file === undefined ? '' : ` in ${posix(file)}`}. ${close ? `Did you mean \`${close}\`?` : `There is: ${planned.near.join(', ') || '(none)'}.`}`);
+        break;
+      }
+      case 'several':
+        err(`\`${from}\` is declared in ${planned.declaredIn.length} files. Say which one: \`tflw refactor rename "${from}" "${to}" ${planned.declaredIn[0]}\`\n  ${planned.declaredIn.join('\n  ')}`);
+        break;
+      case 'not-a-name':
+        err(`\`${to}\` cannot be a name here. An \`action\` is one or more words with single spaces, and the first is not a word tflw uses for a step; an \`element\` is one word. Letters, digits and \`_\`, and no word starts with a digit.`);
+        break;
+      case 'same':
+        err(`it is called \`${to}\` already.`);
+        break;
+      case 'taken':
+        err(`${planned.file} already has something called \`${to}\`, so nothing was renamed.`);
+        break;
+    }
+    return EXIT_USAGE;
+  }
+  const { plan } = planned;
+  const pending = new Map<string, string>([...plan.files].map(([path, text]) => [join(cwd, path), text]));
+  const rejected = await checkPendingRewrite(pending, loaded, color, 'this rename');
+  if (rejected !== undefined) return rejected;
+  for (const [abs, source] of pending) await writeFile(abs, source, 'utf8');
+  process.stdout.write(`renamed \`${plan.kind} ${from}\` to \`${to}\` in ${plan.declaredIn}\n`);
+  const where = [...new Set(plan.uses.map((u) => u.path))];
+  process.stdout.write(plan.uses.length === 0 ? '  nothing uses it\n' : `  used ${plan.uses.length} ${plan.uses.length === 1 ? 'time' : 'times'}: ${where.join(', ')}\n`);
   return EXIT_OK;
 }
 
@@ -3038,7 +3091,7 @@ async function refactorCommand(argv: string[]): Promise<number> {
  * the new action as an unknown call. `exists` does the same for `TF043` (M97c's own new rule),
  * which would otherwise flag the `import` line this command just wrote.
  */
-async function checkPendingRewrite(pending: ReadonlyMap<string, string>, loaded: ValidatedProject, color: boolean): Promise<number | undefined> {
+async function checkPendingRewrite(pending: ReadonlyMap<string, string>, loaded: ValidatedProject, color: boolean, doing: string): Promise<number | undefined> {
   const cwd = process.cwd();
   const knownServices = Object.keys(loaded.resolved.services);
   const knownSessions = Array.from(loaded.resolved.sessions.keys());
@@ -3077,7 +3130,7 @@ async function checkPendingRewrite(pending: ReadonlyMap<string, string>, loaded:
   }
   if (!rejected) return undefined;
 
-  err('applying this hint would leave a suite that does not check, so nothing was written. The diagnostics above are against the rewrite that was refused, not against your files on disk.');
+  err(`${doing} would leave a suite that does not check, so nothing was written. The diagnostics above are against the rewrite that was refused, not against your files on disk.`);
   return EXIT_USAGE;
 }
 
@@ -4491,10 +4544,12 @@ const VERB_HELP: readonly VerbHelp[] = [
   },
   {
     verb: 'refactor',
-    summary: 'apply a reuse-pass extraction `tflw check` offered',
+    summary: 'share steps `tflw check` found twice, or rename shared ones',
     lines: [
         '  tflw refactor apply <id>                           apply a reuse-pass extraction;',
         '                                                      `tflw check` prints available ids (RF001, RF002, …) alongside its diagnostics',
+        '  tflw refactor rename "<name>" "<new name>" [file]  rename an action or an element in every file that uses it;',
+        '                                                      the file is needed only when several declare the name',
     ],
   },
   {

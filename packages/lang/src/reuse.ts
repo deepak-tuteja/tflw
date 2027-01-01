@@ -6,13 +6,13 @@
 // v1 scope (a deliberate, documented cut — not the full ambition of P#2):
 //   - Only `TestDecl.body` top-level step sequences are scanned (not `action`/`before`/`after`
 //     bodies) — matches testFlow-tests' own M4 framing ("deliberately duplicated *tests*").
-//   - A candidate window may only contain "flat" steps that neither introduce a binding
-//     (`LetStmt`/`CaptureStmt`) nor carry a nested step block (`WithinBlock`, `SwitchToNewTabBlock`,
-//     `DownloadBlock`, `FillFormStmt`, `WaitUntilApiStmt`, `WaitUntilUiStmt`, `GiveStmt`,
-//     `HeaderStmt`) — see `ELIGIBLE_STEP_TYPES`. This means an extracted action never needs a
-//     `give`: every call site is a bare `CallStmt` (M6's other half), and no escape-analysis of
-//     bindings across the extraction boundary is required. Real login/setup/teardown flows (the
-//     common duplication shape) are exactly this: open → fill → fill → click → expect.
+//   - A candidate window may only contain "flat" steps: none that carries a nested step block
+//     (`WithinBlock`, `SwitchToNewTabBlock`, `DownloadBlock`, `FillFormStmt`, `WaitUntilApiStmt`,
+//     `WaitUntilUiStmt`, `GiveStmt`, `HeaderStmt`) — see `ELIGIBLE_STEP_TYPES`.
+//   - A window may keep values (`let`, `capture`) since `M282`. An action gives back one value, so
+//     at most one name bound in the window may be read after it: that name is the action's `give`,
+//     and a call site that reads it is `let name = action(…)`. Two such names, and no action can
+//     stand in for the steps, so the window is not offered.
 //   - Only literals sitting in a genuinely `Value`-typed AST position (`FillStmt.value`,
 //     `Matcher.value`, an object-literal field's value, a call argument, …) are parameterizable —
 //     never a strictly-`StringLit`/`NumberLit`-typed field (`Locator.value`, `OpenStmt.path`,
@@ -25,9 +25,9 @@
 //     the obviously-duplicated flows this pass targets; a smarter search is a future extension, not
 //     a v1 requirement.
 
-import type { GeneratorExpr, Program, Step, TestDecl, Value } from './ast.js';
+import type { CallExpr, GeneratorExpr, Program, Step, Subject, TestDecl, Value } from './ast.js';
 import { checkUnknownVariables, freeVariableRefs, isResponseFrame, stepEstablishesResponse, stepReadsResponse } from './checker.js';
-import { elementRefs } from './elements.js';
+import { callExprs, elementRefs } from './elements.js';
 import { lex } from './lexer.js';
 import { parse, STATEMENT_KEYWORDS } from './parser.js';
 import type { Span } from './token.js';
@@ -59,6 +59,9 @@ export interface ReuseOccurrence {
   /** This occurrence's own literal text for each of the cluster's `params`, in param order —
    * already the *original* source text (quotes/escaping intact, not re-serialized). */
   readonly args: readonly string[];
+  /** The name this call site has to keep what the action gives back as, or `null` when nothing
+   * after the steps reads it. */
+  readonly keeps: string | null;
 }
 
 export interface ReuseHint {
@@ -74,6 +77,8 @@ export interface ReuseHint {
   readonly actionName: string;
   /** camelCase, e.g. `["username", "password"]` — empty when every occurrence is byte-identical. */
   readonly params: readonly string[];
+  /** The one value the action gives back, or `null` when no call site reads one. */
+  readonly gives: string | null;
   /** `shared/log-in.tflw` — cwd-relative, POSIX separators, always under `shared/`. */
   readonly actionFile: string;
   /** The full `action …` declaration to write into `actionFile` (occurrence 0's own steps as the
@@ -180,10 +185,28 @@ function netRefShape(ref: { readonly urlPattern: { readonly value: string }; rea
   return ref ? { urlPattern: ref.urlPattern.value, method: ref.method?.value ?? null } : null;
 }
 
+function subjectShape(subj: Subject): unknown {
+  return subj.type === 'LocatorSubject'
+    ? { t: subj.type, locator: locatorShape(subj.locator) }
+    : subj.type === 'HeaderSubject'
+      ? { t: subj.type, name: subj.name.value, of: netRefShape(subj.of) }
+      : subj.type === 'BodySubject'
+        ? { t: subj.type, path: subj.path, of: netRefShape(subj.of) }
+        : subj.type === 'BodyCsvSubject'
+          ? { t: subj.type, path: subj.path }
+          : subj.type === 'StatusSubject'
+            ? { t: subj.type, of: netRefShape(subj.of) }
+            : subj.type === 'BodyTextSubject'
+              ? { t: subj.type, of: netRefShape(subj.of) }
+              : subj.type === 'NetworkRequestSubject'
+                ? { t: subj.type, ref: netRefShape(subj.ref) }
+                : { t: subj.type };
+}
+
 const CALL_HINT = 'value';
 
 /** The step types a candidate window may contain — see the module doc comment's v1-scope note.
- * Anything else (bindings, nested blocks) makes a window ineligible wherever it appears. */
+ * Anything else (nested blocks) makes a window ineligible wherever it appears. */
 const ELIGIBLE_STEP_TYPES: ReadonlySet<Step['type']> = new Set([
   'ApiStep',
   'ExpectStmt',
@@ -205,12 +228,19 @@ const ELIGIBLE_STEP_TYPES: ReadonlySet<Step['type']> = new Set([
   'DropFileStmt',
   'ScreenshotStmt',
   'StubStmt',
+  'LetStmt',
+  'CaptureStmt',
 ]);
 
 interface StepAnalysis {
   readonly shape: unknown;
   readonly literals: Literals;
+  /** The step names a variable that cannot become a parameter, so it fits only a window that binds
+   * the variable before it (`hasUnrescuableFreeRef`). */
+  readonly loose: boolean;
 }
+
+type StepShape = Omit<StepAnalysis, 'loose'>;
 
 function spanKey(span: Span): string {
   return `${span.start.offset}:${span.end.offset}`;
@@ -218,8 +248,8 @@ function spanKey(span: Span): string {
 
 /**
  * True if a step references a variable that could only ever come from the *caller's* scope and has
- * nowhere to land inside an extracted action. Such a step is excluded from matching entirely — the
- * variable doesn't exist in the action's own scope, so the generated action is broken on its very
+ * nowhere to land inside an extracted action. Such a step fits only a window that binds the name
+ * itself, before it (`windowBindsItsOwn`); anywhere else the variable doesn't exist in the action's own scope, so the generated action is broken on its very
  * first run (M7 acceptance: a real `tflw refactor apply` against testFlow-tests'
  * webv2-storefront.tflw produced an action whose `open "/products/{bulk100Id}"` referenced a
  * variable nothing inside the action ever bound).
@@ -258,10 +288,10 @@ function analyzeStep(step: Step): StepAnalysis | null {
   if (!ELIGIBLE_STEP_TYPES.has(step.type)) return null;
   const literals: Literals = [];
   const analysis = analyzeEligibleStep(step, literals);
-  return analysis && hasUnrescuableFreeRef(step, literals) ? null : analysis;
+  return analysis && { ...analysis, loose: hasUnrescuableFreeRef(step, literals) };
 }
 
-function analyzeEligibleStep(step: Step, literals: Literals): StepAnalysis | null {
+function analyzeEligibleStep(step: Step, literals: Literals): StepShape | null {
   switch (step.type) {
     case 'ApiStep': {
       const body = step.body;
@@ -303,29 +333,12 @@ function analyzeEligibleStep(step: Step, literals: Literals): StepAnalysis | nul
       };
     }
     case 'ExpectStmt': {
-      const subj = step.subject;
-      const subjectShape =
-        subj.type === 'LocatorSubject'
-          ? { t: subj.type, locator: locatorShape(subj.locator) }
-          : subj.type === 'HeaderSubject'
-            ? { t: subj.type, name: subj.name.value, of: netRefShape(subj.of) }
-            : subj.type === 'BodySubject'
-              ? { t: subj.type, path: subj.path, of: netRefShape(subj.of) }
-              : subj.type === 'BodyCsvSubject'
-                ? { t: subj.type, path: subj.path }
-                : subj.type === 'StatusSubject'
-                  ? { t: subj.type, of: netRefShape(subj.of) }
-                  : subj.type === 'BodyTextSubject'
-                    ? { t: subj.type, of: netRefShape(subj.of) }
-                    : subj.type === 'NetworkRequestSubject'
-                      ? { t: subj.type, ref: netRefShape(subj.ref) }
-                      : { t: subj.type };
       return {
         shape: {
           t: 'ExpectStmt',
           soft: step.soft,
           quantifier: step.quantifier,
-          subject: subjectShape,
+          subject: subjectShape(step.subject),
           matcher: {
             name: step.matcher.name,
             negated: step.matcher.negated,
@@ -341,6 +354,10 @@ function analyzeEligibleStep(step: Step, literals: Literals): StepAnalysis | nul
         literals,
       };
     }
+    case 'LetStmt':
+      return { shape: { t: 'LetStmt', name: step.name, value: maskValue(step.value, literals, step.value.type === 'CallExpr' ? CALL_HINT : step.name) }, literals };
+    case 'CaptureStmt':
+      return { shape: { t: 'CaptureStmt', subject: subjectShape(step.subject), name: step.name, pattern: step.pattern?.value ?? null }, literals: [] };
     case 'CallStmt':
       return { shape: { t: 'CallStmt', name: step.call.name, args: step.call.args.map((a) => maskValue(a, literals, CALL_HINT)) }, literals };
     case 'OpenStmt':
@@ -417,6 +434,8 @@ interface TestSlot {
 interface WindowOcc {
   readonly slotIdx: number;
   readonly start: number;
+  /** The name bound in the window that the test reads after it, if there is one. */
+  readonly keeps: string | null;
 }
 
 /** A node's structure with every span dropped, so two occurrences compare by what they say. */
@@ -439,6 +458,47 @@ function readsResponseAfter(body: readonly Step[], from: number): boolean {
   return false;
 }
 
+const boundBy = (steps: readonly Step[]): string[] => [...new Set(steps.flatMap((s) => (s.type === 'LetStmt' || s.type === 'CaptureStmt' ? [s.name] : [])))];
+
+/** Whether every variable the window names is bound in it before it is read, or sits in a literal
+ *  that can become a parameter — asked of the whole window, by the checker's own walk. */
+function windowBindsItsOwn(window: readonly Step[], analyses: readonly StepAnalysis[]): boolean {
+  const maskable = new Set(analyses.flatMap((a) => a.literals.map((l) => spanKey(l.span))));
+  return freeVariableRefs(window).every((d) => maskable.has(spanKey(d.span)));
+}
+
+/** The literals of a window that read a name the window itself binds. One of them can be copied into
+ *  the action, and can never be an argument: at the call site the name does not exist yet. */
+function literalsReadingTheWindow(window: readonly Step[]): ReadonlySet<string> {
+  const count = (refs: readonly { readonly span: Span }[]): Map<string, number> => {
+    const out = new Map<string, number>();
+    for (const d of refs) out.set(spanKey(d.span), (out.get(spanKey(d.span)) ?? 0) + 1);
+    return out;
+  };
+  const alone = count(window.flatMap((s) => freeVariableRefs([s])));
+  const together = count(freeVariableRefs(window));
+  return new Set([...alone].filter(([key, n]) => (together.get(key) ?? 0) < n).map(([key]) => key));
+}
+
+/**
+ * The names bound in the window that something after it still reads. What runs after it is the rest
+ * of the test and the file's own `after` steps, which share the test's scope; a name bound again
+ * before it is read is not the window's any more, and the checker's walk is what knows that.
+ */
+function readAfter(slot: TestSlot, start: number, len: number): string[] {
+  const names = boundBy(slot.test.body.slice(start, start + len));
+  if (names.length === 0) return [];
+  const rest = [
+    ...slot.test.body.slice(start + len),
+    ...(slot.test.workload ? [] : slot.entry.program.hooks.filter((h) => h.when === 'after' && h.scope === 'each').flatMap((h) => h.body)),
+  ];
+  const open = freeVariableRefs(rest).length;
+  return names.filter((name) => {
+    const bind: Step = { type: 'LetStmt', name, value: { type: 'NullLit', span: slot.test.span }, span: slot.test.span };
+    return freeVariableRefs([bind, ...rest]).length < open;
+  });
+}
+
 function windowClaimed(claimed: boolean[][], slotIdx: number, start: number, len: number): boolean {
   for (let i = start; i < start + len; i++) if (claimed[slotIdx]![i]) return true;
   return false;
@@ -452,13 +512,36 @@ function rangesOverlap(aStart: number, aLen: number, bStart: number, bLen: numbe
   return aStart < bStart + bLen && bStart < aStart + aLen;
 }
 
+/** Whether a literal that differs between the occurrences, and so would be an argument, reads a name
+ *  the window binds. */
+function argumentReadsTheWindow(slots: readonly TestSlot[], len: number, occs: readonly WindowOcc[]): boolean {
+  const perOcc = occs.map((occ) => {
+    const slot = slots[occ.slotIdx]!;
+    const window = slot.test.body.slice(occ.start, occ.start + len);
+    if (boundBy(window).length === 0) return null;
+    const own = literalsReadingTheWindow(window);
+    const literals = slot.analyses.slice(occ.start, occ.start + len).flatMap((a) => a!.literals);
+    return literals.map((l) => ({ text: slot.entry.source.slice(l.span.start.offset, l.span.end.offset), own: own.has(spanKey(l.span)) }));
+  });
+  const first = perOcc[0];
+  return !!first && first.some((_, i) => perOcc.some((o) => o![i]!.own) && perOcc.some((o) => o![i]!.text !== first[i]!.text));
+}
+
 /** Detect near-duplicate step sequences across the given suite and propose an extraction for each
  * (P#2). Deterministic for a given input (same files/content in, same hints + ids out). */
 export function detectReuse(entries: readonly SuiteEntry[]): ReuseHint[] {
   const slots: TestSlot[] = [];
+  const byPath = new Map(entries.map((e) => [e.path, e]));
   for (const entry of entries) {
+    // A step that calls what no shared file declares (the test file's own action, a `use`d helper)
+    // ends a window, as a step that opens a block does: the steps before it can still be shared.
+    const shared = new Set(
+      entry.program.imports.flatMap((i) => byPath.get(joinPosix(dirnamePosix(entry.path), i.path.value))?.program.actions.map((a) => a.name) ?? []),
+    );
+    for (const a of entry.program.actions) shared.delete(a.name);
+    const sharable = (step: Step): boolean => callExprs(step).every((c) => shared.has(c.name));
     for (const test of entry.program.tests) {
-      slots.push({ entry, test, analyses: test.body.map((s) => analyzeStep(s)) });
+      slots.push({ entry, test, analyses: test.body.map((s) => (sharable(s) ? analyzeStep(s) : null)) });
     }
   }
 
@@ -497,14 +580,20 @@ export function detectReuse(entries: readonly SuiteEntry[]): ReuseHint[] {
         // the day D1018 landed: every one of ten hints applied and checked clean, ten of
         // seventy-eight tests failed (`M196-02`). Such a window is not offered.
         if (window.some(stepEstablishesResponse) && readsResponseAfter(body, start + len)) continue;
-        const shapes = slot.analyses.slice(start, start + len).map((a) => a!.shape);
+        // `M282`: a window that keeps values. Lines of `let` alone are names, not a flow.
+        if (window.every((s) => s.type === 'LetStmt')) continue;
+        const analyses = slot.analyses.slice(start, start + len).map((a) => a!);
+        if (analyses.some((a) => a.loose) && !windowBindsItsOwn(window, analyses)) continue;
+        const kept = readAfter(slot, start, len);
+        if (kept.length > 1) continue;
+        const shapes = analyses.map((a) => a.shape);
         const key = stableKey(shapes);
         let bucket = buckets.get(key);
         if (!bucket) {
           bucket = [];
           buckets.set(key, bucket);
         }
-        bucket.push({ slotIdx, start });
+        bucket.push({ slotIdx, start, keeps: kept[0] ?? null });
       }
     });
     for (const key of [...buckets.keys()].sort()) {
@@ -520,6 +609,8 @@ export function detectReuse(entries: readonly SuiteEntry[]): ReuseHint[] {
         if (!overlapsAccepted) accepted.push(occ);
       }
       if (accepted.length < 2) continue;
+      if (new Set(accepted.flatMap((o) => o.keeps ?? [])).size > 1) continue;
+      if (argumentReadsTheWindow(slots, len, accepted)) continue;
       for (const occ of accepted) claimWindow(claimed, occ.slotIdx, occ.start, len);
       clusters.push({ length: len, occs: accepted });
     }
@@ -566,7 +657,7 @@ export function detectReuse(entries: readonly SuiteEntry[]): ReuseHint[] {
     const actionName = nextFreeActionName(draft.actionName, usedNames);
     // `M247-03` (`G6`): a window that names an `element` needs the extracted file to import what
     // declares it — or it is not offered at all, when no single shared file can (below).
-    const imports = elementImportsFor(draft, entries, `shared/${kebab(actionName)}.tflw`);
+    const imports = importsFor(draft, entries, `shared/${kebab(actionName)}.tflw`);
     if (imports === null) continue;
     if (!actionIsSelfContained(renderActionSource(actionName, draft, imports))) continue;
     usedNames.add(actionName);
@@ -577,7 +668,7 @@ export function detectReuse(entries: readonly SuiteEntry[]): ReuseHint[] {
 
 /**
  * `M247-03` (`G6`): the `import` lines an extracted action needs for the `element` names its window
- * uses, or `null` when the window cannot be extracted faithfully.
+ * uses, and for the actions it calls (`M282`), or `null` when the window cannot be extracted faithfully.
  *
  * A name resolves the way the checker resolves it — the file's own declarations, then each file it
  * imports (`elements.ts`). Every occurrence must reach the **same** declaring file, and that file
@@ -586,20 +677,26 @@ export function detectReuse(entries: readonly SuiteEntry[]): ReuseHint[] {
  * alike they read. Either case drops the hint rather than offering one the checker would refuse —
  * `M195-01`'s rule, which this reopened the first time a file gained a second kind of imported name.
  */
-function elementImportsFor(draft: DraftHint, entries: readonly SuiteEntry[], actionFile: string): string[] | null {
-  const names = [...new Set(elementRefs(draft.templateSteps).map((ref) => ref.value.value))];
-  if (names.length === 0) return [];
+function importsFor(draft: DraftHint, entries: readonly SuiteEntry[], actionFile: string): string[] | null {
+  const wanted = [
+    ...[...new Set(elementRefs(draft.templateSteps).map((ref) => ref.value.value))].map((name) => (p: Program): boolean => (p.elements ?? []).some((e) => e.name === name)),
+    ...[...new Set(callExprs(draft.templateSteps).map((call: CallExpr) => call.name))].map((name) => (p: Program): boolean => p.actions.some((a) => a.name === name)),
+  ];
+  if (wanted.length === 0) return [];
   const byPath = new Map(entries.map((e) => [e.path, e]));
   const declaringFiles = new Set<string>();
-  for (const name of names) {
+  for (const declares of wanted) {
     let declaredIn: string | undefined;
     for (const occ of draft.occurrences) {
       const entry = byPath.get(occ.path);
       if (!entry) return null;
-      if ((entry.program.elements ?? []).some((e) => e.name === name)) return null;
+      if (declares(entry.program)) return null;
       const from = entry.program.imports
         .map((imp) => joinPosix(dirnamePosix(entry.path), imp.path.value))
-        .find((path) => (byPath.get(path)?.program.elements ?? []).some((e) => e.name === name));
+        .find((path) => {
+          const program = byPath.get(path)?.program;
+          return program !== undefined && declares(program);
+        });
       if (from === undefined) return null;
       if (declaredIn !== undefined && declaredIn !== from) return null;
       declaredIn = from;
@@ -615,7 +712,7 @@ export function dirnamePosix(path: string): string {
   const i = path.replace(/\\/g, '/').lastIndexOf('/');
   return i === -1 ? '.' : path.replace(/\\/g, '/').slice(0, i);
 }
-function joinPosix(dir: string, rel: string): string {
+export function joinPosix(dir: string, rel: string): string {
   const out: string[] = dir === '.' ? [] : dir.split('/');
   for (const part of rel.replace(/\\/g, '/').split('/')) {
     if (part === '' || part === '.') continue;
@@ -692,6 +789,7 @@ interface DraftHint {
   readonly occurrences: readonly ReuseOccurrence[];
   readonly actionName: string;
   readonly params: readonly string[];
+  readonly gives: string | null;
   /** occurrence 0's own steps + owning entry — the render template. */
   readonly templateEntry: SuiteEntry;
   readonly templateSteps: readonly Step[];
@@ -717,7 +815,8 @@ function buildHint(slots: readonly TestSlot[], length: number, occs: readonly Wi
   for (const stepLits of perOccLiterals[0]!) for (const lit of stepLits) flatHints.push(lit.hint);
 
   const slotCount = flatHints.length;
-  const usedParamNames = new Set<string>();
+  // A parameter cannot be called what the steps themselves bind: the `let` would overwrite it.
+  const usedParamNames = new Set<string>(boundBy(stepsOf(occs[0]!)));
   const flatParamNames: (string | null)[] = [];
   for (let i = 0; i < slotCount; i++) {
     const texts = perOccTexts.map((t) => t[i]!);
@@ -749,6 +848,7 @@ function buildHint(slots: readonly TestSlot[], length: number, occs: readonly Wi
       endLine: last.span.end.line,
       span: { start: first.span.start, end: last.span.end },
       args,
+      keeps: occ.keeps,
     };
   });
 
@@ -757,6 +857,7 @@ function buildHint(slots: readonly TestSlot[], length: number, occs: readonly Wi
     occurrences,
     actionName: proposeActionName(stepsOf(occs[0]!)),
     params,
+    gives: occs.find((o) => o.keeps !== null)?.keeps ?? null,
     templateEntry: slots[occs[0]!.slotIdx]!.entry,
     templateSteps: stepsOf(occs[0]!),
     templateParamNames,
@@ -767,8 +868,8 @@ function finalizeHint(id: string, actionName: string, draft: DraftHint, imports:
   const actionFile = `shared/${kebab(actionName)}.tflw`;
   const actionSource = renderActionSource(actionName, draft, imports);
   const occurrences = draft.occurrences;
-  const diffPreview = renderDiffPreview(id, actionName, actionFile, draft.length, occurrences, draft.params);
-  return { id, length: draft.length, occurrences, actionName, params: draft.params, actionFile, actionSource, diffPreview };
+  const diffPreview = renderDiffPreview(id, actionName, actionFile, draft.length, occurrences, draft.params, draft.gives);
+  return { id, length: draft.length, occurrences, actionName, params: draft.params, gives: draft.gives, actionFile, actionSource, diffPreview };
 }
 
 /** camelCase from free text: strip non-alnum, lowercase-first-word + capitalize the rest. */
@@ -876,7 +977,7 @@ function renderActionSource(actionName: string, draft: DraftHint, imports: reado
 
   const bodyLines = normalizeIndent(body.split('\n'));
   const head = imports.length === 0 ? [] : [...imports.map((path) => `import "${path}"`), ''];
-  return [...head, `action ${actionName}(${params.join(', ')})`, ...bodyLines].join('\n') + '\n';
+  return [...head, `action ${actionName}(${params.join(', ')})`, ...bodyLines, ...(draft.gives === null ? [] : [`  give ${draft.gives}`])].join('\n') + '\n';
 }
 
 /** Re-indent a block of source lines to a flat 2-space single level, regardless of how deeply
@@ -888,8 +989,8 @@ function normalizeIndent(lines: readonly string[]): string[] {
   return lines.map((l) => (l.trim().length === 0 ? '' : '  ' + l.slice(minIndent)));
 }
 
-function renderCallLine(actionName: string, args: readonly string[]): string {
-  return args.length > 0 ? `${actionName}(${args.join(', ')})` : `${actionName}()`;
+function renderCallLine(actionName: string, occ: Pick<ReuseOccurrence, 'args' | 'keeps'>): string {
+  return `${occ.keeps === null ? '' : `let ${occ.keeps} = `}${actionName}(${occ.args.join(', ')})`;
 }
 
 function renderDiffPreview(
@@ -899,12 +1000,13 @@ function renderDiffPreview(
   length: number,
   occurrences: readonly ReuseOccurrence[],
   params: readonly string[],
+  gives: string | null,
 ): string {
   const lines: string[] = [];
   lines.push(`reuse[${id}]: ${occurrences.length} occurrences of a similar ${length}-step sequence`);
   for (const occ of occurrences) lines.push(`  --> ${occ.path}:${occ.startLine} (test "${occ.testName}")`);
-  lines.push(`  = proposed: action ${actionName}(${params.join(', ')}) in ${actionFile}`);
-  for (const occ of occurrences) lines.push(`  = call site: ${renderCallLine(actionName, occ.args)}`);
+  lines.push(`  = proposed: action ${actionName}(${params.join(', ')}) in ${actionFile}${gives === null ? '' : `, which gives ${gives}`}`);
+  for (const occ of occurrences) lines.push(`  = call site: ${renderCallLine(actionName, occ)}`);
   lines.push(`  = apply: tflw refactor apply ${id}`);
   return lines.join('\n');
 }
@@ -932,7 +1034,7 @@ export function renderCallSiteReplacement(actionName: string, occurrence: ReuseO
   const start = lineStartOffset(source, occurrence.span.start.offset);
   const end = lineEndOffset(source, occurrence.span.end.offset);
   const indent = ' '.repeat(occurrence.span.start.column - 1);
-  return { start, end, text: `${indent}${renderCallLine(actionName, occurrence.args)}\n` };
+  return { start, end, text: `${indent}${renderCallLine(actionName, occurrence)}\n` };
 }
 
 /** Offset to insert a new `import "…"` line at, for a file that needs one to reach a freshly
