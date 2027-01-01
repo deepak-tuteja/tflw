@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Lens } from '../contract';
 import { countsOf, KIND_NAME, KINDS, type Choice, type Test, type TestState } from './model';
-import { fileName, num, plural } from './bits';
+import { num, plural } from './bits';
 import { MANY } from './Wall';
 
 const SHOWN = 200;
@@ -17,6 +17,17 @@ const Row = memo(function Row({ id, name, state, here, open }: { readonly id: st
     </button>
   );
 });
+
+/** The folder some files are in, said once above them. */
+const Folder = ({ name, children }: { readonly name: string; readonly children: ReactNode }): ReactNode => (
+  <section data-folder-name={name}>
+    <h2 className="dir">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3l1.5 1.6h6.1c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2z" /></svg>
+      {name}
+    </h2>
+    {children}
+  </section>
+);
 
 export interface SideProps {
   readonly tests: readonly Test[];
@@ -47,6 +58,7 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
   const [lens, setLens] = useState<Lens | null>(null);
   const [find, setFind] = useState('');
   const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
   const box = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLElement>(null);
   const many = tests.length > MANY;
@@ -67,25 +79,40 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
   useEffect(() => {
     list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
   }, [current]);
+  // A test opened from elsewhere is shown in the list, also when its file was folded.
+  useEffect(() => {
+    if (here !== undefined) setShut((s) => (s.has(here) ? new Set([...s].filter((f) => f !== here)) : s));
+  }, [current, here]);
 
   const row = (t: Test): ReactNode => <Row key={t.key} id={t.key} name={t.name} state={t.state} here={t.key === current} open={open} />;
   const fileRows = (some: readonly (readonly [string, readonly Test[]])[]): ReactNode =>
-    some.map(([file, mine]) => (
-      <div key={file} className="file" data-file={file}>
-        <div className="h">
-          <h3 title={file}>{fileName(file)}{unsaved.has(file) && <em>, not saved</em>}</h3>
-          {!busy && <button type="button" className="lk" onClick={() => start({ kind: 'file', file })} aria-label={`Run ${file}`}>Run</button>}
+    some.map(([file, mine]) => {
+      const isOpen = q !== '' || !shut.has(file);
+      return (
+        <div key={file} className={`file${file === here ? ' here' : ''}`} data-file={file}>
+          <div className="h">
+            <h3>
+              <button type="button" className="name" aria-expanded={isOpen} title={file} onClick={() => setShut((s) => { const next = new Set(s); if (!next.delete(file)) next.add(file); return next; })}>
+                <b>{file.split('/').at(-1)}</b>
+                {unsaved.has(file) && <em>not saved</em>}
+                <small aria-label={plural(mine.length, 'test')}>{num(mine.length)}</small>
+              </button>
+            </h3>
+            {!busy && <button type="button" className="lk" onClick={() => start({ kind: 'file', file })} aria-label={`Run ${file}`}>Run</button>}
+          </div>
+          {isOpen && <div className="inner">{mine.map(row)}</div>}
         </div>
-        {mine.map(row)}
-      </div>
-    ));
+      );
+    });
+  const folderName = (folder: string): string => (folder === '' ? 'this project' : `${folder}/`);
   return (
     <nav
       ref={list}
       aria-label="Tests"
       onKeyDown={(e) => {
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-        const rows = [...list.current!.querySelectorAll<HTMLElement>('.fq, .r')];
+        // From the search the first press lands on the first hit, so a file's name is passed over there.
+        const rows = [...list.current!.querySelectorAll<HTMLElement>(q === '' ? '.fq, .r, .name' : '.fq, .r')];
         const to = rows[rows.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1)];
         if (to === undefined || !rows.includes(document.activeElement as HTMLElement)) return;
         e.preventDefault();
@@ -117,22 +144,22 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
         <>
           {shown.length === 0 && <p className="mut none">No test matches that.</p>}
           {shown.length > SHOWN && <p className="mut none">{num(shown.length)} match. These are the first {SHOWN}.</p>}
-          {many ? shown.slice(0, SHOWN).map((t) => <div key={t.key}>{row(t)}<small className="in">{t.file}</small></div>) : fileRows(files)}
+          {many ? shown.slice(0, SHOWN).map((t) => <div key={t.key}>{row(t)}<small className="in">{t.file}</small></div>) : folders.map(([folder]) => <Folder key={folder} name={folderName(folder)}>{fileRows(files.filter(([f]) => folderOf(f) === folder))}</Folder>)}
         </>
       ) : (
         <>
           {bad.length > 0 && <div data-needs><h3 className="h">Needs a look</h3>{bad.slice(0, SHOWN).map(row)}</div>}
           {!many || folders.length < 2
-            ? fileRows(files)
+            ? folders.map(([folder]) => <Folder key={folder} name={folderName(folder)}>{fileRows(files.filter(([f]) => folderOf(f) === folder))}</Folder>)
             : folders.map(([folder, mine]) => {
                 const isOpen = turned.get(folder) ?? (here !== undefined && folderOf(here) === folder);
                 return (
                   <div key={folder} data-folder={folder}>
                     <button type="button" className="r fold" aria-expanded={isOpen} onClick={() => setTurned(new Map(turned).set(folder, !isOpen))}>
-                      <span>{folder === '' ? 'this folder' : folder}</span>
+                      <span>{folderName(folder)}</span>
                       <small aria-label={plural(mine.length, 'test')}>{num(mine.length)}</small>
                     </button>
-                    {isOpen && <div className="inner">{fileRows(files.filter(([f]) => folderOf(f) === folder))}</div>}
+                    {isOpen && <div>{fileRows(files.filter(([f]) => folderOf(f) === folder))}</div>}
                   </div>
                 );
               })}

@@ -3,10 +3,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseSource } from '@tflw/lang';
 import type { StepResult } from '../src/contract.js';
+import { tflwFiles } from '../../../scripts/tflw-corpus.mjs';
 import * as edit from '../src/next/edit.js';
 import { changed, formOf, partsOf, pathsIn, sourceOf } from '../src/next/forms.js';
 import { mistakesIn, repaired } from '../src/next/mistakes.js';
@@ -56,11 +57,11 @@ test('a file is read as its tests and their steps, with notes, bodies over sever
 
 test('the line reader agrees with tflw’s own about every test this repository ships', () => {
   const root = join(import.meta.dirname, '..', '..', '..');
-  const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tflw') && !f.includes('node_modules') && !/(^|\/)(dist|report|coverage)\//.test(f));
+  const files = tflwFiles([root]);
   assert.ok(files.length > 20, `only ${files.length} files were found`);
   let compared = 0;
   for (const f of files) {
-    const text = readFileSync(join(root, f), 'utf8');
+    const text = readFileSync(f, 'utf8');
     const { program, diagnostics } = parseSource(text);
     if (diagnostics.some((d) => d.severity === 'error')) continue;
     const mine = edit.declsOf(text).filter((d) => d.kind === 'test');

@@ -237,8 +237,6 @@ export function planMove(files: ReadonlyMap<string, string>, from: string, to: s
       if (!out.ok) { refusals.push(`${from}: ${out.why}`); break; }
       moved = out.text;
     }
-  }
-  if (fromDir !== toDir) {
     const out = repointData(moved, from, to);
     moved = out.text;
     refusals.push(...out.refusals);
@@ -410,6 +408,7 @@ export function planMoveTest(files: ReadonlyMap<string, string>, from: string, d
 
   const edits: FileEdit[] = [{ path: to, text, why: files.has(to) ? `gets \`${name}\`` : `a new file with \`${name}\`` }];
   if (!empty) edits.push({ path: from, text: left.text, why: `\`${name}\` leaves it` });
-  refusals.push(...validate(edits));
+  const unsound = validate(edits);
+  refusals.push(...unsound);
   return done(edits, empty ? [from] : []);
 }

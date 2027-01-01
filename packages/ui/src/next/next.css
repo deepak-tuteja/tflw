@@ -261,6 +261,20 @@ nav .h { display: flex; align-items: center; justify-content: space-between; pad
 nav h3 { font-size: 13px; font-weight: 600; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
 nav .h .lk { opacity: 0; margin: 0; }
 .file:hover .h .lk, nav .h .lk:focus-visible { opacity: 1; }
+nav .dir { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; padding: 0 10px; font: 500 13px/20px var(--mono); color: var(--dim); }
+nav .dir svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.file { margin-bottom: 10px; }
+/* The file's name stays while its tests scroll past; 14px is the list's own padding. */
+.file > .h { position: sticky; top: -14px; z-index: 1; padding: 0; background: var(--bg); }
+.file h3 { flex: 1; min-width: 0; overflow: visible; }
+nav .name { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; text-align: left; color: var(--ink); }
+nav .name:hover { background: var(--panel2); }
+nav .name:focus-visible { outline-offset: -2px; }
+nav .name::before { content: ''; flex: none; border: 4.5px solid transparent; border-left: 6px solid var(--mut); border-right: 0; }
+nav .name[aria-expanded='true']::before { transform: rotate(90deg); }
+nav .name b { font: 600 14px/20px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav .name small { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--dim); }
+.file.here > .inner { border-left-color: var(--mut); }
 nav .none { padding: 8px 10px; font-size: 14px; }
 .r { border: 0; background: none; display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
 .r > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mut); flex: 1; }
@@ -271,7 +285,7 @@ nav .none { padding: 8px 10px; font-size: 14px; }
 .r.fold > span { color: var(--ink); }
 .r.fold > span::before { content: '▸'; display: inline-block; width: 16px; color: var(--dim); }
 .r.fold[aria-expanded='true'] > span::before { content: '▾'; }
-.inner { margin-left: 12px; border-left: 1px solid var(--line); padding-left: 4px; }
+.inner { margin-left: 14px; border-left: 1px solid var(--line); padding-left: 8px; }
 nav .in { display: block; padding: 0 10px 6px 30px; margin-top: -5px; overflow: hidden; text-overflow: ellipsis; }
 
 /* One test. */
@@ -569,7 +583,7 @@ var i { font-style: normal; color: var(--dim); font-size: 0.92em; }
 .tree .val.object { color: var(--dim); }
 .tree .val:is(:hover, [aria-expanded='true']) { background: var(--panel2); text-decoration: underline; text-underline-offset: 3px; }
 .tree .menu { display: inline-block; }
-nav h3 em { font-style: normal; color: var(--amb); }
+nav h3 em { font-style: normal; font-size: 12.5px; font-weight: 400; color: var(--amb); white-space: nowrap; }
 
 /* Its table. */
 .tb { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 14px 16px 12px; margin: 0 0 26px; }

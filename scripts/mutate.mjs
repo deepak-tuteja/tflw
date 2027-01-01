@@ -3292,8 +3292,8 @@ const REGISTRY = [
     pkg: '@tflw/reporter',
     file: 'packages/reporter/src/runs.ts',
     what: 'the copy that keeps a run aside no longer skips `runs/`, so each kept run carries every earlier kept run inside it — the report directory grows by its own history on every run',
-    find: '  for (const member of [...RUN_OWNED_MEMBERS, ...RUN_OWNED_CONDITIONAL_MEMBERS]) {',
-    replace: '  for (const member of [...RUN_OWNED_MEMBERS, ...RUN_OWNED_CONDITIONAL_MEMBERS, `${RUNS_DIR}/`]) {',
+    find: '  const members = [...RUN_OWNED_MEMBERS, ...RUN_OWNED_CONDITIONAL_MEMBERS]',
+    replace: '  const members = [...RUN_OWNED_MEMBERS, ...RUN_OWNED_CONDITIONAL_MEMBERS, `${RUNS_DIR}/`]',
   },
   {
     id: 'cancel-forgets-to-mark-the-run',
@@ -3932,8 +3932,10 @@ const REGISTRY = [
     pkg: 'tflw',
     file: "packages/cli/src/ui-server.ts",
     what: "`D1154` undone, and undone the exact way the grilling rejected: the dialog asks *is this a git repository* instead of *is this file committed*, so a file created five minutes ago and never committed is reported as recoverable. Confidently wrong in the commonest delete there is.",
-    find: "      child = spawn('git', ['ls-files', '--error-unmatch', '--', path], { cwd: root, stdio: 'ignore' });",
-    replace: "      child = spawn('git', ['rev-parse', '--is-inside-work-tree'], { cwd: root, stdio: 'ignore' });",
+    edits: [
+      ["await gitSays(root, ['ls-files', '--error-unmatch', '--', path]);", "await gitSays(root, ['rev-parse', '--is-inside-work-tree']);"],
+      ["if (committed.out.trim() === '') return 'untracked';", "if (committed.out.trim() === '') return 'tracked';"],
+    ],
   },
   {
     id: 'a-move-is-not-validated-before-it-is-written',
