@@ -36,10 +36,6 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 
 ### Fixed
 
-- **`tflw refactor apply` no longer deletes the line after the steps it moves.** It did when the last of
-  them was a request with `header` lines under it, or a block: the next step went with them, or the next
-  comment, and the test went on without it. The same extraction in an editor did too. If you have used
-  either on such steps, compare those tests with the version before.
 - **Ctrl-C keeps the whole report of a run that had opened a browser.** The browser library ended the
   process while the report was being written, so the kept run had half of it, or none. Stop in `tflw ui`
   did the same.
@@ -60,6 +56,21 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
 - **`tflw record` and `tflw pick` name a dropdown by its label**, where they put all its options into the
   name too.
 - **`tflw record` keeps what was typed last** when it is stopped before the field is left.
+
+## [0.6.3] — 2027-01-02
+
+One fix. Upgrade if you share steps with `tflw refactor apply` or from your editor.
+
+- **Sharing steps could delete a step from your tests.** It no longer does.
+- **To upgrade:** `npx tflw upgrade`. The VS Code extension and the GitHub Action name their own version,
+  so move those too.
+
+### Fixed
+
+- **`tflw refactor apply` keeps the line after the steps it moves.** When the last of them was a request
+  with `header` lines under it, the step after it was deleted from every test that was changed, or the
+  comment when one came next. **Extract into action** in an editor did the same. If you have used either
+  on such steps, compare those tests with the version before.
 
 ## [0.6.2] — 2027-01-01
 

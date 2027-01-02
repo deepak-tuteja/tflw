@@ -23,7 +23,7 @@ npm init -y
 ```
 
 ```sh runbook
-npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.2/tflw-0.6.2.tgz
+npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.3/tflw-0.6.3.tgz
 ```
 
 That is the one line the check does not run letter for letter: it installs the build being checked in

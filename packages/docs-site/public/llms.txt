@@ -11,7 +11,7 @@ not this project.
 In a project that is not a Node project, give the tests a folder of their own and run `npm init -y`
 in it first. Then:
 
-    npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.2/tflw-0.6.2.tgz
+    npm install -D https://github.com/deepak-tuteja/tflw/releases/download/v0.6.3/tflw-0.6.3.tgz
     npx tflw init
 
 `tflw init` writes `tflw.config` and an example. The config's address, `tflw://demo`, is a demo:

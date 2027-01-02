@@ -1,6 +1,6 @@
 {
   "name": "tflw-monorepo",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "private": true,
   "description": "testFlow — a testing-only DSL (.tflw / tflw CLI). Monorepo root.",
   "type": "module",
@@ -92,8 +92,8 @@
       "css-what": "^8.0.1"
     },
     "test-exclude": {
-      "glob": "^14.0.6",
-      "minimatch": "^11.0.8"
+      "glob": "^15.0.14",
+      "minimatch": "^11.0.33"
     }
   }
 }
