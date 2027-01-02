@@ -105,7 +105,8 @@ test "creates a {category} product" as admin retry 1
 - `with each` runs one reported case per row — inline (`| col | ...`) or file-backed
   (`with each from "./data.csv"` / `.json`).
 - `--tag <name>[,<name>...]` on `tflw run` filters to tests carrying any of the listed `@name`s
-  (comma-separated OR; combines with `--only` as AND); `--parallel <n>` runs files concurrently
+  (comma-separated OR; combines with `--only` as AND); `--only <name>` runs the test with that name
+  and can be given more than once; `--parallel <n>` runs files concurrently
   (default: `tflw.config`'s `workers` key); `--seed <n>` reproduces a run's exact generated values.
   `--workers <n>` is the unrelated, workload-only axis — it forks load-generation processes for one
   file's workload-bearing tests, never files.
@@ -214,7 +215,7 @@ Full worked examples (hooks, generators, CSV, CLI flag reference) are in the roo
 ## CLI
 
 ```
-tflw run [files...] [--env <name>] [--seed <n>] [--now <iso>] [--tag <name>[,<name>...]] [--only <name>]
+tflw run [files...] [--env <name>] [--seed <n>] [--now <iso>] [--tag <name>[,<name>...]] [--only <name>]...
          [--parallel <n>] [--workers <n>] [--skip-workload] [--no-color] [--verbose]
          [--forbid-insecure] [--evidence <level>] [--failed] [--bail] [--format ndjson]
          [--no-timestamps] [--log-file <path>] [--log-output <dest>] [--log-level <level>]

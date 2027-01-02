@@ -97,6 +97,7 @@ npx tflw run --only "health check" --tag smoke
   it runs everything.
 - `--bail` stops at the first failure.
 - `--tag smoke` runs the tests marked `@smoke`. `--tag smoke,checkout` runs those with one or the other.
+- Give `--only` again for one more test: `--only "health check" --only "sign in"`.
 - With `--only` and `--tag`, a test must fit both.
 
 ### The word on the last line

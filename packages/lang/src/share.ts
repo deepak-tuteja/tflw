@@ -92,6 +92,9 @@ export interface SharePlan {
 
 const parsed = (text: string): Program => parse(lex(text).tokens).program;
 const names = (p: Program): string[] => [...p.actions.map((a) => a.name), ...(p.elements ?? []).map((e) => e.name)];
+/** The file that declares `name`, as a run of `e` finds it: its own first, then each one it imports. */
+export const seenFrom = (byPath: ReadonlyMap<string, SuiteEntry>, e: SuiteEntry, name: string): string | undefined =>
+  [e.path, ...e.program.imports.map((i) => joinPosix(dirnamePosix(e.path), i.path.value))].find((p) => { const f = byPath.get(p); return f !== undefined && names(f.program).includes(name); });
 
 /** Why no action can stand for these steps of this test, or null. */
 function cannotStand(slot: TestSlot, from: number, to: number): string | null {
@@ -181,10 +184,10 @@ function around(entries: readonly SuiteEntry[], main: Slot, step: number): { rea
   return { from, to };
 }
 
-const isTidy = (text: string): boolean => { const f = format(text); return f.ok && f.formatted === text; };
+export const isTidy = (text: string): boolean => { const f = format(text); return f.ok && f.formatted === text; };
 
 /** Add `import` lines to a file that has not got them, below its own comment. */
-function withImports(text: string, path: string, wanted: readonly string[]): string {
+export function withImports(text: string, path: string, wanted: readonly string[]): string {
   let out = text;
   for (const file of wanted) {
     const { imports } = parsed(out);
@@ -220,8 +223,7 @@ export function planShare(entries: readonly SuiteEntry[], ask: ShareRequest): Sh
 
   // What the steps use that somebody declares: where, seen from each file that calls them.
   const used = [...new Set([...callExprs(steps).map((c) => c.name), ...elementRefs(steps).map((l) => l.value.value)])];
-  const seen = (e: SuiteEntry, name: string): string | undefined =>
-    [e.path, ...e.program.imports.map((i) => joinPosix(dirnamePosix(e.path), i.path.value))].find((p) => { const f = byPath.get(p); return f !== undefined && names(f.program).includes(name); });
+  const seen = (e: SuiteEntry, name: string): string | undefined => seenFrom(byPath, e, name);
   const needs = new Map<string, string>();
   for (const name of used) {
     const file = seen(entry, name);
@@ -340,4 +342,42 @@ export function planShare(entries: readonly SuiteEntry[], ask: ShareRequest): Sh
   const withTheirs = withImports(before, file, [...new Set(needs.values())].sort());
   write(file, withTheirs.trim() === '' ? source : `${withTheirs.trimEnd()}\n\n${source}`);
   return { ...plan, refusals, files: refusals.length > 0 ? new Map() : files };
+}
+
+/** The same steps in more than one test: where they stand in the first of them, and how many there are. */
+export interface Twins {
+  readonly path: string;
+  readonly test: string;
+  readonly line: number;
+  readonly from: number;
+  readonly to: number;
+  readonly tests: number;
+}
+
+/** The repeated steps most worth sharing: the most lines less. Null when no test repeats another. */
+export function findTwins(entries: readonly SuiteEntry[]): Twins | null {
+  const all = entries.flatMap((e) => e.program.tests.map((t) => slotOf(e, t)));
+  const found: { readonly len: number; readonly at: readonly { readonly slot: Slot; readonly from: number }[] }[] = [];
+  for (let len = LONG; len >= SHORT; len -= 1) {
+    const groups = new Map<string, { slot: Slot; from: number }[]>();
+    for (const slot of all) {
+      for (let from = 0; from + len <= slot.keys.length; from += 1) {
+        if (slot.analyses.slice(from, from + len).includes(null)) continue;
+        const key = `${slot.test.workload === null}${slot.keys.slice(from, from + len).join('\n')}`;
+        const list = groups.get(key);
+        if (list === undefined) groups.set(key, [{ slot, from }]);
+        else list.push({ slot, from });
+      }
+    }
+    for (const at of groups.values()) if (new Set(at.map((a) => a.slot)).size > 1) found.push({ len, at });
+  }
+  found.sort((a, b) => b.len * b.at.length - a.len * a.at.length);
+  for (const { len, at } of found.slice(0, 20)) {
+    const { slot, from } = at[0]!;
+    const ask = { path: slot.entry.path, test: slot.test.name.value, line: slot.test.name.span.start.line, from, to: from + len };
+    const plan = planShare(entries, { ...ask, name: '', file: 'shared/steps.tflw' });
+    const tests = new Set([`${ask.path}\0${ask.test}`, ...plan.others.map((o) => `${o.path}\0${o.test}`)]).size;
+    if (plan.cannot === null && tests > 1) return { ...ask, tests };
+  }
+  return null;
 }

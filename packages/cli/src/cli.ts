@@ -1014,12 +1014,13 @@ interface RunArgs {
    * syntax* for five milestones after it shipped, and `M247` planned a `--skip-tag` flag on the
    * strength of it before a measurement withdrew it. Still combines with `--only` as AND. */
   readonly tags?: string[] | undefined;
-  /** `--only "<exact test name>"` (decision 94) — runs a single test by its exact declared name,
+  /** `--only "<exact test name>"` (decision 94) — runs a single test by its exact declared name, and
+   * once more for each further test (the page's "Run the 3 tests that use it"),
    * for the VS Code extension's per-test "Run test" CodeLens (`--tag` alone can't target one test,
    * since tags aren't required/unique). Combines with `--tag` (both must match, AND not OR) rather
    * than being mutually exclusive, since that's the least surprising behavior if a future caller
    * ever passes both — no extra validation needed for a combination that's simply more selective. */
-  readonly only?: string | undefined;
+  readonly only?: readonly string[] | undefined;
   /** `--kind api,browser` (`M254`, `D1403`) — a test or crawl runs if it is of *any* listed kind, as
    * `lensesOfTest`/`lensesOfCrawl` classify it: the same derivation the page counts its kind chips
    * with, so the chip and the run cannot disagree about which tests a kind holds. AND with `--tag`,
@@ -1221,7 +1222,7 @@ function parseRunArgs(argv: string[]): RunArgs {
     seedRaw: str('seedRaw'),
     nowRaw: str('nowRaw'),
     tags,
-    only: str('only'),
+    only: values.only as string[] | undefined,
     parallelRaw: str('parallelRaw'),
     workersRaw: str('workersRaw'),
     skipWorkload: bool('skipWorkload'),
@@ -1649,7 +1650,7 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
       const keep = <T extends { readonly tags: readonly string[]; readonly name: { readonly value: string } }>(d: T, lenses: () => readonly Lens[]): boolean =>
         tagsKeep(args.tags, d.tags) &&
         (!args.kinds || lenses().some((l) => args.kinds!.includes(l))) &&
-        (!args.only || d.name.value === args.only) &&
+        (!args.only || args.only.includes(d.name.value)) &&
         (!failedHere || failedHere.has(d.name.value));
       // Destructured out of the spread rather than overwritten in it: `crawls` is absent-when-empty
       // (`ast.ts`), so a program whose every crawl was filtered away has to be shaped like one that
@@ -1682,8 +1683,11 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
     err(`no test anywhere is of ${args.kinds.length > 1 ? 'any of the kinds' : 'the kind'} ${args.kinds.map((k) => `\`${k}\``).join(', ')}.`);
     return EXIT_USAGE;
   }
-  if (args.only && runnable.length === 0) {
-    err(`no test anywhere is named \`${args.only}\`.`);
+  // Every name has to be a test's: with several, a misspelt one would be a test less and a green run.
+  // Asked of the files as they were given, because a test another filter leaves out does exist.
+  const noSuch = args.only?.find((n) => !parsedFiles.some(({ program: p }) => [...p.tests, ...(p.crawls ?? [])].some((d) => d.name.value === n)));
+  if (noSuch !== undefined || (args.only && runnable.length === 0)) {
+    err(`no test anywhere is named \`${noSuch ?? args.only![0]!}\`.`);
     return EXIT_USAGE;
   }
   if (failedSet && runnable.length === 0) {
@@ -4404,7 +4408,7 @@ const VERB_HELP: readonly VerbHelp[] = [
     verb: 'run',
     summary: 'run .tflw tests — functional, browser, load and scans — and write report/',
     lines: [
-        '  tflw run [files...] [--env <name>] [--seed <n>] [--now <iso>] [--tag <name>[,<name>...]] [--kind <kind>[,<kind>...]] [--only <name>] [--parallel <n>] [--no-color] [--verbose]',
+        '  tflw run [files...] [--env <name>] [--seed <n>] [--now <iso>] [--tag <name>[,<name>...]] [--kind <kind>[,<kind>...]] [--only <name>]... [--parallel <n>] [--no-color] [--verbose]',
         '            [--failed] [--shard i/n] [--bail] [--format ndjson] [--no-timestamps] [--log-file <path>] [--browser chromium|firefox|webkit] [--headed] [--trace] [--update-snapshots] [--no-helpers] [--no-keep]',
         '            [--workers <n>] [--skip-workload] [--forbid-insecure] [--allow-public-target <origin>] [--evidence full|headers-only|none]',
         '            [--teardown always|on-success|never]',
@@ -4417,7 +4421,7 @@ const VERB_HELP: readonly VerbHelp[] = [
         '                                                      --now replays the exact run-clock instant',
         '                                                      alongside --seed, e.g. --seed 42 --now 2026-07-06T00:00:00Z',
         '                                                      --verbose prints one line per step, not just per test',
-        '                                                      --only runs a single test by its exact declared name',
+        '                                                      --only runs a single test by its exact declared name; give it again for one more test',
         '                                                      --tag a,b runs a test carrying any of the listed tags (OR); --tag !x leaves out every test tagged x',
         '                                                      --kind api,browser runs the tests of any listed kind (api, browser, load, scan), as their statements classify them',
         '                                                      --shard i/n runs every nth file of the sorted suite from the ith, so n jobs run it all once',

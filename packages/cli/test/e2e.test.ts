@@ -3218,6 +3218,28 @@ test('`tflw run --only "<name>"` runs exactly that one test, across whichever fi
   });
 });
 
+test('`--only` given twice runs both tests, and a name that is no test is refused beside one that is', async () => {
+  await withFixtureServer(async (baseUrl) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-only-two-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      const body = '  api GET /health\n  expect status equals 200\n';
+      await writeFile(join(dir, 'a.tflw'), `test "one"\n${body}\n@smoke\ntest "two"\n${body}`, 'utf8');
+      await writeFile(join(dir, 'b.tflw'), `test "three"\n${body}`, 'utf8');
+      const run = (...args: string[]): Promise<{ stdout: string }> => execFileAsync('node', [cliEntry, 'run', ...args, '--no-color'], { cwd: dir });
+
+      const { stdout } = await run('--only', 'two', '--only=three');
+      assert.match(stdout, /2\/2 passed/);
+      assert.doesNotMatch(stdout, /✓ one/);
+      // `three` exists, so a tag it does not carry narrows the run and is no mistake.
+      assert.match((await run('--only', 'two', '--only', 'three', '--tag', 'smoke')).stdout, /1\/1 passed/);
+      await assert.rejects(run('--only', 'two', '--only', 'thre'), (e: unknown) => (e as { code?: number }).code === 2 && /no test anywhere is named `thre`/.test((e as { stderr: string }).stderr));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 test('`tflw run --only` matching no test anywhere is a usage error, not a silent 0-test green run (P#46)', async () => {
   await withFixtureServer(async (baseUrl) => {
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-only-zero-'));

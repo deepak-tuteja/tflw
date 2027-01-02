@@ -4,8 +4,8 @@
 //
 // Pure, as `ui-refactor.ts` is: the server reads the files, asks here, and writes what comes out.
 
-import { parseSource, planShare, type SharePlan, type ShareRequest, type SuiteEntry } from '@tflw/lang';
-import { declOfTest, planDelete, planDeleteTest, planMove, planMoveTest, type RefactorPlan } from './ui-refactor.js';
+import { findTwins, parseSource, planPutBack, planRename, planShare, planTakes, sharedThings, type SharedThing, type SharePlan, type ShareRequest, type SuiteEntry, type Takes, type Twins, type UnsharePlan } from '@tflw/lang';
+import { declOfTest, planAddSteps, planDelete, planDeleteShared, planDeleteTest, planMove, planMoveShared, planMoveTest, type RefactorPlan, type When } from './ui-refactor.js';
 
 /** What the page asks for, by its `op`. */
 export type Arrange =
@@ -13,7 +13,15 @@ export type Arrange =
   | { readonly op: 'moveFile'; readonly path: string; readonly to: string }
   | { readonly op: 'deleteFile'; readonly path: string }
   | { readonly op: 'moveTest'; readonly path: string; readonly test: string; readonly to: string }
-  | { readonly op: 'deleteTest'; readonly path: string; readonly test: string };
+  | { readonly op: 'deleteTest'; readonly path: string; readonly test: string }
+  /** An `action` or an `element`, under another name, in another file, or with its steps back in the tests. */
+  | { readonly op: 'rename'; readonly path: string; readonly name: string; readonly to: string }
+  | { readonly op: 'moveShared'; readonly path: string; readonly name: string; readonly to: string }
+  | { readonly op: 'putBack'; readonly path: string; readonly name: string }
+  | { readonly op: 'takes'; readonly path: string; readonly name: string; readonly takes: readonly Takes[]; readonly gives: string | null }
+  /** The steps around a file's tests too, which have no name: `line` is where they begin. */
+  | { readonly op: 'deleteShared'; readonly path: string; readonly name: string; readonly line: number }
+  | { readonly op: 'addSteps'; readonly path: string; readonly when: When };
 
 /** What the page shows of moving or deleting before it is done. */
 export interface ArrangeView {
@@ -63,10 +71,30 @@ function view(texts: ReadonlyMap<string, string>, plan: RefactorPlan): Arranged 
     const was = (texts.get(path) ?? texts.get(plan.subject) ?? '').split('\n');
     const is = text.split('\n');
     const out = was.filter((l) => !is.includes(l));
-    return out.length === 0 ? [] : [{ path, was: out, is: is.filter((l) => !was.includes(l)) }];
+    const more = is.filter((l) => !was.includes(l));
+    return out.length + more.length === 0 ? [] : [{ path, was: out, is: more }];
   });
-  const shown: ArrangeView = { refusals: plan.refusals, notes: plan.notes ?? [], importers: plan.importers, lines: plan.op === 'move' ? lines : [], removes: plan.removes };
+  const shown: ArrangeView = { refusals: plan.refusals, notes: plan.notes ?? [], importers: plan.importers, lines: plan.op === 'move' ? lines : plan.op !== 'moveShared' ? [] : lines.flatMap((l) => { const only = (x: readonly string[]): readonly string[] => x.filter((y) => y.startsWith('import ')); return only([...l.was, ...l.is]).length === 0 ? [] : [{ path: l.path, was: only(l.was), is: only(l.is) }]; }), removes: plan.removes };
   return { refusals: plan.refusals, files: new Map(plan.edits.map((e) => [e.path, e.text])), removes: plan.removes, shown };
+}
+
+function changed({ refusals, files, removes, places }: UnsharePlan): Arranged {
+  return { refusals, files, removes, shown: { refusals, notes: [], importers: [...new Set(places.map((p) => p.path))], lines: [], removes, places } satisfies ArrangeView & Pick<UnsharePlan, 'places'> };
+}
+function renamed(entries: readonly SuiteEntry[], { path, name, to }: { readonly path: string; readonly name: string; readonly to: string }): UnsharePlan {
+  const r = planRename(entries, name, to, path);
+  if (r.ok) return { refusals: [], files: r.plan.files, removes: [], places: r.plan.uses.map((u) => ({ path: u.path, name })) };
+  const why = r.reason === 'taken' ? `There is already something called \`${to}\` in ${r.file}.`
+    : r.reason === 'not-a-name' ? `\`${to}\` cannot be a name here. Use words of letters, and begin with one tflw does not use for a step.`
+    : r.reason === 'same' ? 'That is its name already.' : `There is nothing called \`${name}\` in ${path} any more.`;
+  return { refusals: [why], files: new Map(), removes: [], places: [] };
+}
+
+/** Everything the tests share, and the steps most worth sharing next. A file that cannot be read is left
+ *  out, as a run would leave it out. */
+export function sharedIn(texts: ReadonlyMap<string, string>): { readonly things: readonly SharedThing[]; readonly twins: Twins | null } {
+  const { entries } = entriesOf(texts);
+  return { things: sharedThings(entries), twins: findTwins(entries) };
 }
 
 export function arrange(texts: ReadonlyMap<string, string>, ask: Arrange): Arranged {
@@ -74,8 +102,17 @@ export function arrange(texts: ReadonlyMap<string, string>, ask: Arrange): Arran
   if (ask.op === 'deleteFile') return view(texts, planDelete(texts, ask.path));
   if (ask.op === 'deleteTest') return view(texts, planDeleteTest(texts, ask.path, ask.test));
   if (ask.op === 'moveTest') return view(texts, planMoveTest(texts, ask.path, declOfTest(texts.get(ask.path) ?? '', ask.test) ?? NaN, ask.test, ask.to));
-  if (ask.op !== 'share') throw new Error('there is no such thing to do');
+  if (ask.op === 'moveShared') return view(texts, planMoveShared(texts, ask.path, ask.name, ask.to));
+  if (ask.op === 'deleteShared') return view(texts, planDeleteShared(texts, ask.path, ask.name, ask.line));
+  if (ask.op === 'addSteps') return view(texts, planAddSteps(texts, ask.path, ask.when));
   const { entries, broken } = entriesOf(texts);
+  if (ask.op === 'rename' || ask.op === 'putBack' || ask.op === 'takes') {
+    // A file that cannot be read may use it too, and would be left behind.
+    const stuck = [...broken].find((p) => p === ask.path || texts.get(p)!.includes(ask.name));
+    if (stuck !== undefined) return changed({ refusals: [`There is a mistake in ${stuck} to fix first.`], files: new Map(), removes: [], places: [] });
+    return changed(ask.op === 'rename' ? renamed(entries, ask) : ask.op === 'putBack' ? planPutBack(entries, ask.path, ask.name) : planTakes(entries, ask.path, ask.name, ask.takes, ask.gives));
+  }
+  if (ask.op !== 'share') throw new Error('there is no such thing to do');
   const unreadable = [ask.path, ask.file].find((p) => broken.has(p));
   const plan = planShare(entries, ask);
   const refusals = [...(unreadable === undefined ? [] : [`There is a mistake in ${unreadable} to fix first.`]), ...(plan.cannot === null ? plan.refusals : [plan.cannot])];

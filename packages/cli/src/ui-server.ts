@@ -47,7 +47,7 @@ import { newestRun, readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSum
 import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@tflw/runtime';
 import { discoverTests } from './project.js';
 import { buildStamp, type BuildStamp } from './buildStamp.js';
-import { arrange, type Arrange } from './ui-arrange.js';
+import { arrange, sharedIn, type Arrange } from './ui-arrange.js';
 import { importersOf, planDelete, planMove, resolveSpecifier, type RefactorPlan } from './ui-refactor.js';
 
 export const UI_DEFAULT_PORT = 4141;
@@ -634,7 +634,7 @@ export interface RunRequest {
   /** `--kind` (`M254`, `D1403`) — the explorer's kind chip. ▶ runs exactly the rows shown, and
    *  the chip is one of the things that decides which rows those are. */
   readonly kinds?: readonly string[];
-  readonly only?: string;
+  readonly only?: string | readonly string[];
   /** `--failed` (`M255`, `D1404`) — the explorer's `failed` chip. ▶ runs the rows shown, and the
    *  chip is one of the things that decides which. */
   readonly failed?: boolean;
@@ -769,7 +769,7 @@ export function runArgv(req: RunRequest): string[] {
   // One `--tag a,b`, the CLI's own spelling (comma-joined, AND across the list).
   if (req.tags && req.tags.length > 0) argv.push('--tag', req.tags.join(','));
   if (req.kinds && req.kinds.length > 0) argv.push('--kind', req.kinds.join(','));
-  if (req.only) argv.push('--only', req.only);
+  for (const name of typeof req.only === 'string' ? [req.only] : (req.only ?? [])) if (name !== '') argv.push('--only', name);
   if (req.failed) argv.push('--failed');
   if (req.evidence) argv.push('--evidence', req.evidence);
   // A boolean flag, so it is pushed on `true` alone — `false` and absent are the same request,
@@ -2572,6 +2572,8 @@ export class UiServer {
         return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       }
     }
+
+    if (path === '/api/shared' && method === 'GET') return json(res, 200, sharedIn(await this.texts()));
 
     if (path === '/api/undo' && method === 'POST') {
       const body = JSON.parse(await readBody(req)) as { id?: string };

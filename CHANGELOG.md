@@ -26,6 +26,8 @@ which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance
   offered. The action now gives the value back, and a test that reads it gets `let id = post orders(…)`.
 - **`tflw refactor rename "<name>" "<new name>"`** renames an action or an element where it is declared and
   in every file that uses it.
+- **`tflw run --only` can be given more than once**, and runs each test named. A name that is no test is an
+  error, also beside names that are.
 
 ### Changed
 

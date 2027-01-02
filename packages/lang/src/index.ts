@@ -184,6 +184,7 @@ export function parseConfigSource(source: string): ParsedConfig {
 }
 export { callExprs, elementRefs, elementsOf, inlineElements } from './elements.js';
 export { detectElementReuse, proposeElementName, ELEMENT_DECLARATION_FILE, type ElementReuseHint, type ElementReuseOccurrence } from './elementReuse.js';
-export { planShare, type SharePlan, type ShareRequest, type ShareValue, type ShareOther } from './share.js';
+export { findTwins, planShare, withImports, type SharePlan, type ShareRequest, type ShareValue, type ShareOther, type Twins } from './share.js';
+export { planPutBack, planTakes, repointData, sharedThings, withoutUnusedImport, type SharedThing, type Takes, type UnsharePlan } from './shared.js';
 export { planRename, type RenamePlan, type RenameResult, type RenameSite } from './rename.js';
 export { allReuseHints, planReuseApply, type ReuseApplyPlan, type ReuseApplyResult } from './reuseApply.js';

@@ -131,6 +131,7 @@ test('runArgv maps a request onto tflw run flags and nothing else', () => {
   assert.deepEqual(runArgv({ env: 'other', workers: 2, tags: ['a', 'b'], only: 'x', files: ['f.tflw', 'g/h.tflw'] }), [
     'run', '--format', 'ndjson', '--no-color', '--env', 'other', '--workers', '2', '--tag', 'a,b', '--only', 'x', 'f.tflw', 'g/h.tflw',
   ]);
+  assert.deepEqual(runArgv({ only: ['x', 'y z'], files: ['f.tflw'] }), ['run', '--format', 'ndjson', '--no-color', '--only', 'x', '--only', 'y z', 'f.tflw']);
   // `M254` (`D1403`) — the kind chip reaches the run as the CLI's own `--kind`, after `--tag`.
   assert.deepEqual(runArgv({ tags: ['a'], kinds: ['api', 'browser'] }), [
     'run', '--format', 'ndjson', '--no-color', '--tag', 'a', '--kind', 'api,browser',
