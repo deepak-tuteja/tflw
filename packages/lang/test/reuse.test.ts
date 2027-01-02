@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSource } from '../src/index.js';
+import { parseSource, planReuseApply } from '../src/index.js';
 import { checkUnknownVariables, isResponseFrame, stepEstablishesResponse, stepReadsResponse } from '../src/checker.js';
 import { detectReuse, renderCallSiteReplacement, type SuiteEntry } from '../src/reuse.js';
 
@@ -472,4 +472,18 @@ test('`M247-03`: a window whose element is a test file\'s own declaration, or me
   const other = entry('tests/other/parts.tflw', 'element badge = css ".other-badge"\n');
   const b = entry('tests/ui/b.tflw', ELEMENT_FLOW('bob').replace('../shared/parts.tflw', '../other/parts.tflw'));
   assert.equal(detectReuse([one, other, entry('tests/ui/a.tflw', ELEMENT_FLOW('ada')), b]).length, 0, 'two declarations of one name are two sequences');
+});
+
+test('the line after the steps stays, whatever the last of them has under it', () => {
+  const ends = ['  api POST /b\n    header "X" is "1"\n', '  api POST /b body {\n    x: 1\n  }\n'];
+  for (const last of ends) {
+    for (const next of ['  log "NAME"\n', '\n  # about it\n  log "NAME"\n', '']) {
+      const t = (name: string): string => `test "${name}"\n  api GET /a\n  expect status equals 200\n${last}${next.replace('NAME', name)}`;
+      const r = planReuseApply([entry('a.tflw', `${t('one')}\n# about two\n${t('two')}`)], 'RF001', () => null);
+      assert.ok(r.ok);
+      const call = (name: string): string => `test "${name}"\n  get a()\n${next.replace('NAME', name)}`;
+      assert.equal(r.plan.files.get('a.tflw'), `import "./shared/get-a.tflw"\n${call('one')}\n# about two\n${call('two')}`);
+      assert.equal(r.plan.files.get('shared/get-a.tflw'), `action get a()\n  api GET /a\n  expect status equals 200\n${last}`);
+    }
+  }
 });

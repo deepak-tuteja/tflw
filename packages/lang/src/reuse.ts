@@ -739,15 +739,15 @@ function buildHint(slots: readonly TestSlot[], length: number, occs: readonly Wi
   const occurrences: ReuseOccurrence[] = occs.map((occ, occIdx) => {
     const steps = stepsOf(occ);
     const first = steps[0]!;
-    const last = steps[steps.length - 1]!;
+    const end = stepEnd(sourceOf(occ), steps[steps.length - 1]!);
     const args: string[] = [];
     for (let i = 0; i < slotCount; i++) if (flatParamNames[i] !== null) args.push(perOccTexts[occIdx]![i]!);
     return {
       path: slots[occ.slotIdx]!.entry.path,
       testName: slots[occ.slotIdx]!.test.name.value,
       startLine: first.span.start.line,
-      endLine: last.span.end.line,
-      span: { start: first.span.start, end: last.span.end },
+      endLine: end.line,
+      span: { start: first.span.start, end },
       args,
     };
   });
@@ -853,7 +853,7 @@ function renderActionSource(actionName: string, draft: DraftHint, imports: reado
   // this slice carries its own real leading whitespace (it's a full line), so the first one must
   // too, or `normalizeIndent`'s min-indent calc sees a bogus 0 and double-indents everything else.
   const startOff = lineStartOffset(templateEntry.source, first.span.start.offset);
-  const endOff = last.span.end.offset;
+  const endOff = stepEnd(templateEntry.source, last).offset;
 
   const replacements: { start: number; end: number; text: string }[] = [];
   templateSteps.forEach((step, i) => {
@@ -917,6 +917,18 @@ function renderDiffPreview(
 function lineStartOffset(source: string, offset: number): number {
   const i = source.lastIndexOf('\n', offset - 1);
   return i === -1 ? 0 : i + 1;
+}
+
+/** Where a step's own text ends. The span of a step with lines under it runs on to the next step, over the blank lines and the
+ *  comment that belong to that one; a comment set deeper than the step is still the block's. */
+function stepEnd(source: string, step: Step): Span['end'] {
+  const from = lineStartOffset(source, step.span.start.offset);
+  const lines = source.slice(from, step.span.end.offset).split('\n');
+  const indent = step.span.start.column - 1;
+  while (lines.length > 1 && /^\s*(#|$)/.test(lines.at(-1)!) && (lines.at(-1)!.trim() === '' || lines.at(-1)!.search(/\S/) <= indent)) lines.pop();
+  const last = lines.at(-1)!.trimEnd();
+  const offset = from + lines.slice(0, -1).reduce((n, l) => n + l.length + 1, 0) + last.length;
+  return { offset, line: step.span.start.line + lines.length - 1, column: last.length + 1 };
 }
 
 function lineEndOffset(source: string, offset: number): number {
