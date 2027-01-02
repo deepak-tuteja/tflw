@@ -11,7 +11,14 @@ export type FileAsk =
   | { readonly op: 'moveFile'; readonly path: string; readonly to: string }
   | { readonly op: 'deleteFile'; readonly path: string }
   | { readonly op: 'moveTest'; readonly path: string; readonly test: string; readonly to: string }
-  | { readonly op: 'deleteTest'; readonly path: string; readonly test: string };
+  | { readonly op: 'deleteTest'; readonly path: string; readonly test: string }
+  | { readonly op: 'rename'; readonly path: string; readonly name: string; readonly to: string }
+  | { readonly op: 'place'; readonly path: string; readonly name: string; readonly to: string; readonly place: string }
+  | { readonly op: 'moveShared'; readonly path: string; readonly name: string; readonly to: string }
+  | { readonly op: 'putBack'; readonly path: string; readonly name: string }
+  | { readonly op: 'takes'; readonly path: string; readonly name: string; readonly takes: readonly { readonly was: string | null; readonly name: string; readonly value?: string }[]; readonly gives: string | null }
+  | { readonly op: 'deleteShared'; readonly path: string; readonly name: string; readonly line: number }
+  | { readonly op: 'addSteps'; readonly path: string; readonly when: string };
 export interface Seen {
   readonly refusals: readonly string[];
   readonly notes: readonly string[];
@@ -31,7 +38,7 @@ export const pathOf = (said: string): string => {
 };
 
 /** What doing `ask` would mean, asked again whenever it changes; null until the first answer. */
-function useSeen(ask: FileAsk | null): { readonly seen: Seen | null; readonly fresh: boolean } {
+export function useSeen(ask: FileAsk | null): { readonly seen: Seen | null; readonly fresh: boolean } {
   const [got, setGot] = useState<{ readonly of: string; readonly seen: Seen } | null>(null);
   const said = JSON.stringify(ask);
   const newest = useRef(said);
@@ -46,12 +53,23 @@ function useSeen(ask: FileAsk | null): { readonly seen: Seen | null; readonly fr
   return { seen: ask === null ? null : (got?.seen ?? null), fresh: got?.of === said };
 }
 
-const Said = ({ seen }: { readonly seen: Seen }): ReactNode => (
+export const Said = ({ seen }: { readonly seen: Seen }): ReactNode => (
   <>
     {seen.refusals.map((r) => <p key={r} className="no" role="alert"><Ticked text={sentence(r)} /></p>)}
     {seen.refusals.length === 0 && seen.notes.map((n) => <p key={n} className="mut"><Ticked text={sentence(n)} /></p>)}
   </>
 );
+
+/** The lines that go and come, file by file. */
+export const Changes = ({ lines }: { readonly lines: Seen['lines'] }): ReactNode => lines.map((l) => (
+  <div key={l.path} className="chg">
+    <small>{l.path}</small>
+    <pre className="writ">
+      {l.was.map((x) => <del key={x}><span className="sr">before: </span><Coloured text={x} />{'\n'}</del>)}
+      {l.is.map((x) => <ins key={x}><span className="sr">after: </span><Coloured text={x} />{'\n'}</ins>)}
+    </pre>
+  </div>
+));
 
 export function MoveFileDialog({ path, folders, close, done }: { readonly path: string; readonly folders: readonly string[]; readonly close: () => void; readonly done: (to: string, changed: number) => void }): ReactNode {
   const cut = path.lastIndexOf('/');
@@ -77,15 +95,7 @@ export function MoveFileDialog({ path, folders, close, done }: { readonly path: 
               {seen.refusals.length === 0 && (count === 0 ? <p className="mut">No other file mentions it, so nothing else changes.</p> : (
                 <>
                   <p><b>{plural(count, 'line')} will change so nothing breaks</b></p>
-                  {seen.lines.map((l) => (
-                    <div key={l.path} className="chg">
-                      <small>{l.path}</small>
-                      <pre className="writ">
-                        {l.was.map((x) => <del key={x}><span className="sr">before: </span><Coloured text={x} />{'\n'}</del>)}
-                        {l.is.map((x) => <ins key={x}><span className="sr">after: </span><Coloured text={x} />{'\n'}</ins>)}
-                      </pre>
-                    </div>
-                  ))}
+                  <Changes lines={seen.lines} />
                 </>
               ))}
             </>

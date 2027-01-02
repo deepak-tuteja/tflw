@@ -425,6 +425,20 @@ export function declNamed(now: readonly Decl[], then: readonly Decl[], name: str
   return fresh[lost.findIndex((d) => d.name === name)] ?? null;
 }
 
+/** What a file declares besides its tests, by name: shared steps, and the steps around the tests, which
+ *  are called by when they run and, from the second on, by a number. */
+export function othersOf(decls: readonly Decl[]): ReadonlyMap<string, Decl> {
+  const out = new Map<string, Decl>();
+  for (const d of decls) {
+    if (d.kind !== 'other') continue;
+    const name = d.name.replace(/\s*#.*$/, '').replace(/^action\s+([^(]*?)\s*(\(.*)?$/, '$1').replace(/\s+/g, ' ');
+    let id = name;
+    for (let n = 2; out.has(id); n += 1) id = `${name} ${n}`;
+    out.set(id, d);
+  }
+  return out;
+}
+
 /** The same test again below itself, under a name no other test of the file has. */
 export function copyOf(text: string, d: Decl): { readonly text: string; readonly name: string } {
   const taken = new Set(declsOf(text).map((x) => x.name));

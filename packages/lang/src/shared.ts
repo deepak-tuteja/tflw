@@ -28,6 +28,8 @@ export interface SharedThing {
   readonly gives: string | null;
   /** Its steps, each by its first line; for an `element`, where it is on the page. */
   readonly lines: readonly string[];
+  /** Where each of them is written. */
+  readonly at: readonly number[];
   /** The names it makes for the tests: only steps around them do. */
   readonly makes: readonly string[];
   /** Every test that runs it, also through another action or the steps around the test. */
@@ -73,10 +75,10 @@ export function sharedThings(entries: readonly SuiteEntry[]): readonly SharedThi
     const out: SharedThing[] = [
       ...program.actions.map((a): SharedThing => {
         const give = a.body.find((s) => s.type === 'GiveStmt');
-        return { file: path, kind: 'action', name: a.name, line: a.span.start.line, to: last(a.body, a.span.start.line), takes: a.params, gives: give === undefined ? null : firstLine(source, give).replace(/^give\s+/, ''), lines: a.body.map((s) => firstLine(source, s)), makes: [], usedBy: users.get(keyOf(path, a.name)) ?? [] };
+        return { file: path, kind: 'action', name: a.name, line: a.span.start.line, to: last(a.body, a.span.start.line), takes: a.params, gives: give === undefined ? null : firstLine(source, give).replace(/^give\s+/, ''), lines: a.body.map((s) => firstLine(source, s)), at: a.body.map((s) => s.span.start.line), makes: [], usedBy: users.get(keyOf(path, a.name)) ?? [] };
       }),
-      ...(program.elements ?? []).map((x): SharedThing => ({ file: path, kind: 'element', name: x.name, line: x.span.start.line, to: x.span.start.line, takes: [], gives: null, lines: [firstLine(source, x.locator)], makes: [], usedBy: users.get(keyOf(path, x.name)) ?? [] })),
-      ...program.hooks.map((h): SharedThing => ({ file: path, kind: hookName(h), name: firstLine(source, h), line: h.span.start.line, to: last(h.body, h.span.start.line), takes: [], gives: null, lines: h.body.map((s) => firstLine(source, s)), makes: h.when === 'before' ? boundBy(h.body) : [], usedBy: program.tests.map((t) => ({ file: path, test: t.name.value })) })),
+      ...(program.elements ?? []).map((x): SharedThing => ({ file: path, kind: 'element', name: x.name, line: x.span.start.line, to: x.span.start.line, takes: [], gives: null, lines: [firstLine(source, x.locator)], at: [x.span.start.line], makes: [], usedBy: users.get(keyOf(path, x.name)) ?? [] })),
+      ...program.hooks.map((h): SharedThing => ({ file: path, kind: hookName(h), name: firstLine(source, h), line: h.span.start.line, to: last(h.body, h.span.start.line), takes: [], gives: null, lines: h.body.map((s) => firstLine(source, s)), at: h.body.map((s) => s.span.start.line), makes: h.when === 'before' ? boundBy(h.body) : [], usedBy: program.tests.map((t) => ({ file: path, test: t.name.value })) })),
     ];
     return out.sort((a, b) => a.line - b.line);
   });

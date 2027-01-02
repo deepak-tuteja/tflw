@@ -5,7 +5,7 @@
 
 import { toCell, fromCell } from './edit';
 
-export type Shape = 'line' | 'request' | 'check' | 'page check' | 'keep' | 'open' | 'act' | 'limit' | 'people';
+export type Shape = 'line' | 'request' | 'check' | 'page check' | 'keep' | 'open' | 'act' | 'limit' | 'people' | 'call';
 export interface Form {
   readonly shape: Shape;
   readonly of: Readonly<Record<string, string>>;
@@ -61,6 +61,37 @@ function pairsOf(inside: string): readonly (readonly [string, string])[] | null 
   }
   return end() ? out : null;
 }
+
+/** The shared steps a line calls: what they take, by name, and whether they give something back. */
+export interface Callee {
+  readonly name: string;
+  readonly takes: readonly string[];
+  readonly gives: string | null;
+}
+/** The values between the brackets of a call, each as it is written. */
+function valuesOf(inside: string): readonly string[] {
+  const out: string[] = [];
+  let part = '';
+  let depth = 0;
+  for (const [piece] of inside.matchAll(/"(?:\\.|[^"\\])*"|[^"]/gs)) {
+    if (piece === ',' && depth === 0) {
+      out.push(part.trim());
+      part = '';
+      continue;
+    }
+    depth += /^[[{(]$/.test(piece) ? 1 : /^[\]})]$/.test(piece) ? -1 : 0;
+    part += piece;
+  }
+  return part.trim() === '' && out.length === 0 ? [] : [...out, part.trim()];
+}
+function callOf(source: string, to: Callee): Form | null {
+  const m = /^(?:let (\w+) = )?([^"(]+)\((.*)\)$/s.exec(source);
+  if (m === null || m[2] !== to.name) return null;
+  const values = valuesOf(m[3]!);
+  if (values.length !== to.takes.length) return null;
+  return { shape: 'call', of: { call: to.name, gives: to.gives === null ? '' : 'yes', as: m[1] ?? '', ...Object.fromEntries(to.takes.flatMap((t, i) => [[`p${i}`, t], [`v${i}`, fromCell(values[i]!)]])) }, pairs: [] };
+}
+const takenBy = (of: Form['of']): readonly number[] => Object.keys(of).filter((k) => /^p\d+$/.test(k)).map((k) => Number(k.slice(1)));
 
 const LINE = (source: string): Form => ({ shape: 'line', of: { line: source }, pairs: [] });
 const shown = (v: string | undefined): string => (v === undefined ? '' : fromCell(v));
@@ -118,20 +149,23 @@ export function sourceOf({ shape, of, pairs }: Form): string {
     }
     case 'limit':
       return `threshold ${g('what')} is less than ${g('value')}`;
+    case 'call':
+      return `${g('as') === '' ? '' : `let ${g('as').replace(/\W+/g, '_')} = `}${g('call')}(${takenBy(of).map((i) => literal(g(`v${i}`))).join(', ')})`;
     case 'people':
       return `${g('how')} ${g('count')} ${g('unit')} ${g('how') === 'hold' ? 'for' : 'over'} ${g('time')}`;
   }
 }
 
-export function formOf(source: string): Form {
-  const form = read(source);
+/** `to` is what the line calls, when it calls shared steps. */
+export function formOf(source: string, to: Callee | null = null): Form {
+  const form = (to === null ? null : callOf(source, to)) ?? read(source);
   return sourceOf(form) === source ? form : LINE(source);
 }
 
 export type Part =
   | { readonly kind: 'word'; readonly text: string }
   | { readonly kind: 'pick'; readonly name: string; readonly label: string; readonly from: readonly string[] }
-  | { readonly kind: 'text'; readonly name: string; readonly label: string; readonly short?: boolean };
+  | { readonly kind: 'text'; readonly name: string; readonly label: string; readonly short?: boolean; readonly said?: boolean };
 const word = (text: string): Part => ({ kind: 'word', text });
 const pick = (name: string, label: string, from: readonly string[]): Part => ({ kind: 'pick', name, label, from });
 const text = (name: string, label: string, short = false): Part => ({ kind: 'text', name, label, short });
@@ -156,6 +190,9 @@ export function partsOf({ shape, of }: Form): readonly Part[] {
       return [pick('act', 'what to do', ACTS), ...(of['act'] === 'select' ? [text('value', 'which option', true), word('from')] : []), pick('place', 'kind of thing', PLACES), text('name', 'its words on the page'), ...(of['act'] === 'fill' ? [word('with'), text('value', 'value', true)] : [])];
     case 'limit':
       return [word('limit'), pick('what', 'what to limit', LIMITS), word('is less than'), text('value', 'the limit', true)];
+    // Its boxes say what they are above them: a row of bare values could be anything.
+    case 'call':
+      return [word(of['call']!), ...takenBy(of).map((i): Part => ({ kind: 'text', name: `v${i}`, label: of[`p${i}`]!, said: true })), ...(of['gives'] === '' ? [] : [{ kind: 'text', name: 'as', label: 'Keep what it gives as', said: true } as const])];
     case 'people':
       return [pick('how', 'grow or keep', ['ramp to', 'hold']), text('count', 'how many', true), pick('unit', 'people or requests a second', ['users', 'rps']), word(of['how'] === 'hold' ? 'for' : 'over'), text('time', 'how long', true)];
   }

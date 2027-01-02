@@ -47,7 +47,7 @@ import { newestRun, readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSum
 import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@tflw/runtime';
 import { discoverTests } from './project.js';
 import { buildStamp, type BuildStamp } from './buildStamp.js';
-import { arrange, sharedIn, type Arrange } from './ui-arrange.js';
+import { arrange, sharedIn, stepsWith, type Arrange } from './ui-arrange.js';
 import { importersOf, planDelete, planMove, resolveSpecifier, type RefactorPlan } from './ui-refactor.js';
 
 export const UI_DEFAULT_PORT = 4141;
@@ -2572,6 +2572,8 @@ export class UiServer {
         return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       }
     }
+
+    if (path === '/api/find' && method === 'GET') return json(res, 200, { found: stepsWith(await this.texts(), url.searchParams.get('q') ?? '') });
 
     if (path === '/api/shared' && method === 'GET') return json(res, 200, sharedIn(await this.texts()));
 

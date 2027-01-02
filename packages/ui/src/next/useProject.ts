@@ -1,9 +1,10 @@
 // Everything the page has read: the project, what each test last did, and the run going on now.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cancelRun, getHistory, getNewest, getProject, getResults, getRuns, getStderr, startRun, subscribe } from '../api';
+import { cancelRun, getHistory, getNewest, getProject, getResults, getRuns, getShared, getStderr, startRun, subscribe } from '../api';
 import type { HistoryView, ProjectView, ReportEntry, RunEvent, RunReport, UnconfiguredView } from '../contract';
 import { chosen, requestOf, runsNeeded, testsOf, type Choice, type Test } from './model';
+import { NOTHING_SHARED, type SharedView } from './shared';
 import { during, endedOf, fold, started, type Ended, type Running } from './running';
 
 /** What arrives between two paints is folded at once: a large suite sends thousands a second. */
@@ -19,6 +20,7 @@ interface Read {
   readonly history: HistoryView;
   readonly reports: ReadonlyMap<string, RunReport>;
   readonly tests: readonly Test[];
+  readonly shared: SharedView;
 }
 
 export interface ProjectState {
@@ -62,7 +64,8 @@ export function useProject(): ProjectState {
   const latest = useRef<Promise<void>>(Promise.resolve());
   const reading = useCallback(async (mine: number): Promise<void> => {
     try {
-      const project = await getProject();
+      // Without it every test is there all the same.
+      const [project, shared] = await Promise.all([getProject(), getShared().catch(() => NOTHING_SHARED)]);
       if (!project.configured) {
         setUnconfigured(project);
         return;
@@ -83,7 +86,7 @@ export function useProject(): ProjectState {
       if (mine !== asked.current) return await latest.current;
       setUnconfigured(null);
       known0.current = testsOf(project, history, reports.current);
-      setRead({ project, history, reports: new Map(reports.current), tests: known0.current });
+      setRead({ project, history, reports: new Map(reports.current), tests: known0.current, shared });
       setProblem(null);
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));

@@ -16,6 +16,8 @@ export type Arrange =
   | { readonly op: 'deleteTest'; readonly path: string; readonly test: string }
   /** An `action` or an `element`, under another name, in another file, or with its steps back in the tests. */
   | { readonly op: 'rename'; readonly path: string; readonly name: string; readonly to: string }
+  /** An `element` under another name, or somewhere else on the page. */
+  | { readonly op: 'place'; readonly path: string; readonly name: string; readonly to: string; readonly place: string }
   | { readonly op: 'moveShared'; readonly path: string; readonly name: string; readonly to: string }
   | { readonly op: 'putBack'; readonly path: string; readonly name: string }
   | { readonly op: 'takes'; readonly path: string; readonly name: string; readonly takes: readonly Takes[]; readonly gives: string | null }
@@ -90,6 +92,37 @@ function renamed(entries: readonly SuiteEntry[], { path, name, to }: { readonly 
   return { refusals: [why], files: new Map(), removes: [], places: [] };
 }
 
+function placed(entries: readonly SuiteEntry[], ask: { readonly path: string; readonly name: string; readonly to: string; readonly place: string }): UnsharePlan {
+  const r = ask.to === ask.name ? { refusals: [], files: new Map<string, string>(), removes: [], places: [] } : renamed(entries, ask);
+  if (r.refusals.length > 0) return r;
+  const text = r.files.get(ask.path) ?? entries.find((e) => e.path === ask.path)?.source ?? '';
+  const at = parseSource(text).program.elements?.find((e) => e.name === ask.to);
+  const no = (why: string): UnsharePlan => ({ refusals: [why], files: new Map(), removes: [], places: [] });
+  if (at === undefined) return no(`There is nothing called \`${ask.name}\` in ${ask.path} any more.`);
+  const { start, end } = at.locator.span;
+  const next = text.slice(0, start.offset) + ask.place + text.slice(end.offset);
+  const { program, diagnostics } = parseSource(next);
+  const now = program.elements?.find((e) => e.name === ask.to);
+  if (/\n/.test(ask.place) || diagnostics.some((d) => d.severity === 'error') || now === undefined || next.slice(now.locator.span.start.offset, now.locator.span.end.offset) !== ask.place) return no('That does not say where something is. Write it as a step would, such as `button "Pay"` or `css "#pay"`.');
+  return { ...r, files: new Map([...r.files, [ask.path, next]]) };
+}
+
+/** The first line of each test, under its name, that has `q` in it. What is said about a step is no step. */
+export function stepsWith(texts: ReadonlyMap<string, string>, q: string): readonly { readonly file: string; readonly test: string; readonly line: number; readonly text: string }[] {
+  const wanted = q.trim().toLowerCase();
+  if (wanted === '') return [];
+  return entriesOf(texts).entries.flatMap((e) => {
+    const lines = e.source.split(/\r?\n/);
+    return e.program.tests.flatMap((t) => {
+      for (let line = t.name.span.start.line + 1; line <= Math.min(t.span.end.line, lines.length); line += 1) {
+        const text = lines[line - 1]!.trim();
+        if (!text.startsWith('#') && text.toLowerCase().includes(wanted)) return [{ file: e.path, test: t.name.value, line, text }];
+      }
+      return [];
+    });
+  });
+}
+
 /** Everything the tests share, and the steps most worth sharing next. A file that cannot be read is left
  *  out, as a run would leave it out. */
 export function sharedIn(texts: ReadonlyMap<string, string>): { readonly things: readonly SharedThing[]; readonly twins: Twins | null } {
@@ -106,11 +139,11 @@ export function arrange(texts: ReadonlyMap<string, string>, ask: Arrange): Arran
   if (ask.op === 'deleteShared') return view(texts, planDeleteShared(texts, ask.path, ask.name, ask.line));
   if (ask.op === 'addSteps') return view(texts, planAddSteps(texts, ask.path, ask.when));
   const { entries, broken } = entriesOf(texts);
-  if (ask.op === 'rename' || ask.op === 'putBack' || ask.op === 'takes') {
+  if (ask.op === 'rename' || ask.op === 'place' || ask.op === 'putBack' || ask.op === 'takes') {
     // A file that cannot be read may use it too, and would be left behind.
     const stuck = [...broken].find((p) => p === ask.path || texts.get(p)!.includes(ask.name));
     if (stuck !== undefined) return changed({ refusals: [`There is a mistake in ${stuck} to fix first.`], files: new Map(), removes: [], places: [] });
-    return changed(ask.op === 'rename' ? renamed(entries, ask) : ask.op === 'putBack' ? planPutBack(entries, ask.path, ask.name) : planTakes(entries, ask.path, ask.name, ask.takes, ask.gives));
+    return changed(ask.op === 'rename' ? renamed(entries, ask) : ask.op === 'place' ? placed(entries, ask) : ask.op === 'putBack' ? planPutBack(entries, ask.path, ask.name) : planTakes(entries, ask.path, ask.name, ask.takes, ask.gives));
   }
   if (ask.op !== 'share') throw new Error('there is no such thing to do');
   const unreadable = [ask.path, ask.file].find((p) => broken.has(p));

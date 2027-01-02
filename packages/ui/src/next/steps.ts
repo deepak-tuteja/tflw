@@ -109,7 +109,7 @@ export function wordsOf(source: string): { readonly verb: string; readonly rest:
 
 /** What a failed check wanted and what it got, when tflw's sentence has that shape. */
 export function gapOf(detail: string | undefined): { readonly what: string; readonly want: string; readonly got: string } | null {
-  const m = /^expected ([\s\S]+?) to ([\s\S]+?), but got ([\s\S]+)$/.exec(detail ?? '');
+  const m = /^(?:action "[^"]*" failed: )*expected ([\s\S]+?) to ([\s\S]+?), but got ([\s\S]+)$/.exec(detail ?? '');
   if (m === null) return null;
   const got = m[3]!.split('\n')[0]!;
   return got.length > 80 ? null : { what: m[1]!, want: m[2]!.replace(/^equal /, ''), got };

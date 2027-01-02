@@ -25,10 +25,13 @@ import { setAccepted } from './accept';
 import { progressOf } from './running';
 import { useLook } from './look';
 import { useProject } from './useProject';
+import { AroundDialog, MoveSharedDialog, PagePartDialog, StillUsedDialog, TakesDialog } from './SharedParts';
+import { asTest, declShared, idIn, isAround, NOTHING_SHARED, sharedKey, thingsOf, type Thing } from './shared';
+import type { Picked } from './Share';
 import { useWhere, type View, type Where } from './where';
 
 const baseName = (path: string): string => path.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? path;
-type Asking = 'keys' | 'new' | { readonly then: () => void } | { readonly newIn: string } | { readonly moveFile: string } | { readonly deleteFile: string } | { readonly moveTest: string; readonly path: string };
+type Asking = 'keys' | 'new' | { readonly then: () => void } | { readonly newIn: string } | { readonly moveFile: string } | { readonly deleteFile: string } | { readonly moveTest: string; readonly path: string } | { readonly shared: 'move' | 'takes' | 'part'; readonly key: string } | { readonly used: Thing; readonly seen: Seen } | { readonly aroundIn: string };
 const NO_REPORTS: ReadonlyMap<string, RunReport> = new Map();
 const NONE: readonly Weakness[] = [];
 
@@ -72,9 +75,12 @@ export function App(): ReactNode {
   const picked = useRef(false);
   /** The new test a window opens for as soon as it is there. */
   const recordNext = useRef<string | null>(null);
+  /** What the next test opens with: steps picked to be shared, or the line that was looked for. */
+  const shareNext = useRef<(Picked & { readonly key: string }) | null>(null);
+  const lineNext = useRef<{ readonly key: string; readonly line: number } | null>(null);
 
   const past = useMemo(() => (read === null ? null : new Past(read.history)), [read]);
-  const asked = where.at === 'security' ? null : (where.run ?? null);
+  const asked = where.at === 'security' || where.at === 'shared' ? null : (where.run ?? null);
   const { report, gone } = useReport(asked, read?.reports ?? NO_REPORTS);
   const place = asked === null || past === null ? -1 : past.placeOf(asked);
   const old = place === -1 || report === null ? null : past!.kept[place]!;
@@ -93,7 +99,13 @@ export function App(): ReactNode {
   const block = past === null ? undefined : (at ?? past.whole.at(-1));
   const changes = useMemo(() => (past === null || block === undefined || run !== null ? null : changesOf(past, block, tests, acceptedOf)), [past, block, run, tests, acceptedOf]);
 
-  const test = where.at === 'test' ? (tests.find((t) => t.key === keyOf(where.file, where.name)) ?? null) : null;
+  const things = useMemo(() => thingsOf((read?.shared ?? NOTHING_SHARED).things), [read]);
+  const thingsNow = useRef(things);
+  thingsNow.current = things;
+  const thing = where.at !== 'shared' ? null : (things.find((t) => t.key === sharedKey(where.file, where.name) && t.kind !== 'element') ?? null);
+  const ofShared = useMemo(() => (thing === null ? null : asTest(thing, tests, read?.history.runs ?? [])), [thing, tests, read]);
+  const test = where.at === 'test' ? (tests.find((t) => t.key === keyOf(where.file, where.name)) ?? null) : ofShared;
+  const onOne = where.at === 'test' || where.at === 'shared';
   const open = useCallback((t: Test) => go({ at: 'test', file: t.file, name: t.name, view, ...(asked === null ? {} : { run: asked }) }), [go, view, asked]);
   const openKey = useCallback((key: string) => {
     const cut = key.indexOf('\u0000');
@@ -103,14 +115,14 @@ export function App(): ReactNode {
   const toSecurity = useCallback(() => go({ at: 'security' }), [go]);
   const toView = useCallback((v: View) => {
     setView(v);
-    if (where.at === 'test') go({ ...where, view: v });
+    if (where.at === 'test' || where.at === 'shared') go({ ...where, view: v });
   }, [go, where]);
   /** The same screen, in another run; `null` is now. */
   const pick = useCallback((to: number | null) => {
     picked.current = true;
     const id = to === null ? undefined : past?.kept[to]?.id;
-    const here: Where = where.at === 'security' ? { at: 'wall' } : where;
-    const { run: _was, ...rest } = here as Exclude<Where, { at: 'security' }>;
+    const here: Where = where.at === 'security' || where.at === 'shared' ? { at: 'wall' } : where;
+    const { run: _was, ...rest } = here as Exclude<Where, { at: 'security' | 'shared' }>;
     go({ ...rest, ...(id === undefined ? {} : { run: id }) } as Where);
   }, [go, past, where]);
   /** What tflw's checker is told about this project. */
@@ -143,6 +155,12 @@ export function App(): ReactNode {
     const mine = files.filter((f) => store.state().drafts.has(f));
     if (mine.length === 0) return true;
     if (where.at === 'test') renamed(where.file);
+    if (where.at === 'shared') {
+      const d = store.state().drafts.get(where.file);
+      const to = d === undefined ? null : declShared(declsOf(d.text), declsOf(d.was), where.name);
+      const id = to === null ? null : idIn(declsOf(d!.text), to);
+      if (id !== null && id !== where.name) goNext.current = { ...where, name: id };
+    }
     setSaving(true);
     const r = await store.save(mine, over);
     if (r.ok) await refresh();
@@ -154,6 +172,15 @@ export function App(): ReactNode {
     say(r.files.length === 1 ? `Saved to ${r.files[0]!}` : `Saved ${r.files.length} files`);
     return true;
   }, [store, where, renamed, refresh, say]);
+  /** Where to go when the open shared steps are not there under their name any more. */
+  const goNext = useRef<Where | null>(null);
+  const goBack = useRef<Where | null>(null);
+  useEffect(() => {
+    if (where.at !== 'shared' || thing !== null || goNext.current === null) return;
+    const to = goNext.current;
+    goNext.current = null;
+    go(to, true);
+  }, [where, thing, go]);
   const settle = useCallback((then: () => void) => {
     if (store.state().drafts.size === 0) then();
     else setAsking({ then });
@@ -165,18 +192,23 @@ export function App(): ReactNode {
   }, [store, refresh]);
   /** `next` is what the open test is called once it is done. */
   const back = useRef<readonly string[]>([]);
-  const doArrange = useCallback(async (ask: { readonly op: string }, text: string, next: readonly string[] = []) => {
+  const doArrange = useCallback(async (ask: { readonly op: string }, text: string, next: readonly string[] = [], to: Where | null = null): Promise<boolean> => {
     follow.current = next;
+    goNext.current = null;
+    goBack.current = where;
     back.current = where.at === 'test' ? [keyOf(where.file, where.name)] : [];
     setSaving(true);
     const r = await arrange(ask).catch((e: unknown) => ({ error: String(e) }));
     if (!('error' in r)) await reread();
     else follow.current = [];
     setSaving(false);
-    setToast('error' in r ? { text: r.error, bad: true } : { text, bad: false, undo: r.undo });
-  }, [reread, where]);
+    setToast('error' in r ? { text: sentence(r.error).replace(/`/g, ''), bad: true } : { text, bad: false, undo: r.undo });
+    if (!('error' in r) && to !== null) go(to, where.at === 'shared');
+    return !('error' in r);
+  }, [reread, where, go]);
   const takeBack = useCallback(async (id: string) => {
     follow.current = back.current;
+    goNext.current = goBack.current;
     setSaving(true);
     const no = await undo(id).catch((e: unknown) => ({ error: String(e) }));
     if (no === null) await reread();
@@ -199,6 +231,31 @@ export function App(): ReactNode {
     if (seen.refusals.length > 0) say(`This test has to stay where it is. ${seen.refusals.map(sentence).join(' ').replace(/`/g, '')}`, true);
     else arrangeFile(ask, movedText(to, seen));
   })()), [settle, tests, say, arrangeFile]);
+  const openThing = useCallback((t: Thing) => {
+    if (t.kind === 'element') setAsking({ shared: 'part', key: t.key });
+    else go({ at: 'shared', file: t.file, name: t.id, view });
+  }, [go, view]);
+  const inTests = (n: number): string => (n === 0 ? '' : ` and in ${plural(n, 'test')}`);
+  const removeThing = (key: string): void => settle(() => void (async () => {
+    const t = thingsNow.current.find((x) => x.key === key);
+    if (t === undefined) return;
+    const ask = { op: 'deleteShared', path: t.file, name: t.name, line: t.line } as const;
+    const seen = await plan<Seen>(ask).catch((e: unknown) => ({ refusals: [String(e)] }) as unknown as Seen);
+    if (seen.refusals.length > 0) return setAsking({ used: t, seen });
+    await doArrange(ask, isAround(t) ? 'Deleted the steps.' : `Deleted “${t.name}”.`, [], where.at === 'shared' ? { at: 'wall' } : null);
+  })());
+  const askThing = (what: 'move' | 'takes' | 'delete', t: Thing): void => (what === 'delete' ? removeThing(t.key) : settle(() => setAsking({ shared: what, key: t.key })));
+  const renameThing = (t: Thing, to: string): void => settle(() => void doArrange({ op: 'rename', path: t.file, name: t.name, to } as FileAsk, `Renamed here${inTests(t.usedBy.length)}.`, [], { at: 'shared', file: t.file, name: to, view }));
+  const addAround = async (file: string, when: string): Promise<void> => {
+    const n = things.filter((t) => t.file === file && t.kind === when).length + 1;
+    await doArrange({ op: 'addSteps', path: file, when } as FileAsk, 'Added, with a first step to change.', [], { at: 'shared', file, name: n === 1 ? when : `${when} ${n}`, view: 'steps' });
+  };
+  const openAt = (key: string, line: number): void => {
+    lineNext.current = { key, line };
+    setView('steps');
+    const cut = key.indexOf('\u0000');
+    go({ at: 'test', file: key.slice(0, cut), name: key.slice(cut + 1), view: 'steps', ...(asked === null ? {} : { run: asked }) });
+  };
   // The way back is there until something else is changed.
   useEffect(() => {
     if (drafts.size > 0) setToast((t) => (t?.undo === undefined ? t : null));
@@ -271,8 +328,8 @@ export function App(): ReactNode {
       const name = pressed(e);
       const does = name === '?' ? () => setAsking('keys')
         : name === 'n' && run === null && old === null ? () => setAsking('new')
-        : name === 'f' ? () => { if (where.at !== 'test' && tests[0] !== undefined) open(tests.find((t) => t.state === 'bad') ?? tests[0]); setFind((n) => n + 1); }
-        : name === 'run' && run === null && old === null && where.at !== 'test' ? () => begin({ kind: 'all' })
+        : name === 'f' ? () => { if (!onOne && tests[0] !== undefined) open(tests.find((t) => t.state === 'bad') ?? tests[0]); setFind((n) => n + 1); }
+        : name === 'run' && run === null && old === null && !onOne ? () => begin({ kind: 'all' })
         : name === 'save' ? () => void save([...drafts.keys()]) : null;
       if (does !== null) {
         e.preventDefault();
@@ -287,7 +344,7 @@ export function App(): ReactNode {
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [where, toWall, past, at, pick, run, old, tests, open, begin, save, drafts]);
-  const here = where.at === 'test' ? `${where.file}/${where.name}` : where.at;
+  const here = where.at === 'test' || where.at === 'shared' ? `${where.at} ${where.file}/${where.name}` : where.at;
   useEffect(() => {
     document.getElementById('main')?.scrollTo(0, 0);
     if (where.at !== 'security') setSaid(null);
@@ -333,6 +390,7 @@ export function App(): ReactNode {
     );
   }
   const newest = read.history.runs[0];
+  const askedOf = typeof asking === 'object' && asking !== null && 'shared' in asking ? (things.find((t) => t.key === asking.key) ?? null) : null;
   const lost = asked !== null && (gone || place === -1);
   const waiting = asked !== null && !lost && old === null;
   const checks = unchecked !== null || weaknesses.length > 0;
@@ -356,7 +414,7 @@ export function App(): ReactNode {
   const banner = old !== null && <Looking run={old} back={() => pick(null)} />;
   return (
     <Accept.Provider value={accepting}>
-      <div className={`app${where.at === 'test' ? ' one' : ''}${old === null ? '' : ' past'}`} data-running={run !== null || undefined}>
+      <div className={`app${onOne ? ' one' : ''}${old === null ? '' : ' past'}`} data-running={run !== null || undefined}>
         <a className="skip" href="#main" onClick={(e) => {
           e.preventDefault();
           document.querySelector<HTMLElement>('#main button')?.focus();
@@ -408,20 +466,34 @@ export function App(): ReactNode {
             lastMs={old !== null ? old.durationMs : newest === undefined ? null : (past.kept[0]?.durationMs ?? null)}
             start={begin}
             open={open}
+            things={things}
+            openThing={openThing}
           />
         ) : (
           <>
-            <Side tests={tests} current={test?.key ?? null} busy={run !== null || old !== null} open={openKey} toWall={toWall} start={begin} unsaved={unsaved} find={find}
+            <Side tests={tests} current={thing?.key ?? test?.key ?? null} busy={run !== null || old !== null} open={openKey} toWall={toWall} start={begin} unsaved={unsaved} find={find}
               newIn={(file) => setAsking({ newIn: file })}
               moveFile={(file) => settle(() => setAsking({ moveFile: file }))}
               deleteFile={(file) => settle(() => setAsking({ deleteFile: file }))}
               moveTest={dropTest}
+              things={things}
+              twins={read.shared.twins}
+              openThing={openThing}
+              openAt={openAt}
+              shareTwins={(w) => settle(() => {
+                const t = now.find((x) => x.file === w.path && x.written.name === w.test);
+                if (t === undefined) return;
+                shareNext.current = { key: t.key, path: w.path, test: w.test, line: w.line, from: w.from, to: w.to };
+                setView('steps');
+                go({ at: 'test', file: t.file, name: t.name, view: 'steps' });
+              })}
+              around={(file) => settle(() => setAsking({ aroundIn: file }))}
             />
             {test === null ? (
               <main id="main" className="test">
                 {banner}
-                <h1>{old === null ? 'This test is not in the project any more.' : 'That run did not run this test.'}</h1>
-                <p className="mut">{old === null ? 'It was renamed, moved or deleted. The list on the left has every test there is.' : 'The list on the left has the tests it ran.'}</p>
+                <h1>{where.at === 'shared' ? 'These steps are not in the project any more.' : old === null ? 'This test is not in the project any more.' : 'That run did not run this test.'}</h1>
+                <p className="mut">{old === null ? 'They were renamed, moved or deleted. The list on the left has everything there is.' : 'The list on the left has the tests it ran.'}</p>
               </main>
             ) : (
               <Found.Provider value={fix.filter((w) => w.seen.includes(test.key))}>
@@ -429,12 +501,19 @@ export function App(): ReactNode {
                   key={`${test.key}${asked ?? ''}`}
                   old={old}
                   same={same}
-                  strip={<>{banner}<Strip past={past} test={test} at={at} accepted={acceptedOf(test)} pick={pick} /></>}
-                  trend={<Trend past={past} test={test} at={at} pick={pick} />}
+                  strip={thing !== null ? null : <>{banner}<Strip past={past} test={test} at={at} accepted={acceptedOf(test)} pick={pick} /></>}
+                  trend={thing !== null ? null : <Trend past={past} test={test} at={at} pick={pick} />}
                   test={test}
                   tests={tests}
                   run={run}
                   stamp={read}
+                  thing={thing}
+                  things={things}
+                  openThing={openThing}
+                  askThing={askThing}
+                  renameThing={renameThing}
+                  shareNext={shareNext}
+                  lineNext={lineNext}
                   view={where.view}
                   toView={toView}
                   start={begin}
@@ -459,7 +538,7 @@ export function App(): ReactNode {
             )}
           </>
         )}
-        {where.at !== 'test' && drafts.size > 0 && run === null && (
+        {!onOne && drafts.size > 0 && run === null && (
           <div className="save all" role="group" aria-label="Changes not saved" data-save-bar>
             <span>Changes not saved yet in {[...drafts.keys()].slice(0, 2).join(' and ')}{drafts.size > 2 && ` and ${num(drafts.size - 2)} more`}</span>
             <button type="button" className="b q s" onClick={() => { for (const f of drafts.keys()) store.drop(f); }}>Discard</button>
@@ -475,6 +554,13 @@ export function App(): ReactNode {
         {typeof asking === 'object' && asking !== null && 'deleteFile' in asking && <DeleteFileDialog path={asking.deleteFile} tests={new Set(now.filter((t) => t.file === asking.deleteFile).map((t) => t.written.name)).size} close={() => setAsking(null)} done={() => arrangeFile({ op: 'deleteFile', path: asking.deleteFile }, `Deleted ${baseOf(asking.deleteFile)}.`)} />}
         {typeof asking === 'object' && asking !== null && 'moveTest' in asking && <MoveTestDialog path={asking.path} test={asking.moveTest} files={files} close={() => setAsking(null)} done={(to, seen) => arrangeFile({ op: 'moveTest', path: asking.path, test: asking.moveTest, to }, movedText(to, seen))} />}
         {typeof asking === 'object' && asking !== null && 'then' in asking && <SaveFirstDialog files={[...drafts.keys()]} close={() => setAsking(null)} done={() => void save([...store.state().drafts.keys()]).then((ok) => ok && asking.then())} />}
+        {typeof asking === 'object' && asking !== null && 'aroundIn' in asking && <AroundDialog has={things.filter((t) => t.file === asking.aroundIn).filter(isAround).map((t) => t.kind)} close={() => setAsking(null)} done={(when) => void addAround(asking.aroundIn, when)} />}
+        {typeof asking === 'object' && asking !== null && 'used' in asking && <StillUsedDialog thing={asking.used} seen={asking.seen} close={() => setAsking(null)} putBack={() => void doArrange({ op: 'putBack', path: asking.used.file, name: asking.used.name } as FileAsk, `The steps are back in ${plural(asking.used.usedBy.length, 'test')}.`, [], where.at === 'shared' ? { at: 'wall' } : null)} />}
+        {askedOf !== null && asking !== null && typeof asking === 'object' && 'shared' in asking && (
+          asking.shared === 'move' ? <MoveSharedDialog thing={askedOf} files={read.project.files.map((f) => f.path)} close={() => setAsking(null)} done={(to, seen) => void doArrange({ op: 'moveShared', path: askedOf.file, name: askedOf.name, to } as FileAsk, [`Moved to ${to}${seen.lines.length === 0 ? '' : `, and ${plural(seen.lines.length, 'import line')} changed with it`}.`, ...(seen.removes.length > 0 ? [`${seen.removes[0]!} was empty, so it is gone.`] : [])].join(' '), [], where.at === 'shared' ? { at: 'shared', file: to, name: askedOf.id, view } : null)} />
+          : asking.shared === 'takes' ? <TakesDialog thing={askedOf} close={() => setAsking(null)} done={(ask) => void doArrange(ask, `Changed here${inTests(askedOf.usedBy.length)}.`)} />
+          : <PagePartDialog thing={askedOf} close={() => setAsking(null)} done={(ask) => settle(() => void doArrange(ask, ask.to === askedOf.name ? 'Saved.' : `Renamed here${inTests(askedOf.usedBy.length)}.`))} remove={() => removeThing(askedOf.key)} />
+        )}
         {asking === 'keys' && <KeysDialog close={() => setAsking(null)} />}
         {(asking === 'new' || (typeof asking === 'object' && asking !== null && 'newIn' in asking)) && (
           <NewTestDialog

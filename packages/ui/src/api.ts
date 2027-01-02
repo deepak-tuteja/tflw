@@ -1,5 +1,6 @@
 // The page's only door to the server (`M192` U2): one function per route, and the stream.
 
+import type { SharedThing, Twins } from '@tflw/lang';
 import type { EndEvent, HistoryView, ProjectView, ReportDir, RunEvent, RunRecord, RunReport, RunRequest, UnconfiguredView } from './contract';
 
 /**
@@ -42,6 +43,10 @@ export async function initProject(door: string): Promise<{ ok: boolean; created:
 export const getRuns = () => getJson<RunRecord[]>('/api/runs');
 export const getReports = () => getJson<ReportDir[]>('/api/reports');
 /** `M249` `B` — every kept run's verdicts per test (`GET /api/history`). */
+export const getShared = () => getJson<{ readonly things: readonly SharedThing[]; readonly twins: Twins | null }>('/api/shared');
+/** The first step of a test that has the words in it. */
+export interface Inside { readonly file: string; readonly test: string; readonly line: number; readonly text: string }
+export const findInside = (q: string) => getJson<{ readonly found: readonly Inside[] }>(`/api/find?q=${encodeURIComponent(q)}`);
 export const getHistory = () => getJson<HistoryView>('/api/history');
 /** The newest kept run's id, or null: whether the history is worth reading again. */
 export const getNewest = () => getJson<{ readonly id: string | null }>('/api/history/newest');

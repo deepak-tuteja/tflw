@@ -138,7 +138,9 @@ export type Choice =
   | { readonly kind: 'tag'; readonly tag: string }
   | { readonly kind: 'file'; readonly file: string }
   | { readonly kind: 'files'; readonly files: readonly string[] }
-  | { readonly kind: 'test'; readonly written: Written };
+  | { readonly kind: 'test'; readonly written: Written }
+  /** The tests that use something; `what` is what they have in common, in words. */
+  | { readonly kind: 'tests'; readonly tests: readonly { readonly file: string; readonly test: string }[]; readonly what: string };
 
 /** The tests a choice runs: what `tflw run` will keep, so a count beside a choice is what runs. */
 export function chosen(tests: readonly Test[], choice: Choice): readonly Test[] {
@@ -159,6 +161,12 @@ export function chosen(tests: readonly Test[], choice: Choice): readonly Test[] 
       return tests.filter((t) => choice.files.includes(t.file));
     case 'test':
       return tests.filter((t) => t.file === choice.written.file && t.written.name === choice.written.name);
+    case 'tests': {
+      // As `tflw run` reads it: these names, in any of these files.
+      const files = new Set(choice.tests.map((t) => t.file));
+      const names = new Set(choice.tests.map((t) => t.test));
+      return tests.filter((t) => files.has(t.file) && names.has(t.written.name));
+    }
   }
 }
 
@@ -178,6 +186,8 @@ export function requestOf(choice: Choice): RunRequest {
       return { files: choice.files };
     case 'test':
       return { files: [choice.written.file], only: choice.written.name };
+    case 'tests':
+      return { files: [...new Set(choice.tests.map((t) => t.file))], only: [...new Set(choice.tests.map((t) => t.test))] };
   }
 }
 

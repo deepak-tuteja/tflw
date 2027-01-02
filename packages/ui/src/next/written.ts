@@ -58,12 +58,12 @@ export interface WrittenCard extends Card {
 
 const plain = (l: Line): WrittenLine => ({ ...l, st: -1, fresh: false, note: '' });
 
-/** `decl` is the test in `text`; `steps` is what its last run reported, sign-in and set-up included. */
+/** `decl` is the test in `text`, or the shared steps; `steps` is what its last run reported, sign-in and set-up included. */
 export function writtenCards(text: string, decl: Decl, steps: readonly StepResult[], own: string): readonly WrittenCard[] {
   const mine = (s: StepResult): boolean => s.file === undefined || s.file.replace(/^\.\//, '') === own;
   const hooks = new Set(declsOf(text).filter((d) => /^(before|after)\b/.test(d.name) && d.kind === 'other').flatMap((d) => d.body.map((s) => firstLine(s.source))));
   // A shared step of this very file, at its own lines there.
-  const shared = declsOf(text).filter((d) => d.kind === 'other' && !/^(before|after)\b/.test(d.name)).flatMap((d) => d.body);
+  const shared = declsOf(text).filter((d) => d.kind === 'other' && d.from !== decl.from && !/^(before|after)\b/.test(d.name)).flatMap((d) => d.body);
   const ofShared = (s: StepResult): boolean => mine(s) && shared.some((l) => l.line === s.line && sameLine(firstLine(l.source), firstLine(s.source)));
   // One line can report more than once, and then the time it failed is the one to show.
   const lines = new Map<string, { at: number; step: StepResult }>();
@@ -77,7 +77,9 @@ export function writtenCards(text: string, decl: Decl, steps: readonly StepResul
   const firstOwn = Math.min(...over.filter((o) => o.at !== -1).map((o) => o.at), steps.length);
   // What ran around the test and is written somewhere else: a sign-in, a set-up, a clean-up.
   const around = (part: readonly StepResult[], from: number): readonly WrittenCard[] => {
-    const kept = part.map((step, i) => ({ step, at: from + i })).filter(({ step, at }) => !taken.has(at) && (mine(step) ? hooks.has(firstLine(step.source)) : true));
+    // The steps the file runs around its tests have a page of their own, and are drawn here when one failed.
+    const failed = part.some((s) => mine(s) && !s.ok);
+    const kept = part.map((step, i) => ({ step, at: from + i })).filter(({ step, at }) => !taken.has(at) && (mine(step) ? failed && hooks.has(firstLine(step.source)) : true));
     return cardsOf(kept.map((k) => k.step), own).map((c) => {
       const put = (l: Line): WrittenLine => plain({ ...l, at: l.at === -1 ? -1 : kept[l.at]!.at });
       return { ...c, acts: c.acts.map(put), checks: c.checks.map(put), subs: [] };

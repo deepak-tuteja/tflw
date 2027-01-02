@@ -3,7 +3,9 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { ReportEntry, StepResult } from '../contract';
 import { Found, WeaknessCard } from './Security';
+import { Shares } from './SharedParts';
 import { gapOf } from './steps';
+import { titleOf } from './shared';
 import { missingIn } from './recorded';
 import { unquote } from './edit';
 
@@ -63,15 +65,19 @@ export const Repair = createContext<ReactNode>(null);
 export function Why({ entry }: { readonly entry: ReportEntry }): ReactNode {
   const found = useContext(Found);
   const acts = useContext(Repair);
+  const shares = useContext(Shares);
   const r = reasonOf(entry);
   if (r === null) return null;
   if (r.weakness && found.length > 0) return <div data-why>{found.map((w) => <WeaknessCard key={w.id} w={w} />)}</div>;
+  // A call that failed says where inside; the steps before that one are not kept.
+  const spot = r.step?.failedAt ?? r.step;
+  const held = spot === null ? null : (shares?.holding(spot.file, spot.line) ?? null);
   const lost = missingIn(r.step?.detail);
   const words = (name: string): string => `“${unquote(`"${name}"`)}”`;
   const full = r.step?.detail ?? ('error' in entry ? entry.error : undefined) ?? r.text;
   return (
     <section className="why" data-why>
-      <h2>{r.line === null ? 'It failed' : `Line ${r.line} failed`}</h2>
+      <h2>{held !== null ? `“${titleOf(held)}” failed inside` : r.line === null ? 'It failed' : `Line ${r.line} failed`}</h2>
       {lost !== null ? (
         <p>There is no {lost.kind === 'css' || lost.kind === 'xpath' ? 'element' : lost.kind} called <b>{words(lost.name)}</b> on the page.{lost.closest !== null && <> The closest is <b>{words(lost.closest.name)}</b>.</>}</p>
       ) : r.gap === null ? (
@@ -87,6 +93,7 @@ export function Why({ entry }: { readonly entry: ReportEntry }): ReactNode {
           </div>
         </div>
       )}
+      {held !== null && <div className="does"><button type="button" className="b p" data-open-failed onClick={() => shares!.open(held)}>Open “{titleOf(held)}”</button></div>}
       {acts}
     </section>
   );

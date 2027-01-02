@@ -8,6 +8,8 @@ import { Menu, num, plural, took } from './bits';
 import { reasonOf } from './failure';
 import { SEVERITY, titleOf } from './Security';
 import type { Weakness } from './weakness';
+import { usesSaid } from './SharedParts';
+import type { Thing } from './shared';
 
 /** Past this many, a passing test is a square and not a tile: a name nobody can find is no help. */
 export const MANY = 200;
@@ -30,6 +32,8 @@ const choiceName = (c: Choice): string => {
       return plural(c.files.length, 'file');
     case 'test':
       return c.written.name;
+    case 'tests':
+      return c.what;
   }
 };
 
@@ -94,6 +98,8 @@ export interface WallProps {
   readonly lastMs: number | null;
   readonly start: (c: Choice) => void;
   readonly open: (t: Test) => void;
+  readonly things: readonly Thing[];
+  readonly openThing: (t: Thing) => void;
 }
 
 function Headline({ tests, run, ended }: Pick<WallProps, 'tests' | 'run' | 'ended'>): ReactNode {
@@ -200,7 +206,7 @@ function Failed({ test, since, open }: { readonly test: Test; readonly since: st
 
 const STEPS_OF: Readonly<Record<Lens, string>> = { api: 'with API steps', browser: 'with browser steps', load: 'load tests', scan: 'with security checks' };
 
-export function Wall({ old, row, marked, weaknesses, sinceOf, toSecurity, tests, files, run, ended, lastMs, start, open }: WallProps): ReactNode {
+export function Wall({ old, row, marked, weaknesses, sinceOf, toSecurity, tests, files, run, ended, lastMs, start, open, things, openThing }: WallProps): ReactNode {
   const many = tests.length > MANY;
   const weak = run === null ? weaknesses.filter((w) => !w.slight) : [];
   const told = new Set(weak.flatMap((w) => w.seen));
@@ -212,6 +218,7 @@ export function Wall({ old, row, marked, weaknesses, sinceOf, toSecurity, tests,
     run !== null ? run.planned !== null && !run.planned.has(t.key) && !run.going.has(t.key)
     : stand !== null ? !stand.has(t.key)
     : ended !== null && ended.stopped && !ended.ran.has(t.key);
+  const shared = run === null && old === null ? things.filter((t) => t.kind === 'action') : [];
   const lanes = useMemo(() => KINDS.map((lens) => ({ lens, mine: tests.filter((t) => t.kind === lens), runs: chosen(tests, { kind: 'kind', lens }).length })).filter((l) => l.mine.length > 0), [tests]);
   const draw = (t: Test, tile: boolean): ReactNode => {
     if (!tile) return <Square key={t.key} test={t} faded={faded(t)} open={open} />;
@@ -270,6 +277,12 @@ export function Wall({ old, row, marked, weaknesses, sinceOf, toSecurity, tests,
           )}
         </section>
       ))}
+      {shared.length > 0 && (
+        <section className="lane" data-lane="shared" aria-label="Shared steps">
+          <h2>Shared steps<small>{num(shared.length)}</small></h2>
+          <div className="tl">{shared.map((t) => <button key={t.key} type="button" className="ti sh" data-shared-row={t.id} title={t.name} onClick={() => openThing(t)}><span>{t.name}</span><small>{usesSaid(t)}</small></button>)}</div>
+        </section>
+      )}
     </main>
   );
 }

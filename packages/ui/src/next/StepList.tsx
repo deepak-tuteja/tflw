@@ -1,9 +1,10 @@
 // One test, read top to bottom: each thing it did, with the checks on it.
 
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import type { ReportEntry, StepResult } from '../contract';
 import { Coloured, num, plural, took, Use } from './bits';
 import { explains, Why } from './failure';
+import { Shares } from './SharedParts';
 import { ofConfig, wordsOf, type Card, type Line } from './steps';
 
 export const Words = ({ source }: { readonly source: string }): ReactNode => {
@@ -46,8 +47,20 @@ export function cardLook(card: Card, live: boolean, firstWaiting: number): Look 
   return all.length > 0 && all[0]!.step === null ? 'wait' : 'ok';
 }
 
-export function Inside({ steps }: { readonly steps: readonly StepResult[] }): ReactNode {
-  if (steps.length === 0) return null;
+/** `call` is the line that runs them. Before they have run, they are shown as they are written. */
+export function Inside({ steps, call }: { readonly steps: readonly StepResult[]; readonly call?: string | undefined }): ReactNode {
+  const shares = useContext(Shares);
+  const thing = call === undefined ? null : (shares?.called(call) ?? null);
+  const open = thing !== null && <button type="button" className="lk" data-open-shared={thing.id} onClick={() => shares!.open(thing)}>Open “{thing.name}”</button>;
+  if (steps.length === 0) {
+    return thing !== null && (
+      <details className="inside">
+        <summary>{plural(thing.lines.length, 'step')} inside</summary>
+        <ul>{thing.lines.map((l, i) => <li key={i}><Words source={l} /></li>)}</ul>
+        {open}
+      </details>
+    );
+  }
   const bad = steps.find((s) => !s.ok);
   return (
     <details className="inside" open={bad !== undefined}>
@@ -60,6 +73,7 @@ export function Inside({ steps }: { readonly steps: readonly StepResult[] }): Re
           </li>
         ))}
       </ul>
+      {open}
     </details>
   );
 }
@@ -90,7 +104,7 @@ export function Steps({ cards, entry, live, at, pick }: StepsProps): ReactNode {
                   </button>
                 );
               })}
-              <Inside steps={card.inside} />
+              <Inside steps={card.inside} call={card.acts.at(-1)?.source} />
             </div>
             {!live && entry !== null && explains(entry, [...lines.map((l) => l.step), ...card.inside]) && <Why entry={entry} />}
           </li>

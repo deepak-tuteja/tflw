@@ -16,7 +16,9 @@ import { Aside, ValueActs } from './Answer';
 import { LiveLoad, LoadResult } from './LoadView';
 import { useDrafts, type Drafts } from './drafts';
 import * as edit from './edit';
-import { formOf, sourceOf, type Form } from './forms';
+import { formOf as readForm, sourceOf, type Form } from './forms';
+import { AroundCard, Shares, TakesAndGives, type Shares as SharesOf } from './SharedParts';
+import { calledIn, declShared, isAround, offersOf, ranIn, seenAs, WHEN, withImport, type Thing } from './shared';
 import { mistakesIn, repaired, tidied, type Mistake } from './mistakes';
 import { offersFor, RECORD } from './offers';
 import { byPlace, carry, Lines, missingIn, needing, pageAt, placeIn, placeOf, placeOfStep, recordedIn, secretIn, secretsOf, swapPlace, without, withSecret, type Cannot, type Marks, type Place } from './recorded';
@@ -90,6 +92,17 @@ export interface TestPageProps {
   readonly arrange: (ask: Ask | FileAsk, said: string) => void;
   /** Asks where this test should go. */
   readonly moveTest: (name: string) => void;
+  /** What the page is of when it is not a test. */
+  readonly thing: Thing | null;
+  readonly things: readonly Thing[];
+  readonly openThing: (t: Thing) => void;
+  /** Something is asked or done about the open shared steps. */
+  readonly askThing: (what: 'move' | 'takes' | 'delete', t: Thing) => void;
+  readonly renameThing: (t: Thing, to: string) => void;
+  /** The steps of a test that begin as picked; whoever it is takes them out. */
+  readonly shareNext: { current: (Picked & { readonly key: string }) | null };
+  /** The line of a test that was looked for; whoever it is takes it out. */
+  readonly lineNext: { current: { readonly key: string; readonly line: number } | null };
   /** The files that hold shared steps. */
   readonly shared: readonly string[];
   /** Where the project's pages are, or null. */
@@ -114,12 +127,13 @@ interface Rec extends Marks {
   readonly missed: readonly string[];
 }
 
-export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save: saveFiles, open, say, web, env, recordNext, attempt, scratch, ignored, settle, arrange, moveTest, shared }: TestPageProps): ReactNode {
+export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save: saveFiles, open, say, web, env, recordNext, attempt, scratch, ignored, settle, arrange, moveTest, shared, thing, things, openThing, askThing, renameThing, shareNext, lineNext }: TestPageProps): ReactNode {
   const { file } = test;
   const [picked, setPicked] = useState<number | null>(null);
   const [chose, setChose] = useState<number | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [whole, setWhole] = useState(false);
+  const [found, setFound] = useState<number | null>(null);
   const [goTo, setGoTo] = useState<{ readonly line: number } | null>(null);
   const [asks, setAsks] = useState<{ readonly kind: 'settings' | 'table' } | { readonly kind: 'add'; readonly after: number } | { readonly kind: 'note' | 'secret'; readonly st: number } | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
@@ -132,8 +146,9 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   const now = useMemo(() => (text === null ? [] : edit.declsOf(text)), [text]);
   const then = useMemo(() => (was === null ? [] : edit.declsOf(was)), [was]);
   const setUp = /\u0000(before|after) file$/.test(test.key);
-  const decl = useMemo(() => (setUp ? null : edit.declNamed(now, then, test.written.name)), [now, then, test, setUp]);
-  const before = then.find((d) => d.name === test.written.name) ?? null;
+  const mineIn = useCallback((all: readonly edit.Decl[]): edit.Decl | null => (thing !== null ? declShared(all, then, thing.id) : edit.declNamed(all, then, test.written.name)), [then, thing, test]);
+  const decl = useMemo(() => (setUp ? null : mineIn(now)), [now, mineIn, setUp]);
+  const before = thing !== null ? (edit.othersOf(then).get(thing.id) ?? null) : (then.find((d) => d.name === test.written.name) ?? null);
 
   const going = run?.going.get(test.key) ?? null;
   const live = test.state === 'run';
@@ -143,7 +158,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   const load = test.kind === 'load' || entry?.kind === 'workload';
   /** Changed here and now: not while it runs, and not in a run of the past. */
   const can = old === null && (run === null || trying) && text !== null && decl !== null;
-  const cardsCan = can && decl.kind === 'test' && !load;
+  const cardsCan = can && (decl.kind === 'test' || thing !== null) && !load;
   const dirty = draft !== undefined;
   const changedHere = dirty && (decl === null || before === null || text!.split('\n').slice(decl.from - 1, decl.to).join('\n') !== was!.split('\n').slice(before.from - 1, before.to).join('\n'));
 
@@ -157,7 +172,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
     const reached = <L extends { readonly step: StepResult | null; readonly source: string; readonly fresh: boolean }>(l: L): L => (l.step === null && failed && had.has(l.source) ? { ...l, fresh: false } : l);
     return writtenCards(text, decl, steps, file).map((c) => ({ ...c, acts: c.acts.map(reached), checks: c.checks.map(reached) }));
   }, [cardsCan, text, decl, steps, file, before]);
-  const plainCards = useMemo(() => cardsOf(steps, file, text === null || !same ? [] : restOf(text, test.written, steps, file)), [steps, file, test, text, same]);
+  const plainCards = useMemo(() => cardsOf(steps, file, text === null || !same ? [] : thing === null ? restOf(text, test.written, steps, file) : (decl?.body ?? []).filter((s) => s.line > Math.max(0, ...steps.filter((x) => x.file === undefined).map((x) => x.line)))), [steps, file, test, text, same, thing, decl]);
   const cards = written ?? plainCards;
   const resultOf = useCallback((st: number): number => written?.flatMap((c) => [...c.acts, ...c.checks]).find((l) => l.st === st)?.at ?? -1, [written]);
 
@@ -191,7 +206,22 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
 
   // ---- changing it ----
   const change = useCallback((to: string, how?: 'new' | 'typing' | 'same') => store.change(file, to, how), [store, file]);
-  const declIn = (t: string): edit.Decl | null => edit.declNamed(edit.declsOf(t), then, test.written.name);
+  const declIn = (t: string): edit.Decl | null => mineIn(edit.declsOf(t));
+  /** What a line calls, seen from this file as `t` has it. */
+  const called = (source: string, t = text ?? ''): Thing | null => {
+    const name = calledIn(source);
+    return name === null ? null : seenAs(things, file, t, name);
+  };
+  const formOf = (source: string): Form => readForm(source, called(source, store.text(file) ?? ''));
+  const offers = useMemo(() => (text === null ? [] : offersOf(things, file, text, thing)), [things, file, text, thing]);
+  const shares: SharesOf = {
+    called: (source) => called(source),
+    holding: (at, line) => {
+      const t = ranIn(things, at ?? entry?.file ?? file, line);
+      return t === null || t.key === thing?.key ? null : t;
+    },
+    open: openThing,
+  };
   const go = (to: { readonly text: string; readonly line: number }, how?: 'same'): number => {
     change(to.text, how);
     const st = declIn(to.text)?.body.findIndex((s) => s.line === to.line) ?? -1;
@@ -221,7 +251,10 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   };
   const addAt = (after: number, source: string, openIt: boolean): void => {
     if (decl === null || text === null) return;
-    const st = go(edit.insert(text, decl, after, source));
+    const name = calledIn(source);
+    const from = name === null ? undefined : offers.find((o) => o.name === name)?.thing;
+    const t = from === undefined ? text : withImport(things, file, text, from);
+    const st = go(edit.insert(t, declIn(t)!, after, source));
     if (!openIt || st === -1) return;
     setEditing({ st, form: formOf(source.split('\n')[0]!), fresh: true });
     if (view !== 'steps') toView('steps');
@@ -419,6 +452,24 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
       shareFrom({ path: file, test: d.name, line: d.head, from: topOf(d, st) });
     });
   };
+  useEffect(() => {
+    const next = shareNext.current;
+    if (next?.key !== test.key || !can) return;
+    shareNext.current = null;
+    shareFrom(next);
+  });
+  useEffect(() => {
+    const next = lineNext.current;
+    if (next?.key !== test.key || !cardsCan || view !== 'steps') return;
+    lineNext.current = null;
+    const st = decl.body.filter((s) => s.line <= next.line).length - 1;
+    if (st === -1) return;
+    setChose(st);
+    setFound(st);
+  });
+  useEffect(() => {
+    if (found !== null) document.querySelector(`#main [data-st="${found}"]`)?.scrollIntoView({ block: 'center' });
+  }, [found]);
   const stopSharing = (): void => {
     shareAsk.current += 1;
     setSharing(null);
@@ -455,7 +506,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
     // With the lines under it, without which some lines are only half of what they say.
     const under = text.split('\n').slice(s.end, s.to).map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'));
     const source = sourceOf(editing.form).split('\n');
-    return mistakesIn(['test "x"', ...source.map((l) => `  ${l}`), ...under.map((l) => `    ${l}`), ''].join('\n')).find((m) => m.unreadable && m.line <= source.length + 1) ?? null;
+    return mistakesIn([thing === null ? 'test "x"' : 'action x()', ...source.map((l) => `  ${l}`), ...under.map((l) => `    ${l}`), ''].join('\n')).find((m) => m.unreadable && m.line <= source.length + 1) ?? null;
   }, [editing, decl, text]);
   const fixForm = (m: Mistake): void => {
     if (editing === null) return;
@@ -466,7 +517,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   const runIt = (): void => void (async () => {
     commit();
     await win.stop();
-    if (await first()) start({ kind: 'test', written: test.written });
+    if (await first()) start(thing !== null ? { kind: 'tests', tests: thing.usedBy, what: isAround(thing) ? `the tests in ${file}` : `what uses “${thing.name}”` } : { kind: 'test', written: test.written });
   })();
 
   // What is half typed when the reader goes somewhere else is kept, as a change like any other.
@@ -614,6 +665,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
       decl={decl}
       whole={whole}
       setWhole={setWhole}
+      part={thing === null ? 'This test' : 'These steps'}
       change={change}
       mistakes={mistakes}
       badLine={failing === -1 ? null : decl.body[failing]!.line}
@@ -631,22 +683,32 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
       }}
     />
   );
-  const title = decl?.name ?? test.name;
+  const title = thing !== null ? test.name : (decl?.name ?? test.name);
+  const around = thing === null && decl?.kind === 'test' && view === 'steps' && old === null && sharing === null && !load ? things.filter(isAround).filter((t) => t.file === file) : [];
+  const takes = /\(([^)]*)\)/.exec(decl?.name ?? '')?.[1]!.split(',').map((t) => t.trim()).filter((t) => t !== '') ?? [];
+  const gives = decl?.body.find((s) => s.source.startsWith('give '))?.source.slice(5) ?? null;
+  const users = thing?.usedBy.length ?? 0;
   const pick = (i: number): void => {
     setChose(written?.flatMap((c) => [...c.acts, ...c.checks]).find((l) => l.at === i && l.st !== -1)?.st ?? null);
     setPicked(i);
   };
   const shown = { cards, entry, live, at, pick };
-  const many = runs > 1 ? `${dirty ? 'Save and run' : 'Run'} all ${num(runs)} rows` : dirty ? 'Save and run' : 'Run this test';
+  const named = can && (decl.kind === 'test' || thing?.kind === 'action');
+  const many = thing !== null ? (dirty ? 'Save and run the tests' : isAround(thing) ? 'Run these tests' : users === 1 ? 'Run the test that uses it' : users === 0 ? 'Run the tests that use it' : `Run the ${num(users)} tests that use it`) : runs > 1 ? `${dirty ? 'Save and run' : 'Run'} all ${num(runs)} rows` : dirty ? 'Save and run' : 'Run this test';
   return (
+    <Shares.Provider value={shares}>
     <RowValues.Provider value={can ? values : null}>
       <Repair.Provider value={repair}>
-        <main className={`test k-${test.kind}${wide ? ' wide' : ''}`} id="main" data-test-page={test.name} data-state={test.state}>
+        <main className={`test k-${test.kind}${wide ? ' wide' : ''}`} id="main" data-test-page={thing === null ? test.name : undefined} data-shared-page={thing?.id} data-state={test.state}>
           <p className="meta">
-            <b className="kind">{KIND_NAME[test.kind]}</b>
+            <b className="kind">{thing === null ? KIND_NAME[test.kind] : isAround(thing) ? WHEN[thing.kind].runs : 'Shared steps'}</b>
             <span>{file}, line {decl?.from ?? test.written.line}</span>
             {entry !== null && entry.kind !== 'workload' && !isStill(test.state) && <span>{took(entry.durationMs)}</span>}
-            {(can ? edit.headOf(text, decl).tags : test.written.tags).map((t) => <span key={t} className="tag">{t.startsWith('@') ? t : `@${t}`}</span>)}
+            {(can && thing === null ? edit.headOf(text, decl).tags : test.written.tags).map((t) => <span key={t} className="tag">{t.startsWith('@') ? t : `@${t}`}</span>)}
+            {can && thing !== null && <Menu label="More for these steps" className="mo" sign="⋯" groups={[{ items: thing.kind !== 'action' ? [] : [
+              { label: 'Rename…', pick: () => { commit(); setNaming(title); } },
+              { label: 'Move to another file…', pick: () => { commit(); askThing('move', thing); } },
+            ] }, { items: [{ label: 'Delete…', bad: true, pick: () => { commit(); askThing('delete', thing); } }] }]} />}
             {can && decl.kind === 'test' && <Menu label="More for this test" className="mo" sign="⋯" groups={[{ items: [
               { label: 'Name, tags and sign-in…', pick: () => { commit(); setAsks({ kind: 'settings' }); } },
               ...(table === null && !load ? [{ label: 'Run it with several values…', pick: () => { commit(); setAsks({ kind: 'table' }); } }] : []),
@@ -655,17 +717,18 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
             ] }, { items: [{ label: 'Delete this test', bad: true, pick: () => { commit(); settle(() => arrange({ op: 'deleteTest', path: file, test: declIn(store.text(file)!)?.name ?? decl.name }, 'Deleted the test.')); } }] }]} />}
           </p>
           {naming !== null && can ? (
-            <h1><input className="name" autoFocus aria-label="The test’s name" value={naming} onChange={(e) => setNaming(e.target.value)}
-              onBlur={() => { setNaming(null); if (naming.trim() !== '' && naming.trim() !== decl.name) change(edit.setHead(text, decl, { name: naming.trim() })); }}
+            <h1><input className="name" autoFocus aria-label={thing === null ? 'The test’s name' : 'What these steps are called'} value={naming} onChange={(e) => setNaming(e.target.value)}
+              onBlur={() => { setNaming(null); if (thing !== null) { if (naming.trim() !== '' && naming.trim() !== thing.name) renameThing(thing, naming.trim()); } else if (naming.trim() !== '' && naming.trim() !== decl.name) change(edit.setHead(text, decl, { name: naming.trim() })); }}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} /></h1>
           ) : (
-            <h1 className={can && decl.kind === 'test' ? 'can' : undefined} title={can && decl.kind === 'test' ? 'Press to rename' : undefined} onClick={() => can && decl.kind === 'test' && setNaming(title)}>
+            <h1 className={named ? 'can' : undefined} title={named ? 'Press to rename' : undefined} onClick={() => named && setNaming(title)}>
               {values !== null && can ? title.split(/(\{\w+\})/).map((s, i) => (i % 2 === 1 && values.has(s.slice(1, -1)) ? <mark key={i}>{values.get(s.slice(1, -1))}</mark> : s)) : decl !== null && can ? title : test.name}
             </h1>
           )}
+          {thing !== null && (isAround(thing) ? <p className="mut what">{WHEN[thing.kind].what}</p> : <TakesAndGives thing={thing} takes={takes} gives={gives} change={can ? () => { commit(); askThing('takes', thing); } : null} open={(f, n) => open(tests.find((t) => t.file === f && t.written.name === n)?.key ?? `${f}\u0000${n}`)} />)}
           {run === null && strip}
           <div className="tools">
-            {old === null && <button type="button" className="b" data-run-one disabled={run !== null || (dirty && mistakes.length > 0)} title={dirty && mistakes.length > 0 ? 'There is a mistake to fix first' : undefined} onClick={runIt}>
+            {old === null && <button type="button" className="b" data-run-one disabled={run !== null || (dirty && mistakes.length > 0) || (thing !== null && users === 0)} title={dirty && mistakes.length > 0 ? 'There is a mistake to fix first' : undefined} onClick={runIt}>
               {live ? 'Running…' : asked ? (test.state === 'wait' ? 'Waiting its turn' : 'Done') : many}
             </button>}
             {runs > 1 && old === null && !can && <small>Written once, with a table. Its {plural(runs, 'row')} run together.</small>}
@@ -677,7 +740,8 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
               </div>
             )}
           </div>
-          {test.state === 'none' && run === null && tried === null && <p className="note">This test has not run yet.{load ? '' : ' This is what it will do.'}</p>}
+          {test.state === 'none' && run === null && tried === null && <p className="note">{thing === null ? <>This test has not run yet.{load ? '' : ' This is what it will do.'}</> : / file$/.test(thing.kind) ? 'What these steps did is shown here only when one of them failed.' : users === 0 ? 'No test uses these steps yet.' : 'No test has run these steps yet. This is what they will do.'}</p>}
+          {around.filter((t) => t.kind.startsWith('before')).map((t) => <AroundCard key={t.key} thing={t} open={() => openThing(t)} />)}
           {skipped !== undefined && !live && <p className="note">Skipped: {skipped}</p>}
           {can && here.filter((m) => m.line <= decl.head).map((m) => view !== 'source' && !load && <MistakeAbove key={m.line} m={m} fix={fix} />)}
           {table !== null && can && view !== 'source' && !load && (
@@ -716,6 +780,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
                   body={decl!.body}
                   entry={entry}
                   sel={sel}
+                  found={found}
                   editing={editing?.st ?? null}
                   form={editing !== null && <StepForm key={`${editing.st}${editing.form.shape}`} form={editing.form} set={(form) => setEditing({ ...editing, form })} answer={answerOf(editing.st)} mistake={formMistake} fix={fixForm} done={() => { commit(); focusStep(editing.st); }} cancel={cancel} picking={web === null || placeOfStep(sourceOf(editing.form)) === null ? null : {
                     at: win.now?.kind === 'pick' ? win.now.path : null, got, used, start: () => pickFor(editing.st), stop: () => void win.stop(), use: intoForm,
@@ -723,12 +788,12 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
                   recorded={new Set(recorded.map((r) => r.st))}
                   takeOut={takeOut}
                   noteFor={noteFor}
-                  share={share}
+                  share={thing === null ? share : null}
                   sharing={sharing === null ? null : {
                     has: (st) => topOf(decl!, st) >= sharing.picked.from && topOf(decl!, st) < sharing.picked.to!,
                     press: (st) => shareFrom({ ...sharing.picked, ...pressedAt(topOf(decl!, st), { from: sharing.picked.from, to: sharing.picked.to! }) }),
                   }}
-                  record={test.kind === 'browser' && rec === null ? () => record(decl!.body.length - 1) : null}
+                  record={test.kind === 'browser' && rec === null && thing === null ? () => record(decl!.body.length - 1) : null}
                   card={marks === null ? null : { under: placeOf(marks, decl!), node: recording !== null ? <Recording now={recording} count={recorded.length} missed={rec!.missed} check={win.check} stop={() => void win.stop()} />
                     : rec!.cannot !== null ? <CannotOpen cannot={rec!.cannot} at={`${web ?? ''}${pageAt(decl!, placeOf(marks, decl!) + 1, table, row).path}`} env={env} close={() => setRec(null)} again={() => record(placeOf(marks, decl!))}
                       download={async () => { const r = await installBrowsers().catch((e: unknown) => ({ ok: false, said: String(e) })); return r.ok ? null : r.said || 'It could not be downloaded.'; }} />
@@ -750,6 +815,7 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
               ) : (
                 <Steps {...shown} />
               )}
+              {around.filter((t) => t.kind.startsWith('after')).map((t) => <AroundCard key={t.key} thing={t} open={() => openThing(t)} />)}
             </>
           )}
         </main>
@@ -790,16 +856,18 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
         {can && asks?.kind === 'table' && <TableDialog literals={edit.literalsOf(decl)} line={(l) => `line ${decl.body[l.at]!.line}: ${decl.body[l.at]!.source.split('\n')[0]!}`} close={() => setAsks(null)} done={(picks) => { change(edit.makeTable(text, decl, picks)); if (view === 'source') toView('steps'); }} />}
         {can && asks?.kind === 'note' && decl.body[asks.st] !== undefined && <NoteDialog note={decl.body[asks.st]!.note} close={() => setAsks(null)} done={(n) => change(edit.setNote(text, decl.body[asks.st]!, n))} />}
         {can && asks?.kind === 'secret' && decl.body[asks.st] !== undefined && <SecretDialog close={() => setAsks(null)} done={(n) => change(edit.replace(text, decl.body[asks.st]!, withSecret(decl.body[asks.st]!.source, n)))} />}
-        {can && asks?.kind === 'add' && <AddList groups={offersFor(test.kind, decl.body)} close={() => setAsks(null)} add={(s, isWhole) => s === RECORD ? record(asks.after) : addAt(asks.after, s, !isWhole && !load)} />}
+        {can && asks?.kind === 'add' && <AddList groups={[...offersFor(test.kind, decl.body).filter((g) => thing === null || g.offers[0]?.source !== RECORD), ...(offers.length === 0 || load ? [] : [{ title: 'Steps you share', offers }])]} close={() => setAsks(null)} add={(s, isWhole) => s === RECORD ? record(asks.after) : addAt(asks.after, s, !isWhole && !load)} />}
       </Repair.Provider>
     </RowValues.Provider>
+    </Shares.Provider>
   );
 }
 
 const MistakeAbove = ({ m, fix }: { readonly m: Mistake; readonly fix: (m: Mistake) => void }): ReactNode => <div className="above"><MistakeCard m={m} fix={fix} /></div>;
 
 /** The editor over one test's lines, or over all of them. */
-function TextPart({ text, decl, whole, setWhole, change, mistakes, badLine, fix, sessions, goTo, tidy }: {
+function TextPart({ part, text, decl, whole, setWhole, change, mistakes, badLine, fix, sessions, goTo, tidy }: {
+  readonly part: string;
   readonly text: string;
   readonly decl: edit.Decl;
   readonly whole: boolean;
@@ -826,7 +894,7 @@ function TextPart({ text, decl, whole, setWhole, change, mistakes, badLine, fix,
     <>
       <div className="tbar">
         <div className="seg" role="group" aria-label="How much of the file">
-          <button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>This test</button>
+          <button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>{part}</button>
           <button type="button" aria-pressed={whole} onClick={() => setWhole(true)}>Whole file</button>
         </div>
         <span className="sp" />
@@ -838,7 +906,7 @@ function TextPart({ text, decl, whole, setWhole, change, mistakes, badLine, fix,
         around={around}
         mistakes={inHere}
         bad={badLine === null ? null : badLine - off}
-        label={whole ? 'The whole file as text' : 'This test as text'}
+        label={whole ? 'The whole file as text' : `${part} as text`}
         sessions={sessions}
         goTo={to}
         change={(x) => change([...top, ...x.split('\n'), ...end].join('\n'), 'typing')}

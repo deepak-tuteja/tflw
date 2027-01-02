@@ -751,3 +751,41 @@ dialog::backdrop { background: var(--shade); opacity: 0.75; }
 .nt .pair2 ~ p { margin-top: 14px; }
 nav .file.over > .h { box-shadow: inset 0 0 0 2px var(--amb); border-radius: 8px; }
 nav .h .mo { flex: none; width: 28px; height: 28px; }
+
+/* ---- shared steps ---- */
+.r.sh > small { margin-left: auto; flex: none; color: var(--dim); font-size: 12.5px; }
+.twin { display: block; width: calc(100% - 8px); margin: 4px 4px 8px; padding: 9px 12px; border: 1px solid var(--amb-line); border-radius: 10px; background: var(--amb-bg); font-size: 13.5px; text-align: left; color: var(--amb); }
+.twin b { display: block; color: var(--ink); font-weight: 600; }
+.twin:hover { border-color: var(--amb); }
+.io { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 20px; }
+.io > :is(button, p), .io .menu > button { border: 1px solid var(--line); background: var(--panel); border-radius: 11px; padding: 9px 15px; font-size: 14.5px; text-align: left; height: auto; }
+.io :is(button:hover:enabled) { border-color: var(--edge); }
+.io button:disabled { opacity: 1; color: inherit; cursor: default; }
+.io small { display: block; color: var(--mut); font-size: 13px; }
+.io code { font: 600 14px var(--mono); margin-right: 10px; color: var(--amb); }
+.what { margin: 6px 0 20px; }
+.around { display: flex; align-items: baseline; gap: 12px; width: 100%; margin: 0 0 16px; padding: 10px 16px; border: 1px dashed var(--edge); border-radius: 12px; background: none; text-align: left; font-size: 14px; }
+.around:hover { background: var(--panel2); }
+.around b { font-weight: 600; flex: none; }
+.around span { flex: 1; min-width: 0; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.around small { color: var(--mut); flex: none; }
+.steps + .around { margin-top: 18px; }
+.boxes .said { display: block; flex: 1 1 130px; min-width: 0; }
+.boxes .said small { display: block; color: var(--mut); font-size: 12.5px; margin: 0 0 3px 2px; }
+.boxes .said input { width: 100%; }
+.nt .when { display: grid; gap: 8px; }
+.nt .when label { display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; color: var(--ink); }
+.nt .when label:has(:checked) { border-color: var(--amb); background: var(--amb-bg); }
+.nt .when input { width: 24px; height: 24px; margin: 0; accent-color: var(--amb); flex: none; }
+.when b { font-weight: 600; display: block; }
+.when small { color: var(--mut); font-size: 13.5px; }
+nav mark { background: var(--amb-bg); box-shadow: inset 0 -1px 0 var(--amb); color: inherit; border-radius: 2px; }
+.r.hit { align-items: flex-start; }
+.r.hit > span { white-space: normal; display: block; min-width: 0; overflow-wrap: anywhere; }
+.r.hit .dot { margin-top: 7px; flex: none; }
+.r.hit small { display: block; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mut); font-size: 12.5px; }
+.r.hit code { font: 12px var(--mono); }
+nav .h > small { color: var(--mut); font-weight: 400; }
+nav .tg .lk { opacity: 1; }
+.rw.found { background: var(--amb-bg); }
+.ti.sh { --w: 0; }

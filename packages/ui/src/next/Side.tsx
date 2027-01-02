@@ -5,6 +5,9 @@ import type { Lens } from '../contract';
 import { countsOf, KIND_NAME, KINDS, type Choice, type Test, type TestState } from './model';
 import { Menu, num, plural } from './bits';
 import { MANY } from './Wall';
+import { Search } from './Search';
+import { isAround, titleOf, type Thing } from './shared';
+import type { Twins } from '@tflw/lang';
 
 const SHOWN = 200;
 
@@ -41,6 +44,13 @@ export interface SideProps {
   readonly newIn: (file: string) => void;
   readonly moveFile: (file: string) => void;
   readonly deleteFile: (file: string) => void;
+  readonly things: readonly Thing[];
+  readonly twins: Twins | null;
+  readonly openThing: (t: Thing) => void;
+  readonly openAt: (key: string, line: number) => void;
+  readonly shareTwins: (t: Twins) => void;
+  /** Steps to run before or after the tests of a file. */
+  readonly around: (file: string) => void;
   /** A test of the list was let go on another file. */
   readonly moveTest: (key: string, to: string) => void;
   /** Counts up each time the search is asked for from the keyboard. */
@@ -59,7 +69,7 @@ const fold = (tests: readonly Test[], by: (t: Test) => string): readonly (readon
 };
 const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
 
-export function Side({ tests, current, busy, open, toWall, start, unsaved, find: asked, newIn, moveFile, deleteFile, moveTest }: SideProps): ReactNode {
+export function Side({ tests, current, busy, open, toWall, start, unsaved, find: asked, newIn, moveFile, deleteFile, moveTest, things, twins, openThing, openAt, shareTwins, around }: SideProps): ReactNode {
   const [lens, setLens] = useState<Lens | null>(null);
   const [find, setFind] = useState('');
   const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -73,11 +83,16 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
   const c = countsOf(tests);
   const kinds = useMemo(() => KINDS.filter((k) => tests.some((t) => t.kind === k)), [tests]);
   const q = find.trim().toLowerCase();
-  const shown = useMemo(() => tests.filter((t) => (lens === null || t.kind === lens) && (q === '' || t.name.toLowerCase().includes(q) || t.file.toLowerCase().includes(q))), [tests, lens, q]);
+  const shown = useMemo(() => tests.filter((t) => lens === null || t.kind === lens), [tests, lens]);
   const bad = shown.filter((t) => t.state === 'bad');
   const files = useMemo(() => fold(shown, (t) => t.file), [shown]);
   const folders = useMemo(() => fold(shown, (t) => folderOf(t.file)), [shown]);
-  const here = tests.find((t) => t.key === current)?.file;
+  const thing = things.find((t) => t.key === current);
+  const here = thing === undefined ? tests.find((t) => t.key === current)?.file : isAround(thing) ? thing.file : undefined;
+  const actions = useMemo(() => things.filter((t) => t.kind === 'action'), [things]);
+  const parts = useMemo(() => things.filter((t) => t.kind === 'element'), [things]);
+  const [showShared, setShowShared] = useState(false);
+  const sharedOpen = showShared || actions.some((t) => t.key === current);
 
   useEffect(() => {
     if (asked === 0) return;
@@ -107,9 +122,15 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
   }, [current, folded]);
 
   const row = (t: Test): ReactNode => <Row key={t.key} id={t.key} name={t.name} state={t.state} here={t.key === current} open={open} drag={busy ? null : drag} />;
+  const thingRow = (t: Thing): ReactNode => (
+    <button key={t.key} type="button" className="r sh" data-shared-row={t.id} aria-current={t.key === current || undefined} title={titleOf(t)} onClick={() => openThing(t)}>
+      <span>{titleOf(t)}</span>
+      <small>{isAround(t) ? plural(t.lines.length, 'step') : plural(t.usedBy.length, 'test')}</small>
+    </button>
+  );
   const fileRows = (some: readonly (readonly [string, readonly Test[]])[]): ReactNode =>
     some.map(([file, mine]) => {
-      const isOpen = q !== '' || !shut.has(file);
+      const isOpen = !shut.has(file);
       return (
         <div
           key={file}
@@ -138,11 +159,11 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
             </h3>
             {!busy && <button type="button" className="lk" onClick={() => start({ kind: 'file', file })} aria-label={`Run ${file}`}>Run</button>}
             {!busy && <Menu label={`More for ${file}`} className="mo" sign="⋯" groups={[
-              { items: [{ label: 'New test here', pick: () => newIn(file) }, { label: 'Rename or move…', pick: () => moveFile(file) }] },
+              { items: [{ label: 'New test here', pick: () => newIn(file) }, { label: 'Run this file', pick: () => start({ kind: 'file', file }) }, { label: 'Steps to run before or after…', pick: () => around(file) }, { label: 'Rename or move…', pick: () => moveFile(file) }] },
               { items: [{ label: 'Delete…', bad: true, pick: () => deleteFile(file) }] },
             ]} />}
           </div>
-          {isOpen && <div className="inner">{mine.map(row)}</div>}
+          {isOpen && <div className="inner">{things.filter((t) => t.file === file && isAround(t) && t.kind.startsWith('before')).map(thingRow)}{mine.map(row)}{things.filter((t) => t.file === file && isAround(t) && t.kind.startsWith('after')).map(thingRow)}</div>}
         </div>
       );
     });
@@ -181,15 +202,27 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
           {kinds.map((k) => <button key={k} type="button" aria-pressed={lens === k} onClick={() => setLens(k)}>{KIND_NAME[k]}</button>)}
         </div>
       )}
-      <input ref={box} className="fq" type="search" value={find} placeholder={many ? `Find a test in ${num(tests.length)}` : 'Find a test'} aria-label="Find a test" onChange={(e) => setFind(e.target.value)} />
+      <input ref={box} className="fq" type="search" value={find} placeholder="Find a test, a step or a @tag" aria-label="Find a test, a step or a @tag" onChange={(e) => setFind(e.target.value)} />
       {q !== '' ? (
-        <>
-          {shown.length === 0 && <p className="mut none">No test matches that.</p>}
-          {shown.length > SHOWN && <p className="mut none">{num(shown.length)} match. These are the first {SHOWN}.</p>}
-          {many ? shown.slice(0, SHOWN).map((t) => <div key={t.key}>{row(t)}<small className="in">{t.file}</small></div>) : folders.map(([folder]) => <Folder key={folder} name={folderName(folder)}>{fileRows(files.filter(([f]) => folderOf(f) === folder))}</Folder>)}
-        </>
+        <Search typed={find} tests={shown} all={tests} things={things} current={current} busy={busy} open={open} openAt={openAt} openThing={openThing} start={start} />
       ) : (
         <>
+          {(actions.length + parts.length > 0 || twins !== null) && (
+            <div data-shared-steps>
+              <button type="button" className="r fold" aria-expanded={sharedOpen} onClick={() => setShowShared(!sharedOpen)}>
+                <span>Shared steps</span>
+                {actions.length > 0 && <small>{num(actions.length)}</small>}
+              </button>
+              {sharedOpen && (
+                <div className="inner">
+                  {twins !== null && !busy && <button type="button" className="twin" data-twins onClick={() => shareTwins(twins)}><b>{num(twins.tests)} tests do the same {num(twins.to - twins.from)} steps</b>Share them</button>}
+                  {actions.map(thingRow)}
+                  {parts.length > 0 && <h3 className="h">Names for page parts</h3>}
+                  {parts.map(thingRow)}
+                </div>
+              )}
+            </div>
+          )}
           {bad.length > 0 && <div data-needs><h3 className="h">Needs a look</h3>{bad.slice(0, SHOWN).map(row)}</div>}
           {!many || folders.length < 2
             ? folders.map(([folder]) => <Folder key={folder} name={folderName(folder)}>{fileRows(files.filter(([f]) => folderOf(f) === folder))}</Folder>)

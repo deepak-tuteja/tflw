@@ -37,7 +37,7 @@ test('everything shared is listed with who uses it, also through other steps', (
     ['tests/c.tflw', 'action', 'sign in', 1, 2, ['three']],
   ]);
   const signIn = things[1]!;
-  assert.deepEqual([signIn.takes, signIn.gives, signIn.lines.length], [['email'], 'id', 3]);
+  assert.deepEqual([signIn.takes, signIn.gives, signIn.lines.length, signIn.at], [['email'], 'id', 3, [4, 5, 6]]);
   assert.deepEqual([things[0]!.lines, things[3]!.makes], [['css "#cart"'], ['shop']]);
 });
 

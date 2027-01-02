@@ -1,7 +1,7 @@
 // The steps of a test that can be changed: each is a sentence until it is pressed, and then the same
 // sentence with boxes in it.
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ReportEntry, StepResult } from '../contract';
 import { Coloured, Menu, num, took, type Item } from './bits';
 import { groupOf, isCheck, neighbour, type Statement } from './edit';
@@ -10,6 +10,7 @@ import { changed, partsOf, pathsIn, sourceOf, type Form } from './forms';
 import type { Mistake } from './mistakes';
 import { Inside, kept, Words } from './StepList';
 import type { Place } from './recorded';
+import { Shares } from './SharedParts';
 import type { WrittenCard, WrittenLine } from './written';
 
 export const Ticked = ({ text }: { readonly text: string }): ReactNode => text.split(/`([^`]+)`/).map((s, i) => (i % 2 === 1 ? <code key={i}>{s}</code> : s));
@@ -52,7 +53,7 @@ export function StepForm({ form, set, answer, mistake, fix, done, cancel, pickin
   const box = useRef<HTMLFormElement>(null);
   useEffect(() => {
     const all = box.current!.querySelectorAll<HTMLInputElement>('.boxes input');
-    const to = all[all.length - 1] ?? box.current!.querySelector('select');
+    const to = all[form.shape === 'call' ? 0 : all.length - 1] ?? box.current!.querySelector('select');
     to?.focus();
     if (to instanceof HTMLInputElement) to.select();
     box.current!.scrollIntoView({ block: 'nearest' });
@@ -72,6 +73,8 @@ export function StepForm({ form, set, answer, mistake, fix, done, cancel, pickin
         e.preventDefault();
         if (mistake === null) done();
       }}
+      // The second press of a double click lands on the open form, and would take the cursor out of it.
+      onMouseDown={(e) => (e.target as Element).closest('input, select, button, label, summary') === null && e.preventDefault()}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.stopPropagation();
@@ -86,6 +89,8 @@ export function StepForm({ form, set, answer, mistake, fix, done, cancel, pickin
             <select key={p.name} aria-label={p.label} value={form.of[p.name]} onChange={(e) => set(changed(form, p.name, e.target.value))}>
               {[...new Set([...p.from, form.of[p.name] ?? ''])].map((v) => <option key={v}>{v}</option>)}
             </select>
+          ) : p.said === true ? (
+            <label key={p.name} className="said"><small>{p.label}</small><input value={form.of[p.name] ?? ''} placeholder={p.name === 'as' ? 'nothing' : undefined} autoComplete="off" spellCheck={false} onChange={(e) => set(changed(form, p.name, e.target.value))} /></label>
           ) : (
             <input key={p.name} className={p.short === true ? 'short' : undefined} aria-label={p.label} placeholder={p.label} value={form.of[p.name] ?? ''} list={p.name === 'name' && values.length > 0 ? 'answer-values' : undefined} autoComplete="off" spellCheck={false} onChange={(e) => set(changed(form, p.name, e.target.value))} />
           ),
@@ -148,26 +153,31 @@ export interface EditStepsProps {
   readonly card: { readonly under: number; readonly node: ReactNode } | null;
   /** Opens a window to record in, at the end of the test. */
   readonly record: (() => void) | null;
-  /** Begins picking the steps to share, with this one. */
-  readonly share: (st: number) => void;
+  /** The one that was looked for. */
+  readonly found: number | null;
+  /** Begins picking the steps to share, with this one; null where they are shared already. */
+  readonly share: ((st: number) => void) | null;
   /** While they are picked: which ones are, and what a press on one does. */
   readonly sharing: { readonly has: (st: number) => boolean; readonly press: (st: number) => void } | null;
 }
 
 export function EditSteps(p: EditStepsProps): ReactNode {
   const { cards, body, entry, sel, editing, mistakes, sharing } = p;
+  const shares = useContext(Shares);
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const more = (st: number): readonly { readonly items: readonly Item[] }[] => {
     const check = isCheck(body[st]!.source);
+    const called = shares?.called(body[st]!.source) ?? null;
     const { checks } = groupOf(body, st);
     return [
       { items: [
         { label: 'Edit', pick: () => p.open(st) },
+        ...(called === null ? [] : [{ label: `Open “${called.name}”`, pick: () => shares!.open(called) }]),
         ...(check ? [] : [{ label: 'Add a check', pick: () => p.addCheck(st) }]),
         { label: 'Duplicate', pick: () => p.copy(st) },
         { label: body[st]!.note === '' ? 'Add a note' : 'Edit the note', pick: () => p.note(st) },
-        { label: 'Share these steps…', pick: () => p.share(st) },
+        ...(p.share === null ? [] : [{ label: 'Share these steps…', pick: () => p.share!(st) }]),
       ] },
       { items: [
         ...(neighbour(body, st, -1) === null ? [] : [{ label: 'Move up', pick: () => p.move(st, -1) }]),
@@ -185,7 +195,7 @@ export function EditSteps(p: EditStepsProps): ReactNode {
       <div key={l.st === -1 ? `r${l.at}` : l.st}>
         {l.note !== '' && <p className="memo">{l.note}</p>}
         <div
-          className={`rw ${look}${over === l.st && dragged !== null && dragged !== l.st ? ' over' : ''}${wrong.length > 0 ? ' wrong' : ''}${p.recorded.has(l.st) ? ' rec' : ''}${sharing?.has(l.st) === true ? ' pk' : ''}`}
+          className={`rw ${look}${over === l.st && dragged !== null && dragged !== l.st ? ' over' : ''}${wrong.length > 0 ? ' wrong' : ''}${p.recorded.has(l.st) ? ' rec' : ''}${sharing?.has(l.st) === true ? ' pk' : ''}${p.found === l.st && sel === l.st ? ' found' : ''}`}
           draggable={l.st !== -1 && editing === null && sharing === null}
           onDragStart={(e) => {
             setDragged(l.st);
@@ -244,7 +254,7 @@ export function EditSteps(p: EditStepsProps): ReactNode {
               {c.acts.map((l) => row(l, 'hd', lookOf(l)))}
               {c.subs.filter((s) => c.acts.some((a) => a.st !== -1 && s.line <= body[a.st]!.to)).map((l) => row(l, 'sub', lookOf(c.acts[0]!)))}
               {c.checks.map((l) => [row(l, 'ck', lookOf(l)), ...c.subs.filter((s) => s.line > l.line && s.line <= (body[l.st]?.to ?? 0)).map((s) => row(s, 'sub', lookOf(l)))])}
-              <Inside steps={c.inside} />
+              <Inside steps={c.inside} call={c.acts.at(-1)?.source} />
             </div>
             {entry !== null && editing === null && explains(entry, [...lines.map((l) => l.step), ...c.inside]) && <Why entry={entry} />}
             {own && editing === null && sharing === null && <button type="button" className="ins" data-add-after={lastOwn} aria-label={`Add after line ${body[lastOwn]!.to}`} title="Add here" onClick={() => p.add(lastOwn)}><b>+</b></button>}

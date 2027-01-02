@@ -90,7 +90,7 @@ export function Aside({ steps, at, browser }: { readonly steps: readonly StepRes
       <h2>{title}</h2>
       {shot !== null && <img className="shot" src={`data:image/png;base64,${shot}`} alt="The page this test opened" />}
       {step !== null && <Exchange step={step} />}
-      {shot === null && step === null && <p className="mut">{steps.length === 0 ? 'Run this test to see what it gets back.' : browser ? 'A test that fails keeps a picture of the page here.' : 'This test kept no answer.'}</p>}
+      {shot === null && step === null && <p className="mut">{steps.length === 0 ? 'What comes back is shown here after a run.' : browser ? 'A test that fails keeps a picture of the page here.' : 'This test kept no answer.'}</p>}
     </aside>
   );
 }

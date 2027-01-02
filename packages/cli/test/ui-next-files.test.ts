@@ -1,6 +1,7 @@
 // Files and shared steps on the new page (`M282`, stage 5): what the server answers and does. The
 // planners are asked without a filesystem in `ui-refactor.test.ts`.
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import assert from 'node:assert/strict';
 import { chromium, type Browser } from 'playwright';
 import { UiServer } from '../src/ui-server.js';
 import { startUiCoverage, stopUiCoverage } from './ui-coverage.js';
-import { buildPage, faultsOf, newPageIn, refused, serve, settlesOn } from './ui-next-page.js';
+import { buildPage, execRun, faultsOf, newPageIn, refused, serve, settlesOn } from './ui-next-page.js';
 import { stagedSetup } from '../../../scripts/test-staging.mjs';
 
 const TOKEN = 'files-token';
@@ -364,5 +365,208 @@ test('tests and files are moved, copied and deleted from the page, and come back
     }
   } finally {
     await s.server.close();
+  }
+});
+
+test('the steps of every test can be searched, under the name of the test', async () => {
+  const files = { 'a.tflw': '# pay by card\ntest "one"\n  # pay later\n  log "x"\n  log "Pay now"\n  log "pay again"\n\ntest "pays"\n  log "y"\n', 'bad.tflw': 'test "broken"\n  pay nonsense here\n' };
+  await withProject(files, async (_, call) => {
+    const find = async (q: string): Promise<unknown> => ((await (await call(`/api/find?q=${encodeURIComponent(q)}`)).json()) as { found: unknown }).found;
+    assert.deepEqual(await find('PAY'), [{ file: 'a.tflw', test: 'one', line: 5, text: 'log "Pay now"' }], 'the first step, not a name and not a note');
+    assert.deepEqual([await find(' '), await find('nowhere')], [[], []]);
+  });
+});
+
+test('shared steps have a page: what they take, who uses them, and everything that can be done to them', async () => {
+  const dir = join(scratch, 'shared-page');
+  let total = 200;
+  const shop = createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.statusCode = req.method === 'POST' ? 201 : total;
+    res.end(JSON.stringify({ id: 7, total: 900 }));
+  });
+  await new Promise<void>((done) => void shop.listen(0, '127.0.0.1', done));
+  const files: Readonly<Record<string, string>> = {
+    'tflw.config': `env local default\n  api "http://127.0.0.1:${(shop.address() as { port: number }).port}"\n  web "http://127.0.0.1:1"\n`,
+    'shared/orders.tflw': 'action place order(itemId, qty)\n  api POST /orders body { itemId: {itemId}, qty: {qty} }\n  expect status equals 201\n  capture body.id as id\n  give id\n\naction order total(id)\n  api GET /orders/{id}\n  expect status equals 200\n  capture body.total as total\n  give total\n\naction never used(a)\n  log "{a}"\n',
+    'shared/parts.tflw': 'element basket = button "Basket"\n',
+    'tests/gifts.tflw': 'import "../shared/orders.tflw"\n\nbefore file\n  let who = unique("sam")\n\n@gift\ntest "a gift"\n  let id = place order(3, 1)\n  let total = order total(id)\n  expect {total} equals 900\n\n@gift\ntest "two gifts"\n  let id = place order(4, 2)\n  log "{who} {id}"\n',
+    'tests/plain.tflw': 'test "plain"\n  log "before"\n  api GET /items\n  expect status equals 200\n',
+  };
+  for (const [path, body] of Object.entries(files)) {
+    await mkdir(join(dir, path, '..'), { recursive: true });
+    await writeFile(join(dir, path), body);
+  }
+  const at = (f: string): Promise<string> => readFile(join(dir, f), 'utf8');
+  const asBefore = async (): Promise<void> => { for (const [f, text] of Object.entries(files)) assert.equal(await at(f), text, f); };
+  await execRun(dir);
+  const s = await serve(dir, staticDir);
+  try {
+    for (const colorScheme of ['dark', 'light'] as const) {
+      const p = await newPageIn(browser, { viewport: { width: 1100, height: 800 }, colorScheme, reducedMotion: 'reduce' });
+      await startUiCoverage(p, `next-shared-${colorScheme}`);
+      await p.goto(s.url);
+      const looks = async (what: string): Promise<void> => assert.deepEqual((await faultsOf(p)).faults, [], `${colorScheme} ${what}`);
+      const toast = p.locator('[data-toast]');
+      const says = (what: string): Promise<void> => settlesOn(p, what, () => toast.innerText({ timeout: 500 }).then((t) => t.replace(/\s*Undo\s*✕$/, ''), () => ''), what);
+      const undo = async (): Promise<void> => {
+        await toast.getByRole('button', { name: 'Undo' }).click();
+        await says('Back as it was.');
+        await asBefore();
+      };
+      const open = (): Promise<string | null> => p.locator('[data-shared-page]').getAttribute('data-shared-page');
+      const menu = async (label: string, item: string): Promise<void> => {
+        await p.getByRole('button', { name: label, exact: true }).focus();
+        await p.keyboard.press('Enter');
+        await p.getByRole('menuitem', { name: item }).press('Enter');
+      };
+      const form = p.locator('dialog form');
+
+      // From the wall: what it takes and gives, who uses it, and what it did.
+      await settlesOn(p, 'the wall', () => p.locator('[data-lane="shared"] .ti').evaluateAll((all) => all.map((e) => (e as unknown as { innerText: string }).innerText.replace(/\s+/g, ' '))), ['place order 2 tests use it', 'order total 1 test uses it', 'never used no test uses it']);
+      await looks('wall');
+      await p.locator('[data-lane="shared"] [data-shared-row="place order"]').click();
+      await settlesOn(p, 'the row under its name', () => p.locator('[data-io]').innerText().then((t) => t.replace(/\s+/g, ' ')), 'It takes itemIdqty It gives back id Used by 2 tests');
+      await settlesOn(p, 'what it did', () => p.locator('[data-card="ok"]').count(), 2);
+      await looks('shared page');
+
+      // A new name, by keyboard, in every place.
+      await menu('More for these steps', 'Rename…');
+      await p.keyboard.press('ControlOrMeta+a');
+      await p.keyboard.type('buy');
+      await p.keyboard.press('Enter');
+      await says('Renamed here and in 2 tests.');
+      assert.match(await at('tests/gifts.tflw'), /let id = buy\(3, 1\)[^]*let id = buy\(4, 2\)/);
+      await settlesOn(p, 'the page follows', open, 'buy');
+      await undo();
+      await settlesOn(p, 'and back', open, 'place order');
+
+      // Another value: the tests have to send one.
+      await p.locator('[data-io] button').first().click();
+      await form.getByLabel('Values it takes').fill('itemId, qty, note');
+      assert.equal(await form.getByRole('button', { name: 'Done' }).isDisabled(), true);
+      await form.getByLabel('What should the tests send as note?').fill('a card');
+      await settlesOn(p, 'can be done', () => form.getByRole('button', { name: 'Done' }).isEnabled(), true);
+      await looks('takes');
+      await p.keyboard.press('Enter');
+      await says('Changed here and in 2 tests.');
+      assert.match(await at('tests/gifts.tflw'), /place order\(3, 1, "a card"\)/);
+      assert.match(await at('shared/orders.tflw'), /^action place order\(itemId, qty, note\)/);
+      await undo();
+
+      // To another file.
+      await menu('More for these steps', 'Move to another file…');
+      await p.keyboard.type('new.tflw');
+      await form.getByText('1 file will change so nothing breaks').waitFor();
+      await looks('move');
+      await p.keyboard.press('Enter');
+      await says('Moved to shared/new.tflw, and 1 import line changed with it.');
+      assert.match(await at('shared/new.tflw'), /^action place order/);
+      await undo();
+
+      // In use, so it is put back into the tests instead of deleted; an unused one just goes.
+      await menu('More for these steps', 'Delete…');
+      await form.getByText('These 2 tests use it, and would stop working:').waitFor();
+      await settlesOn(p, 'can be put back', () => form.getByRole('button', { name: 'Put the steps back into 2 tests' }).isEnabled(), true);
+      await looks('still used');
+      await form.getByRole('button', { name: 'Put the steps back into 2 tests' }).click();
+      await says('The steps are back in 2 tests.');
+      assert.doesNotMatch(await at('tests/gifts.tflw') + await at('shared/orders.tflw'), /place order/);
+      await undo();
+      await p.locator('[data-lane="shared"] [data-shared-row="never used"]').click();
+      await p.locator('[data-shared-page="never used"]').waitFor();
+      assert.equal(await p.getByRole('button', { name: 'Run the tests that use it' }).isDisabled(), true);
+      await menu('More for these steps', 'Delete…');
+      await says('Deleted “never used”.');
+      await undo();
+
+      // A test says what runs before it, and leads there.
+      await p.locator('[data-test="a gift"]').click();
+      await settlesOn(p, 'the card', () => p.locator('[data-around]').innerText().then((t) => t.replace(/\s+/g, ' ')), 'Runs first, once makes who 1 step');
+      await looks('a test with steps around it');
+      await p.locator('[data-around]').click();
+      await settlesOn(p, 'the steps', open, 'before file');
+      await looks('steps around');
+      await menu('More for these steps', 'Delete…');
+      await form.getByText('who').first().waitFor();
+      await looks('still needed');
+      await p.keyboard.press('Escape');
+
+      // More of them, through the menu of a file.
+      await menu('More for tests/plain.tflw', 'Steps to run before or after…');
+      await looks('when');
+      await p.keyboard.press('ArrowUp');
+      await p.keyboard.press('Enter');
+      await says('Added, with a first step to change.');
+      await settlesOn(p, 'and opened', open, 'after file');
+      await toast.getByRole('button', { name: 'Undo' }).click();
+      await settlesOn(p, 'back where it was asked', open, 'before file');
+      await asBefore();
+
+      // A name for a part of a page.
+      await p.locator('[data-shared-steps] .fold').click();
+      await p.locator('[data-shared-row="basket"]').click();
+      await form.getByLabel('Where it is on the page').fill('somewhere');
+      await form.getByText('does not say where something is').waitFor();
+      await form.getByLabel('Where it is on the page').fill('button "My basket"');
+      await settlesOn(p, 'can be saved', () => form.getByRole('button', { name: 'Save' }).isEnabled(), true);
+      await looks('page part');
+      await p.keyboard.press('Enter');
+      await says('Saved.');
+      assert.equal(await at('shared/parts.tflw'), 'element basket = button "My basket"\n');
+      await undo();
+
+      // Searching: inside the steps, and by tag.
+      const box = p.locator('.fq');
+      await box.fill('place order');
+      await settlesOn(p, 'where it is', () => p.locator('[data-found]').evaluateAll((all) => all.map((e) => `${e.getAttribute('data-found')} ${e.querySelectorAll('.hit').length}`)), ['Inside tests 2', 'Shared steps and page parts 1']);
+      await looks('search');
+      await p.locator('[data-found="Inside tests"] [data-row="two gifts"]').click();
+      await settlesOn(p, 'at the step', () => p.locator('.rw.found [data-st]').getAttribute('data-st'), '0');
+      await looks('a step that was found');
+      await box.fill('@gi');
+      await settlesOn(p, 'a tag', () => p.locator('[data-found="@gift"]').innerText().then((t) => t.split('\n').slice(0, 2).map((x) => x.trim())), ['@gift', 'Run these 2']);
+      await looks('tags');
+      await box.fill('zzz');
+      await settlesOn(p, 'nothing', () => p.locator('[data-found-nothing]').innerText(), 'Nothing matches “zzz”. It looks in names, files, tags and steps.');
+      await box.fill('');
+
+      // A step that calls them has a box for each value, and asks for the import it needs.
+      await p.locator('[data-row="plain"]').click();
+      await p.locator('[data-test-page="plain"] [data-st="0"]').click();
+      await p.locator('[data-add]').click();
+      await p.keyboard.type('place');
+      await p.keyboard.press('Enter');
+      const call = p.locator('[data-step-form]');
+      await call.getByLabel('itemId').fill('5');
+      await call.getByLabel('qty').fill('2');
+      await call.getByLabel('Keep what it gives as').fill('');
+      await settlesOn(p, 'what it writes', () => call.locator('.writes').innerText(), 'Writes: place order(5, 2)');
+      await looks('call');
+      await p.keyboard.press('Enter');
+      await p.keyboard.press('ControlOrMeta+s');
+      await says('Saved to tests/plain.tflw');
+      assert.match(await at('tests/plain.tflw'), /^import "\.\.\/shared\/orders\.tflw"\n\ntest "plain"\n  log "before"\n  api GET \/items\n  expect status equals 200\n  place order\(5, 2\)\n$/);
+      await writeFile(join(dir, 'tests/plain.tflw'), files['tests/plain.tflw']!);
+      await p.reload();
+
+      // One fails inside them: the test says where, and leads there.
+      total = 500;
+      await p.locator('[data-row="a gift"]').click();
+      await p.getByRole('button', { name: 'Run this test' }).click();
+      await settlesOn(p, 'where it failed', () => p.locator('.why h2').innerText().catch(() => ''), '“order total” failed inside');
+      await looks('failed inside');
+      await p.locator('[data-open-failed]').click();
+      await settlesOn(p, 'the failed step', () => p.locator('[data-shared-page="order total"] .why h2').innerText(), 'Line 9 failed');
+      total = 200;
+      await p.getByRole('button', { name: 'Run the test that uses it' }).click();
+      await settlesOn(p, 'all green on the wall', () => p.locator('[data-sum] .bad').count(), 0);
+      assert.deepEqual(await refused(p), []);
+      await stopUiCoverage(p, staticDir);
+      await p.close();
+    }
+  } finally {
+    await s.server.close();
+    await new Promise((done) => void shop.close(done));
   }
 });

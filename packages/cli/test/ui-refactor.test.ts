@@ -327,6 +327,10 @@ test('the page asks for a new name, other values or the steps back, and hears wh
   assert.deepEqual(back.refusals, []);
   assert.equal(back.files.get('tests/a.tflw'), 'test "a"\n  api POST /login body from "../shared/login.json"\n  log "x"\n');
   assert.match(ask({ op: 'takes', path: 'shared/login.tflw', name: 'sign in', takes: [], gives: null }).refusals.join(), /still uses `who`/);
+  const part = ask({ op: 'place', path: 'shared/parts.tflw', name: 'cart', to: 'basket', place: 'button "Basket"' });
+  assert.deepEqual([part.refusals, part.files.get('shared/parts.tflw')], [[], 'element basket = button "Basket"\n']);
+  assert.match(part.files.get('tests/b.tflw')!, /expect basket is visible/);
+  assert.match(ask({ op: 'place', path: 'shared/parts.tflw', name: 'cart', to: 'cart', place: 'somewhere' }).refusals.join(), /does not say where something is/);
   // A file with a mistake in it that names these steps would be left behind.
   assert.match(ask({ op: 'putBack', path: 'shared/login.tflw', name: 'sign in' }, steps({ 'tests/bad.tflw': 'test "bad"\n  sign in(\n' })).refusals.join(), /a mistake in tests\/bad.tflw/);
 });
