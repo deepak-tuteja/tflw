@@ -12,6 +12,8 @@ export default defineConfig({
     outDir: '../cli/dist/ui',
     emptyOutDir: true,
     sourcemap: false,
+    // Today's page, and the one being built beside it (`tflw ui --next`).
+    rollupOptions: { input: { index: 'index.html', next: 'next.html' } },
   },
   server: { host: '127.0.0.1' },
 });

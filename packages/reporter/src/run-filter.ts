@@ -4,13 +4,13 @@
 // retired `report/.last-run.json`, the record it was first written into (`FU-23`, D250).
 
 /** `undefined` for a full run, so a caller can tell "not narrowed" from "narrowed by nothing". */
-export function describeRunFilter(f: { readonly tags?: readonly string[]; readonly kinds?: readonly string[]; readonly only?: string; readonly failed?: boolean; readonly shard?: string }): string | undefined {
+export function describeRunFilter(f: { readonly tags?: readonly string[]; readonly kinds?: readonly string[]; readonly only?: readonly string[]; readonly failed?: boolean; readonly shard?: string }): string | undefined {
   const parts: string[] = [];
   // `D1330` — a shard is a filter too.
   if (f.shard) parts.push(`--shard ${f.shard}`);
   if (f.tags?.length) parts.push(`--tag ${f.tags.join(',')}`);
   if (f.kinds?.length) parts.push(`--kind ${f.kinds.join(',')}`);
-  if (f.only) parts.push(`--only ${f.only}`);
+  for (const name of f.only ?? []) parts.push(`--only ${name}`);
   if (f.failed) parts.push('--failed');
   return parts.length > 0 ? parts.join(' ') : undefined;
 }

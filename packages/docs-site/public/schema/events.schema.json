@@ -73,6 +73,9 @@
       ]
     },
     {
+      "$ref": "#/$defs/LoadTickEvent"
+    },
+    {
       "type": "object",
       "properties": {
         "type": {
@@ -575,6 +578,102 @@
         "ok"
       ]
     },
+    "LoadTickEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "load:tick"
+        },
+        "test": {
+          "type": "string"
+        },
+        "elapsedMs": {
+          "type": "number"
+        },
+        "plannedMs": {
+          "description": "How long the test is planned to take; `0` when it is a number of iterations.",
+          "type": "number"
+        },
+        "users": {
+          "description": "How many users the plan asks for at this moment; `null` for a test written as a rate.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "iterations": {
+          "type": "number"
+        },
+        "failures": {
+          "type": "number"
+        },
+        "p95": {
+          "description": "The 95th percentile of the iterations that succeeded; `null` before the first one.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "seconds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoadTickSecond"
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoadThresholdResult"
+          }
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "test",
+        "elapsedMs",
+        "plannedMs",
+        "users",
+        "iterations",
+        "failures",
+        "p95",
+        "seconds",
+        "thresholds"
+      ]
+    },
+    "LoadTickSecond": {
+      "type": "object",
+      "properties": {
+        "offsetSeconds": {
+          "type": "number"
+        },
+        "count": {
+          "type": "number"
+        },
+        "failures": {
+          "type": "number"
+        },
+        "p95": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "offsetSeconds",
+        "count",
+        "failures",
+        "p95"
+      ]
+    },
     "LoadWorkloadRampableStage": {
       "type": "object",
       "properties": {
@@ -782,6 +881,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "narrowedBy": {
+          "description": "What kept this run from being the whole suite: the files, tags or test it was asked for, as words (`files named on the command line, --tag smoke`). Absent when it ran everything, so its absence is what lets a reader compare one run with the one before it.",
+          "type": "string"
         },
         "insecure": {
           "description": "True when this run had `insecure true` active (TLS verification disabled) — surfaced as a visible warning in the CLI summary and report header, never silently (decision 78).",

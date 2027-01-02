@@ -78,12 +78,13 @@ test('a below-threshold shared prefix (fewer than 3 steps) is not flagged', () =
   assert.deepEqual(hints, []);
 });
 
-test('a `let` in the middle breaks a window in two — only the eligible sides can match', () => {
+test('a step that opens a block breaks a window in two — only the eligible sides can match', () => {
   const a = `test "a"
   open "/x"
   click button "Start"
   hover button "Start"
-  let id = unique number
+  within css "#a"
+    click button "Inner"
   click button "Finish"
   hover button "Finish"
   scroll to button "Finish"
@@ -92,7 +93,8 @@ test('a `let` in the middle breaks a window in two — only the eligible sides c
   open "/x"
   click button "Start"
   hover button "Start"
-  let id = unique number
+  within css "#a"
+    click button "Inner"
   click button "Finish"
   hover button "Finish"
   scroll to button "Finish"
@@ -150,7 +152,7 @@ test('a window step referencing a variable only bound in the caller (outside the
   // Both tests' `open` step is byte-identical text — `"/products/{bulk100Id}"` — so naive
   // structural matching would cluster them just like the keyword-collision test above. But
   // `bulk100Id` is bound by each test's own preceding `capture`, *outside* the candidate window
-  // (captures can never appear inside one — module doc above) — the variable doesn't exist inside
+  // (the two tests ask different addresses, so no window holds the capture) — the variable doesn't exist inside
   // an extracted action's own scope, so a real `tflw refactor apply` against this exact shape
   // (testFlow-tests' webv2-storefront.tflw, M7 acceptance) produced an action whose first `open`
   // step failed with "unknown variable bulk100Id" the moment it actually ran. The step must be
@@ -170,15 +172,15 @@ test('a window step referencing a variable only bound in the caller (outside the
 const CALLER_BOUND_CHANNELS: readonly (readonly [string, string])[] = [
   [
     'an Interp node in a Value position (carries no braces in the shape)',
-    `test "note alpha"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { order: {orderId}, text: "alpha" }\n  expect status equals 200\n  api GET /notes\n\ntest "note beta"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { order: {orderId}, text: "beta" }\n  expect status equals 200\n  api GET /notes\n`,
+    `test "note alpha"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { order: {orderId}, text: "alpha" }\n  expect status equals 200\n  api GET /notes\n\ntest "note beta"\n  api GET /other\n  capture body.id as orderId\n  api POST /notes body { order: {orderId}, text: "beta" }\n  expect status equals 200\n  api GET /notes\n`,
   ],
   [
     'a StringLit hole, identical in every occurrence so it stays inlined rather than becoming a param',
-    `test "note alpha"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { note: "for order {orderId}", text: "alpha" }\n  expect status equals 200\n  api GET /notes\n\ntest "note beta"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { note: "for order {orderId}", text: "beta" }\n  expect status equals 200\n  api GET /notes\n`,
+    `test "note alpha"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { note: "for order {orderId}", text: "alpha" }\n  expect status equals 200\n  api GET /notes\n\ntest "note beta"\n  api GET /other\n  capture body.id as orderId\n  api POST /notes body { note: "for order {orderId}", text: "beta" }\n  expect status equals 200\n  api GET /notes\n`,
   ],
   [
     'a bare VarRef identifier',
-    `test "note alpha"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { order: orderId, text: "alpha" }\n  expect status equals 200\n  api GET /notes\n\ntest "note beta"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { order: orderId, text: "beta" }\n  expect status equals 200\n  api GET /notes\n`,
+    `test "note alpha"\n  api GET /seed\n  capture body.id as orderId\n  api POST /notes body { order: orderId, text: "alpha" }\n  expect status equals 200\n  api GET /notes\n\ntest "note beta"\n  api GET /other\n  capture body.id as orderId\n  api POST /notes body { order: orderId, text: "beta" }\n  expect status equals 200\n  api GET /notes\n`,
   ],
   [
     'an inline `with each` column, bound by the caller test rather than by a step at all',
@@ -472,6 +474,103 @@ test('`M247-03`: a window whose element is a test file\'s own declaration, or me
   const other = entry('tests/other/parts.tflw', 'element badge = css ".other-badge"\n');
   const b = entry('tests/ui/b.tflw', ELEMENT_FLOW('bob').replace('../shared/parts.tflw', '../other/parts.tflw'));
   assert.equal(detectReuse([one, other, entry('tests/ui/a.tflw', ELEMENT_FLOW('ada')), b]).length, 0, 'two declarations of one name are two sequences');
+});
+
+// ── `M282`: steps that keep a value ─────────────────────────────────────────────────────────────
+
+const BASKETS = `test "a basket for Sam"
+  api POST /baskets body { name: "Sam", lines: 1 }
+  expect status equals 201
+  capture body.id as basketId
+  api GET /baskets/{basketId}
+  expect status equals 200
+
+test "a basket for Ada"
+  api POST /baskets body { name: "Ada", lines: 1 }
+  expect status equals 201
+  capture body.id as basketId
+  log "nothing reads it here"
+`;
+
+/** Applies hint `id` in memory, and gives back every file as the project would have it. */
+function applied(entries: readonly SuiteEntry[], id: string): Map<string, string> {
+  const r = planReuseApply(entries, id, () => null);
+  assert.ok(r.ok, JSON.stringify(r));
+  return new Map([...entries.map((e) => [e.path, e.source] as const), ...r.plan.files]);
+}
+/** No file of it has a variable nothing binds. */
+function allBound(files: ReadonlyMap<string, string>): void {
+  for (const [path, text] of files) {
+    const parsed = parseSource(text);
+    assert.deepEqual(parsed.diagnostics, [], `${path} must parse:\n${text}`);
+    assert.deepEqual(checkUnknownVariables(parsed.program), [], `${path}:\n${text}`);
+  }
+}
+
+test('steps that keep a value give it back, and only the test that reads it keeps it', () => {
+  const entries = [entry('tests/b.tflw', BASKETS)];
+  const [hint, ...more] = detectReuse(entries);
+  assert.equal(more.length, 0);
+  assert.equal(hint!.gives, 'basketId');
+  assert.deepEqual(hint!.occurrences.map((o) => o.keeps), ['basketId', null]);
+  assert.match(hint!.actionSource, /capture body\.id as basketId\n  give basketId\n$/);
+  assert.match(hint!.diffPreview, / in shared\/post-baskets\.tflw \(gives basketId\)\n  = call site: let basketId = post baskets\("Sam"\)\n  = call site: post baskets\("Ada"\)/);
+  const files = applied(entries, hint!.id);
+  assert.match(files.get('tests/b.tflw')!, /  let basketId = post baskets\("Sam"\)\n  api GET \/baskets\/\{basketId\}/);
+  allBound(files);
+});
+
+test('two values read later are more than an action can give back, so the steps are not offered', () => {
+  const t = (n: string): string => `test "${n}"\n  api POST /a\n  capture body.id as id\n  capture body.ref as ref\n  api GET /${n}/{id}\n  log "${n} {ref}"\n`;
+  assert.deepEqual(detectReuse([entry('t.tflw', t('one') + '\n' + t('two'))]), []);
+  // CONTROL: one of them read later, and they are.
+  const u = (n: string): string => `test "${n}"\n  api POST /a\n  capture body.id as id\n  capture body.ref as ref\n  log "${n} {ref}"\n`;
+  assert.deepEqual(detectReuse([entry('t.tflw', u('one') + '\n' + u('two'))]).map((h) => h.gives), ['ref']);
+});
+
+test('a value the steps after each test read is kept, and a name bound again before it is read is not', () => {
+  const t = (n: string, rest = ''): string => `test "${n}"\n  api POST /a\n  expect status equals 201\n  capture body.id as id\n${rest}`;
+  const after = `after\n  api DELETE /a/{id}\n\n`;
+  const entries = [entry('t.tflw', after + t('one') + '\n' + t('two'))];
+  const [hint] = detectReuse(entries);
+  assert.deepEqual(hint!.occurrences.map((o) => o.keeps), ['id', 'id']);
+  allBound(applied(entries, hint!.id));
+  const again = detectReuse([entry('t.tflw', t('one', '  let id = 5\n  log "{id} one"\n') + '\n' + t('two', '  log "two"\n'))]);
+  assert.deepEqual(again.map((h) => h.gives), [null]);
+});
+
+test('what differs between the tests is never an argument when it reads a value the steps make', () => {
+  const t = (n: string): string => `test "${n}"\n  api POST /a\n  expect status equals 201\n  capture body.id as id\n  api PUT /b body { note: "${n} {id}" }\n  expect status equals 200\n`;
+  const entries = [entry('t.tflw', t('one') + '\n' + t('two'))];
+  const hints = detectReuse(entries);
+  assert.ok(hints.every((h) => h.occurrences.every((o) => o.args.every((a) => !a.includes('{id}')))), JSON.stringify(hints.map((h) => h.occurrences)));
+  for (const h of hints) allBound(applied(entries, h.id));
+});
+
+test('a parameter is never called what the steps themselves keep', () => {
+  const t = (n: string, v: number): string => `test "${n}"\n  let id = ${v}\n  api GET /a/{id}\n  expect status equals 200\n`;
+  const [hint] = detectReuse([entry('t.tflw', t('one', 1) + '\n' + t('two', 2))]);
+  assert.match(hint!.actionSource, /^action get a\(id2\)\n  let id = \{id2\}$/m);
+});
+
+test('lines of `let` alone are names, not steps worth sharing', () => {
+  const t = (n: string): string => `test "${n}"\n  let a = 1\n  let b = 2\n  let c = 3\n  log "${n}"\n`;
+  assert.deepEqual(detectReuse([entry('t.tflw', t('one') + '\n' + t('two'))]), []);
+});
+
+test('steps that call shared steps import them, and a call to the test file\'s own is not offered', () => {
+  const shared = entry('shared/orders.tflw', `action place order(n)\n  api POST /orders body { n: {n} }\n  capture body.id as id\n  give id\n`);
+  const t = (n: string, k: number): string => `test "${n}"\n  let id = place order(${k})\n  api GET /orders/{id}\n  expect status equals 200\n`;
+  const entries = [shared, entry('tests/t.tflw', `import "../shared/orders.tflw"\n\n${t('one', 1)}\n${t('two', 2)}`)];
+  const [hint] = detectReuse(entries);
+  assert.match(hint!.actionSource, /^import "\.\/orders\.tflw"\n\naction /);
+  allBound(applied(entries, hint!.id));
+  const own = entry('tests/t.tflw', `action place order(n)\n  api POST /orders body { n: {n} }\n  capture body.id as id\n  give id\n\n${t('one', 1)}\n${t('two', 2)}`);
+  assert.deepEqual(detectReuse([own]), []);
+  // The steps before such a call can still be shared, without it.
+  const call = (n: string): string => `test "${n}"\n  api GET /a\n  expect status equals 200\n  api GET /b\n  mine()\n`;
+  const some = detectReuse([entry('t.tflw', `action mine()\n  log "x"\n\n${call('one')}\n${call('two')}`)]);
+  assert.deepEqual(some.map((h) => h.length), [3]);
 });
 
 test('the line after the steps stays, whatever the last of them has under it', () => {

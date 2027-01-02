@@ -277,18 +277,18 @@ review of a suite sees its code without opening every file.
 
 `tflw run --no-helpers` refuses every `use` for that run, whatever this directive allows.
 
-## How many runs the page keeps: `runs keep`
+## How many runs are kept: `runs keep` {#how-many-runs-the-page-keeps-runs-keep}
 
-`tflw ui` lists the runs you start from it, and forgets the oldest one that has ended once the list
-is full. Fifty by default; one line changes it:
+Every run is kept in `report/runs/`, and the oldest is deleted once there are more than fifty. Runs of
+everything and runs of a part (one test, a tag, a file, or a run you stopped) are counted apart, so an
+afternoon of small runs never pushes out a full one. One line changes the number of each:
 
 ```tflw-config fragment
 runs keep 20
 ```
 
-It bounds the page's list and nothing else — every run still writes its own report directory, and
-this never deletes one. The page reads it at each run, so an edit in the Config tab applies to the
-next run.
+`tflw ui` remembers as many of the runs you start from it. The number is read at each run, so a change
+applies to the next one.
 
 ## Overriding `workers` for one test — `parallel` and `sequential`
 

@@ -119,6 +119,9 @@ export function redactEvent(event: RunEvent, redactor: Redactor): RunEvent {
       return { ...event, name: redactor.redact(event.name) };
     case 'step:end':
       return { ...event, test: redactor.redact(event.test), step: redactStepResult(event.step, redactor) };
+    // A threshold's label can carry an endpoint's own label, which an author typed.
+    case 'load:tick':
+      return { ...event, test: redactor.redact(event.test), thresholds: event.thresholds.map((t) => ({ ...t, label: redactor.redact(t.label) })) };
     // M88d (`B3-11`): `result` is a `ReportEntry` now — a workload test emits a pair like any
     // other test, and its result has metrics where a functional one has steps. Same dispatch
     // `redactReport` already makes over `report.tests`, reusing the same helper.

@@ -112,9 +112,10 @@ test('a back-off warning on its own is untouched — the ordinary case reads exa
 test('describeRunFilter renders each filter as the user typed it', () => {
   assert.equal(describeRunFilter({ tags: ['smoke'] }), '--tag smoke');
   assert.equal(describeRunFilter({ tags: ['smoke', 'auth'] }), '--tag smoke,auth');
-  assert.equal(describeRunFilter({ only: 'checkout' }), '--only checkout');
+  assert.equal(describeRunFilter({ only: ['checkout'] }), '--only checkout');
+  assert.equal(describeRunFilter({ only: ['checkout', 'sign in'] }), '--only checkout --only sign in');
   assert.equal(describeRunFilter({ failed: true }), '--failed');
-  assert.equal(describeRunFilter({ tags: ['smoke'], only: 'checkout', failed: true }), '--tag smoke --only checkout --failed');
+  assert.equal(describeRunFilter({ tags: ['smoke'], only: ['checkout'], failed: true }), '--tag smoke --only checkout --failed');
 });
 
 test('an unfiltered run has no filter at all — not an empty string', () => {

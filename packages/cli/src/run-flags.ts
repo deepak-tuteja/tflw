@@ -32,7 +32,7 @@ export const RUN_FLAGS: readonly RunFlag[] = [
   { flag: '--seed', key: 'seedRaw', shape: 'value', subject: 'browser', label: 'seed', hint: 'the random seed a run replays — the one a failed run printed' },
   { flag: '--now', key: 'nowRaw', shape: 'value', subject: 'always', label: 'now', hint: 'the instant `now` and `today` read, as an ISO date-time' },
   { flag: '--tag', key: 'tagRaw', shape: 'value', subject: 'cli' },
-  { flag: '--only', key: 'only', shape: 'value', subject: 'cli' },
+  { flag: '--only', key: 'only', shape: 'list', subject: 'cli' },
   // `M254` (`D1403`): the page's kind chip narrows a run to exactly the rows it shows, so the CLI
   // carries the same narrowing — the page runs nothing a terminal cannot (`D1051`).
   { flag: '--kind', key: 'kindRaw', shape: 'value', subject: 'cli' },

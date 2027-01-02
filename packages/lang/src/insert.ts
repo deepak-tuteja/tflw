@@ -1054,6 +1054,13 @@ function moveSteps(text: string, declarations: readonly Declaration[], index: nu
   return { ok: true, text: out.formatted };
 }
 
+/** The text of one declaration as the file has it: its note, its tags, its table, its steps and the
+ *  comments among them. What `removeDecl` takes out, so the two halves of a move agree (`M282`). */
+export function declarationText(source: string, decl: Declaration): string {
+  const { from, to } = lineRun(source, new Map(lex(source).lines.map((r) => [r.line, { kind: r.kind as string }])), decl.span, 1);
+  return source.split('\n').slice(from - 1, to - 1).join('\n');
+}
+
 function removeDeclaration(text: string, declarations: readonly Declaration[], index: number): InsertResult {
   const decl = declarations[index];
   if (!decl) return { ok: false, reason: `this file has no declaration ${index}` };

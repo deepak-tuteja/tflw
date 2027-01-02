@@ -1548,6 +1548,54 @@ test('`tflw --help` mentions `tflw refactor apply`, and `tflw refactor --help` g
   assert.match(own.stdout, /tflw refactor apply <id>/);
 });
 
+test('`tflw refactor rename` renames shared steps in every file, and refuses without writing (`M282`)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-refactor-rename-'));
+  try {
+    await mkdir(join(dir, 'shared'), { recursive: true });
+    await mkdir(join(dir, 'tests'), { recursive: true });
+    await writeFile(join(dir, 'tflw.config'), `env local default\n  api "http://127.0.0.1:1"\n`, 'utf8');
+    await writeFile(join(dir, 'shared', 'say.tflw'), `action say hello()\n  log "hello"\n`, 'utf8');
+    await writeFile(join(dir, 'tests', 'a.tflw'), `import "../shared/say.tflw"\n\n# say hello, in a comment\ntest "say hello"\n  say hello()\n  say hello()\n`, 'utf8');
+    const at = (f: string): Promise<string> => readFile(join(dir, f), 'utf8');
+    const rename = (...args: string[]) => execFileAsync('node', [cliEntry, 'refactor', 'rename', ...args], { cwd: dir });
+    const refuses = async (args: string[], says: RegExp): Promise<void> => {
+      await assert.rejects(rename(...args), (e: unknown) => (e as { code?: number }).code === 2 && says.test((e as { stderr: string }).stderr), args.join(' '));
+      assert.match(await at('shared/say.tflw'), /^action say hello\(\)$/m);
+      assert.match(await at('tests/a.tflw'), /  say hello\(\)\n  say hello\(\)/);
+    };
+    await refuses(['say hello'], /usage: tflw refactor rename/);
+    await refuses(['say helo', 'greet'], /is called `say helo`\. Did you mean `say hello`\?/);
+    await refuses(['say hello', 'open hello'], /`open hello` cannot be a name here/);
+    await refuses(['say hello', 'greet', 'tests/a.tflw'], /in tests\/a\.tflw/);
+
+    const { stdout } = await rename('say hello', 'greet them');
+    assert.equal(stdout, 'renamed `action say hello` to `greet them` in shared/say.tflw\n  used 2 times: tests/a.tflw\n');
+    assert.equal(await at('tests/a.tflw'), `import "../shared/say.tflw"\n\n# say hello, in a comment\ntest "say hello"\n  greet them()\n  greet them()\n`);
+    const { stdout: after } = await execFileAsync('node', [cliEntry, 'run', '--no-color'], { cwd: dir });
+    assert.match(after, /1\/1 passed/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('steps that keep a value are shared, and the suite still passes (`M282`)', async () => {
+  await withOrdersServer(async (baseUrl) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-refactor-keeps-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      const t = (name: string): string => `test "${name}"\n  api POST /orders body { name: "${name}", qty: 3 }\n  expect status equals 201\n  capture status as made\n  expect {made} equals 201\n  log "${name} {made}"\n`;
+      await writeFile(join(dir, 'orders.tflw'), `${t('Widget')}\n${t('Gadget')}`, 'utf8');
+      const { stdout: applied } = await execFileAsync('node', [cliEntry, 'refactor', 'apply', 'RF001'], { cwd: dir });
+      assert.match(applied, /applied RF001/);
+      assert.match(await readFile(join(dir, 'orders.tflw'), 'utf8'), /  let made = post orders\("Widget"\)\n  log "Widget \{made\}"/);
+      const { stdout } = await execFileAsync('node', [cliEntry, 'run', '--no-color'], { cwd: dir });
+      assert.match(stdout, /2\/2 passed/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 test('`tflw refactor apply` extracts a real duplicated API flow, and the rewritten suite still runs green (M6, P#2)', async () => {
   await withOrdersServer(async (baseUrl) => {
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-refactor-apply-'));
@@ -3170,6 +3218,28 @@ test('`tflw run --only "<name>"` runs exactly that one test, across whichever fi
   });
 });
 
+test('`--only` given twice runs both tests, and a name that is no test is refused beside one that is', async () => {
+  await withFixtureServer(async (baseUrl) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-only-two-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      const body = '  api GET /health\n  expect status equals 200\n';
+      await writeFile(join(dir, 'a.tflw'), `test "one"\n${body}\n@smoke\ntest "two"\n${body}`, 'utf8');
+      await writeFile(join(dir, 'b.tflw'), `test "three"\n${body}`, 'utf8');
+      const run = (...args: string[]): Promise<{ stdout: string }> => execFileAsync('node', [cliEntry, 'run', ...args, '--no-color'], { cwd: dir });
+
+      const { stdout } = await run('--only', 'two', '--only=three');
+      assert.match(stdout, /2\/2 passed/);
+      assert.doesNotMatch(stdout, /✓ one/);
+      // `three` exists, so a tag it does not carry narrows the run and is no mistake.
+      assert.match((await run('--only', 'two', '--only', 'three', '--tag', 'smoke')).stdout, /1\/1 passed/);
+      await assert.rejects(run('--only', 'two', '--only', 'thre'), (e: unknown) => (e as { code?: number }).code === 2 && /no test anywhere is named `thre`/.test((e as { stderr: string }).stderr));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 test('`tflw run --only` matching no test anywhere is a usage error, not a silent 0-test green run (P#46)', async () => {
   await withFixtureServer(async (baseUrl) => {
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-only-zero-'));
@@ -3462,6 +3532,31 @@ test('`D1414`: a `--no-keep` run does not move what `--failed` replays — the s
       // …and that kept run passes it, so the next `--failed` has nothing left to replay.
       const after = await execFileAsync('node', [cliEntry, 'run', '--failed', '--no-color'], { cwd: dir });
       assert.match(after.stdout, /no test is failing in the kept runs — running the full suite/);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test('`--failed` finds a failing table row, whose name in the report is not the one in the file', async () => {
+  await withFixtureServer(async (baseUrl) => {
+    const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-failed-row-'));
+    try {
+      await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      // In a folder, because the report and the file system spell that differently on Windows.
+      await mkdir(join(dir, 'tests'));
+      await writeFile(
+        join(dir, 'tests', 'a.tflw'),
+        `with each\n  | want |\n  | 200  |\n  | 999  |\ntest "answers {want}"\n  api GET /health\n  expect status equals {want}\n\ntest "answers 200 too"\n  api GET /health\n  expect status equals 200\n\ntest "never answers"\n  api GET /health\n  expect status equals 998\n`,
+        'utf8',
+      );
+      await assert.rejects(execFileAsync('node', [cliEntry, 'run', '--no-color'], { cwd: dir }));
+      const replay = (await execFileAsync('node', [cliEntry, 'run', '--failed', '--no-color'], { cwd: dir }).then(withCode).catch((e) => e as CliOutcome)).stdout;
+      assert.match(replay, /re-running 2 tests whose last run failed/);
+      // The row comes back with its table, because a test is run whole; the passing test does not.
+      assert.match(replay, /✗ answers 999/, 'the row that failed ran again, beside another test that failed');
+      assert.match(replay, /✗ never answers/);
+      assert.doesNotMatch(replay, /answers 200 too/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

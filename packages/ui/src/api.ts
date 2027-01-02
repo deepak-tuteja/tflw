@@ -1,5 +1,6 @@
 // The page's only door to the server (`M192` U2): one function per route, and the stream.
 
+import type { SharedThing, Twins } from '@tflw/lang';
 import type { EndEvent, HistoryView, ProjectView, ReportDir, RunEvent, RunRecord, RunReport, RunRequest, UnconfiguredView } from './contract';
 
 /**
@@ -42,7 +43,13 @@ export async function initProject(door: string): Promise<{ ok: boolean; created:
 export const getRuns = () => getJson<RunRecord[]>('/api/runs');
 export const getReports = () => getJson<ReportDir[]>('/api/reports');
 /** `M249` `B` — every kept run's verdicts per test (`GET /api/history`). */
+export const getShared = () => getJson<{ readonly things: readonly SharedThing[]; readonly twins: Twins | null }>('/api/shared');
+/** The first step of a test that has the words in it. */
+export interface Inside { readonly file: string; readonly test: string; readonly line: number; readonly text: string }
+export const findInside = (q: string) => getJson<{ readonly found: readonly Inside[] }>(`/api/find?q=${encodeURIComponent(q)}`);
 export const getHistory = () => getJson<HistoryView>('/api/history');
+/** The newest kept run's id, or null: whether the history is worth reading again. */
+export const getNewest = () => getJson<{ readonly id: string | null }>('/api/history/newest');
 export const getResults = (reportId: string) => getJson<RunReport>(`/api/reports/${encodeURIComponent(reportId)}/results.json`);
 export const reportFileUrl = (reportId: string, file: string) => `/api/reports/${encodeURIComponent(reportId)}/${file}`;
 
@@ -61,13 +68,14 @@ export const getFile = (path: string) => getJson<FileView>(`/api/file?path=${enc
  *
  * The server refuses three things and each needs different words from the page, so the refusal
  * comes back whole rather than as a thrown string: `409` the file moved under us, `422` the text
- * does not parse (with the diagnostic's code and line), `422` it is not formatted.
+ * does not parse (with the diagnostic's code and line), `422` it is not formatted. `asWritten` asks it
+ * not to look at the text, for a person who typed it themselves.
  */
-export async function putFile(path: string, text: string, ifMatch: string | null): Promise<{ ok: true; etag: string } | { ok: false; status: number; error: string; code?: string; line?: number }> {
+export async function putFile(path: string, text: string, ifMatch: string | null, asWritten = false): Promise<{ ok: true; etag: string } | { ok: false; status: number; error: string; code?: string; line?: number }> {
   const res = await fetch('/api/file', authed({
     method: 'PUT',
     headers: { 'content-type': 'application/json', ...(ifMatch === null ? {} : { 'if-match': ifMatch }) },
-    body: JSON.stringify({ path, text }),
+    body: JSON.stringify({ path, text, ...(asWritten ? { asWritten } : {}) }),
   }));
   const body = (await res.json()) as { etag?: string; error?: string; code?: string; line?: number };
   if (res.ok && body.etag) return { ok: true, etag: body.etag };
@@ -189,7 +197,7 @@ export async function dropScratch(ifMatch: string | null): Promise<{ ok: true; r
  */
 export function pickLocators(
   path: string,
-  on: { line: (text: string) => void; problem: (text: string) => void; end: () => void },
+  on: SessionEvents,
 ): () => void {
   return sessionStream('/api/pick', path, on, 'the pick session could not be started');
 }
@@ -204,19 +212,23 @@ export function pickLocators(
  */
 export function recordActions(
   path: string,
-  on: { line: (text: string) => void; problem: (text: string) => void; end: () => void },
+  on: SessionEvents,
 ): () => void {
   return sessionStream('/api/record', path, on, 'the recording could not be started');
 }
 
-function sessionStream(
-  route: string,
-  path: string,
-  on: { line: (text: string) => void; problem: (text: string) => void; end: () => void },
-  refusal: string,
-): () => void {
+/** What a window tells the page: its id first, then a line at a time, and what went wrong. */
+export interface SessionEvents {
+  readonly line: (text: string) => void;
+  readonly problem: (text: string) => void;
+  readonly end: () => void;
+  readonly session?: (id: string) => void;
+}
+
+function sessionStream(route: string, path: string, on: SessionEvents, refusal: string): () => void {
   const source = new EventSource(withToken(`${route}?path=${encodeURIComponent(path)}`));
   source.onmessage = (m: MessageEvent<string>) => on.line(JSON.parse(m.data) as string);
+  source.addEventListener('session', (m) => on.session?.(JSON.parse((m as MessageEvent<string>).data) as string));
   source.addEventListener('problem', (m) => on.problem(JSON.parse((m as MessageEvent<string>).data) as string));
   source.addEventListener('end', () => {
     source.close();
@@ -236,6 +248,18 @@ function sessionStream(
   };
 }
 
+/** One word to an open window: the next press is a check, or an action again, or this is the end.
+ *  Whether it was still there to hear it. */
+export async function tellSession(id: string, say: 'check' | 'act' | 'stop'): Promise<boolean> {
+  return (await fetch('/api/session', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, say }) }))).ok;
+}
+
+/** Downloads the browser tflw drives. It takes as long as it takes. */
+export async function installBrowsers(): Promise<{ readonly ok: boolean; readonly said: string }> {
+  const res = await fetch('/api/install-browsers', authed({ method: 'POST' }));
+  return res.ok ? ((await res.json()) as { ok: boolean; said: string }) : { ok: false, said: await res.text() };
+}
+
 export async function startRun(request: RunRequest): Promise<RunRecord> {
   const res = await fetch('/api/run', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) }));
   if (!res.ok) throw new Error(`POST /api/run: ${res.status} ${await res.text()}`);
@@ -253,8 +277,9 @@ export async function getStderr(id: string): Promise<string> {
 /** The run's stream: every line the child wrote (replayed first, then live), and the server's
  * `end`. Returns the unsubscribe. A line that is not JSON is the child's own noise and is passed
  * to `onNoise` rather than dropped — the page shows what the terminal would have. */
-export function subscribe(id: string, on: { event: (e: RunEvent) => void; noise: (line: string) => void; end: (e: EndEvent) => void }): () => void {
+export function subscribe(id: string, on: { /** The stream opened, or opened again after a break: what follows starts from the first line. */ open?: () => void; event: (e: RunEvent) => void; noise: (line: string) => void; end: (e: EndEvent) => void }): () => void {
   const source = new EventSource(withToken(`/api/runs/${encodeURIComponent(id)}/events`));
+  source.onopen = () => on.open?.();
   source.onmessage = (m: MessageEvent<string>) => {
     try {
       on.event(JSON.parse(m.data) as RunEvent);
@@ -298,7 +323,27 @@ export interface RefactorPlan {
   readonly edits: readonly PlanEdit[];
   readonly removes: readonly string[];
   readonly refusals: readonly string[];
-  readonly recovery?: 'tracked' | 'untracked' | 'unknown';
+  readonly recovery?: 'tracked' | 'changed' | 'untracked' | 'unknown';
+}
+
+// ── `M282` — what the new page does to files at once ───────────────────────────────────────────
+
+/** What doing it would do, for the page to show; nothing is written. */
+export async function plan<T>(ask: { readonly op: string }): Promise<T> {
+  const res = await fetch('/api/arrange', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask }) }));
+  const body = (await res.json()) as T & { error?: string };
+  if (!res.ok) throw new Error(body.error ?? `${res.status}`);
+  return body;
+}
+/** Does it. `undo` takes it back, for as long as nothing else was done after it. */
+export async function arrange(ask: { readonly op: string }): Promise<{ readonly undo: string } | { readonly error: string }> {
+  const res = await fetch('/api/arrange', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ask, write: true }) }));
+  const body = (await res.json()) as { undo?: string; error?: string };
+  return res.ok && body.undo !== undefined ? { undo: body.undo } : { error: body.error ?? `${res.status}` };
+}
+export async function undo(id: string): Promise<{ readonly error: string } | null> {
+  const res = await fetch('/api/undo', authed({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) }));
+  return res.ok ? null : { error: ((await res.json()) as { error?: string }).error ?? `${res.status}` };
 }
 
 export const planDelete = (path: string) => getJson<RefactorPlan>(`/api/refactor?op=delete&path=${encodeURIComponent(path)}`);

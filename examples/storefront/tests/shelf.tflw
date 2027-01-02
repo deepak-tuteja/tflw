@@ -1,10 +1,11 @@
 # Reading the order page — the four gestures a visitor makes before they have decided anything.
 #
-# `/order` is the one page in this shop with controls on it, and the reason it exists is worth
-# stating where a reader will meet it: the rest of the storefront is two documents and a form,
-# which is enough for `open`, `click` and `expect text` and for nothing else. Nineteen of the
-# twenty-two browser statements tflw can write had no surface here at all, so the corpus could not
-# hold them and the docs photographed a test using three of them (`M234`).
+# `/order` is the page of this shop that has controls on it: fields, a list to choose from, boxes to
+# tick, things to drag. The rest is two documents and a form, which is enough for `open`, `click`
+# and `expect text`.
+#
+# The tests below use what a visitor uses first: looking, searching, pointing at something and
+# scrolling down.
 
 @catalogue @functional
 test "the shelf page is what a first visit looks like"

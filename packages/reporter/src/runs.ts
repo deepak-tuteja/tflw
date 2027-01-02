@@ -15,7 +15,7 @@
 // Ids are the run's `startedAt` with `:` and `.` replaced, so a directory listing sorts in time
 // order and pruning is "drop the smallest names". A second run in the same millisecond gets `-2`.
 
-import { cp, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { RUN_OWNED_CONDITIONAL_MEMBERS } from './report-dir.js';
 import { ARTIFACT_CONTRACT } from './artifact-contract.js';
@@ -44,16 +44,26 @@ export interface KeptRun {
   readonly id: string;
   /** Relative to the report directory: `runs/<id>`. */
   readonly dir: string;
-  /** Kept runs removed to stay within `keep`, oldest first. */
+  /** Kept runs removed to stay within the two counts, oldest first. */
   readonly pruned: readonly string[];
 }
 
 /**
- * Copy the run just written into `report/runs/<id>/` and prune to the newest `keep`. `id` is the
+ * In a kept run that did not run the whole suite, and in no other. Runs of everything and runs of a
+ * part are counted apart when the oldest are forgotten: otherwise fifty runs of one test, an
+ * afternoon's work, would push out every run that says how the suite was doing. `results.json` says
+ * it too (`narrowedBy`), but it can be megabytes, and this is asked of every kept run after each run.
+ */
+export const PART_MARKER = '.part';
+const RESULTS = 'results.json';
+
+/**
+ * Copy the run just written into `report/runs/<id>/` and prune to the newest `keep` of its sort:
+ * `part` says it ran less than the whole suite, or was stopped. `id` is the
  * caller's when it has one (the page's server names its runs before they start), else derived from
  * `startedAt`. `keep < 1` keeps nothing and prunes nothing — the history is left as it was.
  */
-export async function keepRun(reportDir: string, opts: { readonly startedAt: string; readonly keep: number; readonly id?: string }): Promise<KeptRun | null> {
+export async function keepRun(reportDir: string, opts: { readonly startedAt: string; readonly keep: number; readonly id?: string; readonly part?: boolean }): Promise<KeptRun | null> {
   if (opts.keep < 1) return null;
   const root = resolve(reportDir);
   const runsRoot = join(root, RUNS_DIR);
@@ -62,26 +72,36 @@ export async function keepRun(reportDir: string, opts: { readonly startedAt: str
   for (let n = 2; await exists(join(runsRoot, id)); n++) id = `${base}-${n}`;
   const dest = join(runsRoot, id);
   await mkdir(dest, { recursive: true });
-  for (const member of [...RUN_OWNED_MEMBERS, ...RUN_OWNED_CONDITIONAL_MEMBERS]) {
-    const name = member.replace(/\/$/, '');
+  if (opts.part) await writeFile(join(dest, PART_MARKER), '');
+  // `results.json` last: a reader takes a run that has it for a run that is all there.
+  const members = [...RUN_OWNED_MEMBERS, ...RUN_OWNED_CONDITIONAL_MEMBERS].map((m) => m.replace(/\/$/, ''));
+  for (const name of [...members.filter((m) => m !== RESULTS), RESULTS]) {
     if (await exists(join(root, name))) await cp(join(root, name), join(dest, name), { recursive: true });
   }
   const pruned = await pruneRuns(root, opts.keep);
   return { id, dir: `${RUNS_DIR}/${id}`, pruned };
 }
 
-/** Remove the oldest kept runs beyond `keep`. Only directories count, so a stray file is left. */
+/** The newest `keep` runs of everything and the newest `keep` runs of a part, newest first. */
+export async function newestRuns(reportDir: string, keep: number): Promise<string[]> {
+  const ids = await listKeptRuns(reportDir);
+  const part = await Promise.all(ids.map((id) => exists(join(resolve(reportDir), RUNS_DIR, id, PART_MARKER))));
+  const left = { whole: keep, part: keep };
+  return ids.filter((_, i) => left[part[i] ? 'part' : 'whole']-- > 0);
+}
+
+/** Remove the kept runs `newestRuns` leaves out. Only directories count, so a stray file is left. */
 export async function pruneRuns(reportDir: string, keep: number): Promise<string[]> {
-  const runsRoot = join(resolve(reportDir), RUNS_DIR);
-  let ids: string[];
-  try {
-    ids = (await readdir(runsRoot, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name).sort();
-  } catch {
-    return [];
-  }
-  const drop = ids.slice(0, Math.max(0, ids.length - keep));
-  for (const id of drop) await rm(join(runsRoot, id), { recursive: true, force: true });
+  const stay = new Set(await newestRuns(reportDir, keep));
+  const drop = (await listKeptRuns(reportDir)).filter((id) => !stay.has(id)).reverse();
+  for (const id of drop) await rm(join(resolve(reportDir), RUNS_DIR, id), { recursive: true, force: true });
   return drop;
+}
+
+/** The newest kept run that is all there, or null. Cheap enough to ask every second. */
+export async function newestRun(reportDir: string): Promise<string | null> {
+  for (const id of await listKeptRuns(reportDir)) if (await exists(join(resolve(reportDir), RUNS_DIR, id, RESULTS))) return id;
+  return null;
 }
 
 /** Kept run ids, newest first. */

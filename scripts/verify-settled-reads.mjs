@@ -79,11 +79,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-// The two page gates. Both drive a live React page through Playwright; no other suite in the repo
+// The page gates. Each drives a live React page through Playwright; no other suite in the repo
 // reads a re-rendering document.
 const FILES = [
   'packages/cli/test/ui-page.test.ts',
   'packages/cli/test/ui-appearance.test.ts',
+  'packages/cli/test/ui-next-change.test.ts',
+  'packages/cli/test/ui-next-see.test.ts',
+  'packages/cli/test/ui-next-understand.test.ts',
 ];
 
 // Playwright reads that resolve once. `url` and `title` are here for clause 3 — `page.url()` is

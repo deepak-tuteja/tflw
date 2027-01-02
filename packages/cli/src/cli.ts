@@ -8,6 +8,7 @@
 //   → for each .tflw: parseSource (abort on diagnostics) → runProgram (shared Redactor)
 //   → writeReport(report.html) + writeJunitXml + renderCliSummary → exit code (0 pass / 1 test failure / 2 usage).
 
+import { createInterface } from 'node:readline';
 import { readFile, readdir, writeFile, access, mkdir, stat } from 'node:fs/promises';
 import { watch as fsWatch, existsSync, readFileSync, statSync, realpathSync, mkdirSync, openSync, writeSync, closeSync, writeFileSync, unlinkSync } from 'node:fs';
 // M92b (`B6-09`) — `install-browsers` resolves the consumer's own `playwright` instead of letting
@@ -22,18 +23,21 @@ import { DOCTOR_FLAGS, inShard, parseShard, readRunFlags, tagsKeep } from './run
 import { parseHeader, reportToOtlp } from './otlp.js';
 import { UiServer, parseUiArgs, openInBrowser, SCRATCH_PATH, PLAY_SCRATCH } from './ui-server.js';
 import { buildStamp, getVersion, type BuildStamp } from './buildStamp.js';
-import { recordedLine } from './record.js';
+import { inForeground, passwordSecret, recordedLine } from './record.js';
 import { writeExample } from './example.js';
 import { upgrade } from './upgrade.js';
 import {
   parseSource,
   parseConfigSource,
+  requiredEnvByEnv,
+  topLevelRequiredEnv,
   renderDiagnostics,
   checkProgram,
   identityCensus,
   suggest,
   detectReuse,
   detectElementReuse,
+  planRename,
   planReuseApply,
   collectMigrations,
   applyMigrations,
@@ -41,6 +45,7 @@ import {
   LENSES,
   lensesOfTest,
   lensesOfCrawl,
+  writtenNameOf,
   SPEC_MANIFEST_VERSION,
   specConstructs,
   type Program,
@@ -120,7 +125,7 @@ import {
   type SelfDiagnosis,
   formatDurationMs,
 } from '@tflw/runtime';
-import { spawn, fork, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, fork, type ChildProcess } from 'node:child_process';
 import {
   writeReport,
   writeRepros,
@@ -730,11 +735,17 @@ async function recordCommand(argv: string[]): Promise<number> {
   });
   let interrupted = false;
   let session: RecordSessionHandle | undefined;
+  /* What was typed last is waiting for a next event, and there will not be one. Bounded, because a
+     page that hangs must not keep Ctrl+C from working. */
+  const end = async (): Promise<void> => {
+    await Promise.race([session?.finish(), new Promise((res) => setTimeout(res, 1500).unref())]).catch(() => undefined);
+    await session?.close();
+    resolveClosed();
+  };
   const onSigint = (): void => {
     if (interrupted) process.exit(EXIT_ABORTED);
     interrupted = true;
-    void session?.close();
-    resolveClosed();
+    void end();
   };
   process.on('SIGINT', onSigint);
   /**
@@ -756,12 +767,33 @@ async function recordCommand(argv: string[]): Promise<number> {
    */
   process.stderr.write(`recording ${url} — press Ctrl+C to stop.\n`);
 
+  const secret = passwordSecret(declaredSecrets());
+  let toldSecret = false;
+  /* The words this command listens for while it runs: `check` makes the next press a check, `act`
+     takes that back, `stop` ends the recording. A terminal and `tflw ui` say the same words. */
+  const atKeyboard = process.stdin.isTTY === true;
+  const hears = !atKeyboard || process.platform === 'win32' || inForeground(spawnSync('ps', ['-o', 'pgid=,tpgid=', '-p', String(process.pid)], { encoding: 'utf8' }).stdout ?? '');
+  const listen = (wire: RecordSessionHandle): void => {
+    const heard = createInterface({ input: process.stdin });
+    heard.on('line', (word) => {
+      if (word.trim() === 'check') void wire.check(true);
+      else if (word.trim() === 'act') void wire.check(false);
+      else if (word.trim() === 'stop') void end();
+    });
+    process.stdin.on('error', () => undefined);
+    process.stdin.unref?.();
+  };
+
   try {
     session = await startRecordSession(
       url,
       engine,
       (action) => {
-        const line = recordedLine(action);
+        const line = recordedLine(action, secret);
+        if (action.secret && !toldSecret) {
+          toldSecret = true;
+          process.stderr.write(`a password was typed and is not written down: the step reads the secret ${secret}. Declare it with \`require env ${secret}\` in tflw.config and set it in .env.\n`);
+        }
         if (line.ok) process.stdout.write(`${line.text}\n`);
         else process.stderr.write(`skipped one ${action.kind}: ${line.reason}\n`);
       },
@@ -770,7 +802,11 @@ async function recordCommand(argv: string[]): Promise<number> {
     );
     if (!interrupted && cdpPort !== undefined) process.stderr.write(`devtools: http://127.0.0.1:${cdpPort} — connect with Playwright's connectOverCDP to drive this window.\n`);
     if (interrupted) void session.close();
-    else process.stderr.write('ready — use the page as a user would. Close the window or press Ctrl+C to stop.\n');
+    else {
+      if (hears) listen(session);
+      process.stderr.write('ready — use the page as a user would. Close the window or press Ctrl+C to stop.\n');
+      if (hears && atKeyboard) process.stderr.write('to add a check, type `check` and Enter here, then press in the window what should be there.\n');
+    }
   } catch (e) {
     if (!interrupted) {
       process.off('SIGINT', onSigint);
@@ -782,6 +818,18 @@ async function recordCommand(argv: string[]): Promise<number> {
   await closed;
   process.off('SIGINT', onSigint);
   return EXIT_OK;
+}
+
+/** Every secret this project declares, or none when there is no project here or it cannot be read. */
+function declaredSecrets(): readonly string[] {
+  const path = join(process.cwd(), 'tflw.config');
+  if (!existsSync(path)) return [];
+  try {
+    const { config } = parseConfigSource(readFileSync(path, 'utf8'));
+    return [...topLevelRequiredEnv(config), ...Object.values(requiredEnvByEnv(config)).flat()];
+  } catch {
+    return [];
+  }
 }
 
 // ---- tflw watch (M5, SPEC §12) ----------------------------------------------
@@ -966,12 +1014,13 @@ interface RunArgs {
    * syntax* for five milestones after it shipped, and `M247` planned a `--skip-tag` flag on the
    * strength of it before a measurement withdrew it. Still combines with `--only` as AND. */
   readonly tags?: string[] | undefined;
-  /** `--only "<exact test name>"` (decision 94) — runs a single test by its exact declared name,
+  /** `--only "<exact test name>"` (decision 94) — runs a single test by its exact declared name, and
+   * once more for each further test (the page's "Run the 3 tests that use it"),
    * for the VS Code extension's per-test "Run test" CodeLens (`--tag` alone can't target one test,
    * since tags aren't required/unique). Combines with `--tag` (both must match, AND not OR) rather
    * than being mutually exclusive, since that's the least surprising behavior if a future caller
    * ever passes both — no extra validation needed for a combination that's simply more selective. */
-  readonly only?: string | undefined;
+  readonly only?: readonly string[] | undefined;
   /** `--kind api,browser` (`M254`, `D1403`) — a test or crawl runs if it is of *any* listed kind, as
    * `lensesOfTest`/`lensesOfCrawl` classify it: the same derivation the page counts its kind chips
    * with, so the chip and the run cannot disagree about which tests a kind holds. AND with `--tag`,
@@ -1173,7 +1222,7 @@ function parseRunArgs(argv: string[]): RunArgs {
     seedRaw: str('seedRaw'),
     nowRaw: str('nowRaw'),
     tags,
-    only: str('only'),
+    only: values.only as string[] | undefined,
     parallelRaw: str('parallelRaw'),
     workersRaw: str('workersRaw'),
     skipWorkload: bool('skipWorkload'),
@@ -1585,7 +1634,14 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
   }
   const runnable = sharded
     .map(({ file, source, program: fileProgram }) => {
-      const relFile = relative(cwd, file);
+      // With `/`, as the report has it: on Windows no test in a folder was found again.
+      const relFile = relative(cwd, file).split(sep).join('/');
+      // A table's row is reported under its own name (`invite a admin`), and only the written one
+      // (`invite a {role}`) is in the file. Compared as they stood, a failing row was never found
+      // again: alone it was `none of the previously-failed tests were found`, and beside another
+      // failure it was left out without a word.
+      const written = [...fileProgram.tests, ...(fileProgram.crawls ?? [])].map((d) => d.name.value);
+      const failedHere = failedSet && new Set([...failedSet].filter((k) => k.startsWith(`${relFile}::`)).map((k) => writtenNameOf(written, k.slice(relFile.length + 2))));
       // M137c — the same three filters over `crawls`, and they have to be the same three. A crawl is a
       // named top-level declaration that sends traffic, so `--only "one test"` leaving every crawl in
       // the file running would be a filter that quietly widens what a run does; `--failed` finds one
@@ -1595,8 +1651,8 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
       const keep = <T extends { readonly tags: readonly string[]; readonly name: { readonly value: string } }>(d: T, lenses: () => readonly Lens[]): boolean =>
         tagsKeep(args.tags, d.tags) &&
         (!args.kinds || lenses().some((l) => args.kinds!.includes(l))) &&
-        (!args.only || d.name.value === args.only) &&
-        (!failedSet || failedSet.has(`${relFile}::${d.name.value}`));
+        (!args.only || args.only.includes(d.name.value)) &&
+        (!failedHere || failedHere.has(d.name.value));
       // Destructured out of the spread rather than overwritten in it: `crawls` is absent-when-empty
       // (`ast.ts`), so a program whose every crawl was filtered away has to be shaped like one that
       // never had any — and `...fileProgram` would otherwise put the unfiltered list back.
@@ -1628,8 +1684,11 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
     err(`no test anywhere is of ${args.kinds.length > 1 ? 'any of the kinds' : 'the kind'} ${args.kinds.map((k) => `\`${k}\``).join(', ')}.`);
     return EXIT_USAGE;
   }
-  if (args.only && runnable.length === 0) {
-    err(`no test anywhere is named \`${args.only}\`.`);
+  // Every name has to be a test's: with several, a misspelt one would be a test less and a green run.
+  // Asked of the files as they were given, because a test another filter leaves out does exist.
+  const noSuch = args.only?.find((n) => !parsedFiles.some(({ program: p }) => [...p.tests, ...(p.crawls ?? [])].some((d) => d.name.value === n)));
+  if (noSuch !== undefined || (args.only && runnable.length === 0)) {
+    err(`no test anywhere is named \`${noSuch ?? args.only![0]!}\`.`);
     return EXIT_USAGE;
   }
   if (failedSet && runnable.length === 0) {
@@ -1738,7 +1797,10 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
   // unless `watchOpts` says otherwise (M5, `RunCommandWatchOptions` above). Engine (`--browser`,
   // D11) and headed mode (`--headed`, M3c) are run-level, resolved once here; `viewport` comes from
   // `tflw.config` (M3c).
-  const browserManager = watchOpts?.browserManager ?? new BrowserManager({ engine: browserEngine, headless: !args.headed, viewport: resolved.viewport });
+  // `ownsInterrupt`: `onSigint` above lets the tests in flight finish and writes the report. Playwright's
+  // own handler ended the process while that was being written, so a stopped run that had opened a
+  // browser kept half a report, or none.
+  const browserManager = watchOpts?.browserManager ?? new BrowserManager({ engine: browserEngine, headless: !args.headed, viewport: resolved.viewport, ownsInterrupt: watchOpts === undefined });
   watchOpts?.onBrowserManagerReady?.(browserManager);
 
   // M130b (D331/D332) — one collector for the whole invocation, beside `sessionCache` and
@@ -2060,6 +2122,7 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
       : { ...redacted, baseline: auditBaseline(baselineDoc, redacted.findings ?? [], baselineFrom.path, narrowedBy === '' ? undefined : narrowedBy) }),
     // `M241` `E` (`D1325`) — who ran it, where, with which tflw.
     ranBy: await ranBy(),
+    ...(narrowedBy === '' ? {} : { narrowedBy }),
   };
   // `M192b` (`M192-03`): a run owns `report/` whole. `findings.sarif`, `events.ndjson`, `assets/`
   // and the two repro directories are written only when the run has something for them, and a run
@@ -2145,7 +2208,7 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
   // record it shows and the directory on disk are one id; nothing else sets it.
   const kept = args.noKeep
     ? null
-    : await keepRun(reportDir, { startedAt: merged.startedAt, keep: resolved.runsKeep, ...(process.env.TFLW_KEEP_ID ? { id: process.env.TFLW_KEEP_ID } : follow !== null ? { id: follow.id } : {}) });
+    : await keepRun(reportDir, { startedAt: merged.startedAt, keep: resolved.runsKeep, part: narrowedBy !== '' || merged.aborted === true, ...(process.env.TFLW_KEEP_ID ? { id: process.env.TFLW_KEEP_ID } : follow !== null ? { id: follow.id } : {}) });
   // The page that followed this run finds it kept under the id the marker named, and then stops.
   follow?.close();
 
@@ -2737,7 +2800,7 @@ async function uiCommand(argv: string[]): Promise<number> {
     if (m[2] !== undefined) loaderFlags.push(`--${m[1]}=${absolute(m[2])}`);
     else loaderFlags.push(a, absolute(process.execArgv[++i] ?? ''));
   }
-  const server = new UiServer({ root: parsed.root, cliEntry: process.argv[1]!, execArgv: loaderFlags });
+  const server = new UiServer({ root: parsed.root, cliEntry: process.argv[1]!, execArgv: loaderFlags, ...(parsed.next ? { page: 'next.html' as const } : {}) });
   let port: number;
   try {
     port = await server.listen(parsed.port);
@@ -2905,8 +2968,9 @@ async function checkCommand(argv: string[]): Promise<number> {
  */
 async function refactorCommand(argv: string[]): Promise<number> {
   const [sub, id, ...rest] = argv;
+  if (sub === 'rename') return renameCommand(argv.slice(1));
   if (sub !== 'apply' || !id || rest.length > 0) {
-    err('usage: tflw refactor apply <id>  (e.g. `tflw refactor apply RF001` — run `tflw check` first to see current hint ids)');
+    err('usage: tflw refactor apply <id>  (e.g. `tflw refactor apply RF001` — run `tflw check` first to see current hint ids)\n       tflw refactor rename "<name>" "<new name>" [file]');
     return EXIT_USAGE;
   }
 
@@ -2939,7 +3003,7 @@ async function refactorCommand(argv: string[]): Promise<number> {
   // Every byte this command would write, built in memory first — nothing reaches disk above the
   // re-check below (`B5-02` half 3, M97c/D143).
   const pending = new Map<string, string>([...plan.files].map(([path, text]) => [join(cwd, path), text]));
-  const rejected = await checkPendingRewrite(pending, loaded, color);
+  const rejected = await checkPendingRewrite(pending, loaded, color, 'applying this hint');
   if (rejected !== undefined) return rejected;
 
   for (const [abs, source] of pending) {
@@ -2953,6 +3017,57 @@ async function refactorCommand(argv: string[]): Promise<number> {
     process.stdout.write(`applied ${hint.id}: declared \`${hint.declaration}\` in ${hint.declarationFile}\n`);
   }
   process.stdout.write(`  updated: ${plan.changed.join(', ')}\n`);
+  return EXIT_OK;
+}
+
+/**
+ * `tflw refactor rename "<name>" "<new name>" [file]` (`M282`): shared steps, or a name for a page
+ * part, under a new name in every file that uses it. Nothing is written unless the whole rewrite
+ * checks, the same rule `refactor apply` keeps.
+ */
+async function renameCommand(argv: string[]): Promise<number> {
+  const [from, to, file, ...rest] = argv;
+  if (!from || to === undefined || rest.length > 0) {
+    err('usage: tflw refactor rename "<name>" "<new name>" [file]  (e.g. `tflw refactor rename "log in" "sign in"`; the file is needed only when several declare the name)');
+    return EXIT_USAGE;
+  }
+  const cwd = process.cwd();
+  const color = process.stdout.isTTY === true;
+  const loaded = await loadAndValidate(cwd, [], undefined, color);
+  if (typeof loaded === 'number') return loaded;
+  const posix = (p: string): string => relative(cwd, resolve(cwd, p)).split(sep).join('/');
+  const entries: SuiteEntry[] = loaded.parsedFiles.map((f) => ({ path: posix(f.file), source: f.source, program: f.program }));
+  const planned = planRename(entries, from, to, file === undefined ? undefined : posix(file));
+  if (!planned.ok) {
+    switch (planned.reason) {
+      case 'unknown': {
+        const close = suggest(from, planned.near);
+        err(`no \`action\` or \`element\` is called \`${from}\`${file === undefined ? '' : ` in ${posix(file)}`}. ${close ? `Did you mean \`${close}\`?` : `There is: ${planned.near.join(', ') || '(none)'}.`}`);
+        break;
+      }
+      case 'several':
+        err(`\`${from}\` is declared in ${planned.declaredIn.length} files. Say which one: \`tflw refactor rename "${from}" "${to}" ${planned.declaredIn[0]}\`\n  ${planned.declaredIn.join('\n  ')}`);
+        break;
+      case 'not-a-name':
+        err(`\`${to}\` cannot be a name here. An \`action\` is one or more words with single spaces, and the first is not a word tflw uses for a step; an \`element\` is one word. Letters, digits and \`_\`, and no word starts with a digit.`);
+        break;
+      case 'same':
+        err(`it is called \`${to}\` already.`);
+        break;
+      case 'taken':
+        err(`${planned.file} already has something called \`${to}\`, so nothing was renamed.`);
+        break;
+    }
+    return EXIT_USAGE;
+  }
+  const { plan } = planned;
+  const pending = new Map<string, string>([...plan.files].map(([path, text]) => [join(cwd, path), text]));
+  const rejected = await checkPendingRewrite(pending, loaded, color, 'this rename');
+  if (rejected !== undefined) return rejected;
+  for (const [abs, source] of pending) await writeFile(abs, source, 'utf8');
+  process.stdout.write(`renamed \`${plan.kind} ${from}\` to \`${to}\` in ${plan.declaredIn}\n`);
+  const where = [...new Set(plan.uses.map((u) => u.path))];
+  process.stdout.write(plan.uses.length === 0 ? '  nothing uses it\n' : `  used ${plan.uses.length} ${plan.uses.length === 1 ? 'time' : 'times'}: ${where.join(', ')}\n`);
   return EXIT_OK;
 }
 
@@ -2981,7 +3096,7 @@ async function refactorCommand(argv: string[]): Promise<number> {
  * the new action as an unknown call. `exists` does the same for `TF043` (M97c's own new rule),
  * which would otherwise flag the `import` line this command just wrote.
  */
-async function checkPendingRewrite(pending: ReadonlyMap<string, string>, loaded: ValidatedProject, color: boolean): Promise<number | undefined> {
+async function checkPendingRewrite(pending: ReadonlyMap<string, string>, loaded: ValidatedProject, color: boolean, doing: string): Promise<number | undefined> {
   const cwd = process.cwd();
   const knownServices = Object.keys(loaded.resolved.services);
   const knownSessions = Array.from(loaded.resolved.sessions.keys());
@@ -3020,7 +3135,7 @@ async function checkPendingRewrite(pending: ReadonlyMap<string, string>, loaded:
   }
   if (!rejected) return undefined;
 
-  err('applying this hint would leave a suite that does not check, so nothing was written. The diagnostics above are against the rewrite that was refused, not against your files on disk.');
+  err(`${doing} would leave a suite that does not check, so nothing was written. The diagnostics above are against the rewrite that was refused, not against your files on disk.`);
   return EXIT_USAGE;
 }
 
@@ -4294,7 +4409,7 @@ const VERB_HELP: readonly VerbHelp[] = [
     verb: 'run',
     summary: 'run .tflw tests — functional, browser, load and scans — and write report/',
     lines: [
-        '  tflw run [files...] [--env <name>] [--seed <n>] [--now <iso>] [--tag <name>[,<name>...]] [--kind <kind>[,<kind>...]] [--only <name>] [--parallel <n>] [--no-color] [--verbose]',
+        '  tflw run [files...] [--env <name>] [--seed <n>] [--now <iso>] [--tag <name>[,<name>...]] [--kind <kind>[,<kind>...]] [--only <name>]... [--parallel <n>] [--no-color] [--verbose]',
         '            [--failed] [--shard i/n] [--bail] [--format ndjson] [--no-timestamps] [--log-file <path>] [--browser chromium|firefox|webkit] [--headed] [--trace] [--update-snapshots] [--no-helpers] [--no-keep]',
         '            [--workers <n>] [--skip-workload] [--forbid-insecure] [--allow-public-target <origin>] [--evidence full|headers-only|none]',
         '            [--teardown always|on-success|never]',
@@ -4307,7 +4422,7 @@ const VERB_HELP: readonly VerbHelp[] = [
         '                                                      --now replays the exact run-clock instant',
         '                                                      alongside --seed, e.g. --seed 42 --now 2026-07-06T00:00:00Z',
         '                                                      --verbose prints one line per step, not just per test',
-        '                                                      --only runs a single test by its exact declared name',
+        '                                                      --only runs a single test by its exact declared name; give it again for one more test',
         '                                                      --tag a,b runs a test carrying any of the listed tags (OR); --tag !x leaves out every test tagged x',
         '                                                      --kind api,browser runs the tests of any listed kind (api, browser, load, scan), as their statements classify them',
         '                                                      --shard i/n runs every nth file of the sorted suite from the ith, so n jobs run it all once',
@@ -4318,7 +4433,7 @@ const VERB_HELP: readonly VerbHelp[] = [
         '                                                      --browser switches every browser step to one engine (default chromium)',
         '                                                      --headed shows the browser window instead of running headless',
         '                                                      --trace keeps the browser trace even when everything passed (needs --evidence full; open it with `npx playwright show-trace`)',
-        '                                                      every run is kept under report/runs/<id>/ (the newest `runs keep N`, 50 by default); --no-keep skips that for a scratch run',
+        '                                                      every run is kept under report/runs/<id>/ (the newest `runs keep N` full runs and as many of a part, 50 by default); --no-keep skips that for a scratch run',
         '                                                      --update-snapshots writes/overwrites `matches snapshot` baselines',
         '                                                      --no-helpers refuses every `use` before the first request',
         '                                                      --forbid-insecure refuses to run at all if `insecure true` is active for this env (a CI policy gate)',
@@ -4418,7 +4533,8 @@ const VERB_HELP: readonly VerbHelp[] = [
         '  tflw record <url> [--browser chromium|firefox|webkit] [--cdp-port <n>]',
         '                                                      use a page in a real browser window, print one tflw step per action;',
         '                                                      `pick` is inert and this one is not — a click navigates, a form submits.',
-        '                                                      Actions only: expectations are yours to add. Runs until the window is closed or Ctrl+C;',
+        '                                                      Actions only, unless you type `check` and Enter: the next press is then a check. A typed',
+        '                                                      password becomes a secret\'s name. Runs until the window is closed or Ctrl+C;',
         '                                                      <url> is absolute, or a path opened against tflw.config\'s web',
     ],
   },
@@ -4433,10 +4549,12 @@ const VERB_HELP: readonly VerbHelp[] = [
   },
   {
     verb: 'refactor',
-    summary: 'apply a reuse-pass extraction `tflw check` offered',
+    summary: 'share steps `tflw check` found twice, or rename shared ones',
     lines: [
         '  tflw refactor apply <id>                           apply a reuse-pass extraction;',
         '                                                      `tflw check` prints available ids (RF001, RF002, …) alongside its diagnostics',
+        '  tflw refactor rename "<name>" "<new name>" [file]  rename an action or an element in every file that uses it;',
+        '                                                      the file is needed only when several declare the name',
     ],
   },
   {

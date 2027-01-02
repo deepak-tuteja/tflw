@@ -17,7 +17,7 @@
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { ReportEntry, RunReport } from '@tflw/runtime';
-import { RUNS_DIR, listKeptRuns } from './runs.js';
+import { RUNS_DIR, newestRuns } from './runs.js';
 
 export type Verdict = 'pass' | 'fail' | 'skip';
 
@@ -26,6 +26,8 @@ export interface RunVerdict {
   readonly run: string;
   readonly verdict: Verdict;
   readonly sourceHash?: string;
+  /** A load test's `p95`, in ms. */
+  readonly p95?: number | undefined;
 }
 
 export interface TestHistory {
@@ -47,7 +49,27 @@ export interface ThresholdHistory {
   readonly values: readonly (number | null)[];
 }
 
+/** One kept run, without its tests. */
+export interface KeptRunSummary {
+  readonly id: string;
+  readonly startedAt: string;
+  readonly durationMs: number;
+  readonly env: string;
+  readonly failed: number;
+  /** It ran less than the whole suite, or was stopped: no measure of the suite beside the others. */
+  readonly part: boolean;
+}
+
+/** One weakness, and the runs that saw it. */
+export interface FindingHistory {
+  readonly fingerprint: string;
+  /** Newest first. */
+  readonly runs: readonly { readonly run: string; readonly accepted: boolean }[];
+}
+
 export interface History {
+  readonly kept: readonly KeptRunSummary[];
+  readonly findings: readonly FindingHistory[];
   /** Kept runs read, newest first — how many runs `failures` and `values` are out of. */
   readonly runs: readonly string[];
   readonly tests: ReadonlyMap<string, TestHistory>;
@@ -75,10 +97,10 @@ export function isFlaky(runs: readonly RunVerdict[]): boolean {
   return false;
 }
 
-/** Read the newest `limit` kept runs under `reportDir`. A run whose `results.json` cannot be read
+/** Read the newest `limit` runs of everything and as many of a part, under `reportDir`. A run whose `results.json` cannot be read
  * is skipped, not fatal: history is a convenience and a half-written run must not break a summary. */
 export async function readHistory(reportDir: string, opts: { readonly limit: number }): Promise<History> {
-  const ids = (await listKeptRuns(reportDir)).slice(0, Math.max(0, opts.limit));
+  const ids = await newestRuns(reportDir, opts.limit);
   const reports: { id: string; report: RunReport }[] = [];
   for (const id of ids) {
     try {
@@ -93,7 +115,7 @@ export async function readHistory(reportDir: string, opts: { readonly limit: num
     for (const entry of report.tests ?? []) {
       const key = testKey(entry.file, entry.name);
       const slot = runsByTest.get(key) ?? { file: entry.file ?? '', name: entry.name, runs: [] };
-      slot.runs.push({ run: id, verdict: verdictOf(entry), ...(entry.sourceHash ? { sourceHash: entry.sourceHash } : {}) });
+      slot.runs.push({ run: id, verdict: verdictOf(entry), ...(entry.sourceHash ? { sourceHash: entry.sourceHash } : {}), ...(entry.kind === 'workload' ? { p95: entry.metrics?.durations.p95 } : {}) });
       runsByTest.set(key, slot);
       if (entry.kind === 'workload') {
         for (const t of entry.thresholds) {
@@ -106,11 +128,22 @@ export async function readHistory(reportDir: string, opts: { readonly limit: num
       }
     }
   }
+  const findings = new Map<string, { run: string; accepted: boolean }[]>();
+  for (const { id, report } of reports) {
+    const seen = new Map<string, boolean>();
+    for (const f of report.findings ?? []) if (f.fingerprint) seen.set(f.fingerprint, f.withheld === 'baseline');
+    for (const [fingerprint, accepted] of seen) findings.set(fingerprint, [...(findings.get(fingerprint) ?? []), { run: id, accepted }]);
+  }
   const tests = new Map<string, TestHistory>();
   for (const [key, { file, name, runs }] of runsByTest) {
     tests.set(key, { file, name, runs, failures: runs.filter((r) => r.verdict === 'fail').length, flaky: isFlaky(runs) });
   }
-  return { runs: reports.map((r) => r.id), tests, thresholds: [...thresholds.values()] };
+  return {
+    runs: reports.map((r) => r.id),
+    kept: reports.map(({ id, report: r }) => ({ id, startedAt: r.startedAt, durationMs: r.durationMs, env: r.env, failed: r.failed, part: r.narrowedBy !== undefined || r.aborted === true })),
+    findings: [...findings].map(([fingerprint, runs]) => ({ fingerprint, runs })),
+    tests, thresholds: [...thresholds.values()],
+  };
 }
 
 /** The summary's clause for a failing test: `— failed in 3 of its last 10 kept runs`, `, flaky`

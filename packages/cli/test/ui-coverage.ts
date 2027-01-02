@@ -135,6 +135,9 @@ async function snapshot(page: Page): Promise<void> {
   const mine = result.flatMap((e) => {
     const asset = e.url.split('/assets/')[1];
     if (asset === undefined || !asset.endsWith('.js')) return []; // the index.html inline script, about:blank
+    // The bundler's own helpers, split off because the page has two entries. They have no source here
+    // to be counted for, and would be reported as a package nobody wrote.
+    if (asset.startsWith('rolldown-runtime')) return [];
     return [{ scriptId: '0', url: pathToFileURL(join(BUNDLE_HOME, asset)).href, functions: e.functions }];
   });
   c.n += 1;

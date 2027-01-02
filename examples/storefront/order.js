@@ -52,16 +52,16 @@ for (const type of ['dragenter', 'dragover']) $('basket').addEventListener(type,
 $('basket').addEventListener('drop', (e) => {
   e.preventDefault();
   if (!document.body.contains(line) || line.parentElement === $('basket')) return;
-  // **`append` MOVES the node; it does not copy it — and the first draft removed it instead.**
-  // That is what a shop means: it is the same line, in a different list.
+  // `append` moves the line: it is the same one, now in the other list. That is what a shop means
+  // by putting a saved item in the basket.
   //
-  // It was also, for one milestone, what tflw's `drag` *required*, and this comment said so.
-  // `performDrag` finished by dispatching `dragend` on the source **locator**, so a handler that
-  // removed its own source left that last dispatch waiting 30 s for an element that was gone —
-  // measured, with the drop itself already landed. **That is fixed** (`M234-01`, repaired in
-  // `M236` `A`: the source element is held, not re-queried), so `append` is here because it is
-  // what a shop means and for no other reason. A handler that removed or re-rendered the line
-  // would work too, and `packages/runtime/test/browser-steps.test.ts` proves all three.
+  // A drop ends with one more event, `dragend`, sent to the line that was dragged. tflw keeps hold
+  // of that line while it drags, so the event arrives wherever the line is by then.
+  //
+  // So a page is free to do something else here. It could remove the line, or draw the whole list
+  // again, and the test that drags it would still pass. This page moves it because that is the
+  // simplest thing that is true.
+  //
   $('basket').append(line);
   $('moved').hidden = false;
 });

@@ -327,7 +327,7 @@ export const CONFIG_KEYWORDS: readonly ConfigKeywordEntry[] = [
   { id: 'require', slot: 'directive', summary: 'environment variables that must be set before a run starts, under every env (an `env` block may also require its own); `tflw check` refuses an undeclared `env()` and names any that are unset, and `tflw run` refuses before its first request' },
   { id: 'exclude', slot: 'directive', summary: 'glob patterns that discovery skips when a run names a folder rather than a file' },
   { id: 'helpers', slot: 'directive', summary: 'the directories a `use` may load a JS/TS module from, relative to `tflw.config`; `./helpers` and `./tests/helpers` when the file declares none, and a `use` resolving outside them is `TF083`' },
-  { id: 'runs', slot: 'directive', summary: 'how many runs `tflw ui` lists before it forgets the oldest ended one — `runs keep 20`; 50 when the file says nothing' },
+  { id: 'runs', slot: 'directive', summary: 'how many full runs are kept in `report/runs/`, and how many runs of a part — `runs keep 20`; 50 of each when the file says nothing' },
 
   { id: 'header', slot: 'key', summary: 'a request header sent on every `api` step' },
   { id: 'timeout', slot: 'key', summary: 'the default per-step budget; `timeout api`/`timeout browser` set the two independently' },
@@ -636,7 +636,7 @@ export const CLI_FLAGS: readonly CliFlagEntry[] = [
   { flag: '`--failed`', command: 'run', effect: 'replays the tests that are failing — each test\'s newest verdict in the kept runs (`report/runs/`); falls back to the full suite with a note if none is' },
   { flag: '`--shard i/n`', command: 'run', effect: 'runs every nth file of the sorted discovered suite, starting at the ith — the n shards are disjoint and together the whole suite, so a CI matrix of n jobs runs everything once; `--tag`/`--only`/`--failed` then narrow within the shard, and every shard still validates the whole suite first' },
   { flag: '`--bail`', command: 'run', effect: 'stops after the first failing test\'s final (post-retry) verdict; under `--parallel > 1`, in-flight files still finish (the file pool stops pulling new work, it does not abort a running file)' },
-  { flag: '`--no-keep`', command: 'run', effect: 'does not copy this run into `report/runs/<id>/` — every other run is kept there, bounded by `runs keep N` (default 50), for the history the summary and the page read; `report/` itself is written as always'},
+  { flag: '`--no-keep`', command: 'run', effect: 'does not copy this run into `report/runs/<id>/` — every other run is kept there, bounded by `runs keep N` (the newest 50 full runs and 50 of a part when the config says nothing), for the history the summary and the page read; `report/` itself is written as always'},
   { flag: '`--format ndjson`', command: 'run', effect: 'streams the event log as one JSON object per line to stdout (plus `report/events.ndjson`) instead of human text; always full detail regardless of `--verbose`' },
   { flag: '`--no-timestamps`', command: 'run', effect: 'omits the `HH:MM:SS.mmm` prefix every console line otherwise gets by default' },
   { flag: '`--log-file <path>`', command: 'run', effect: 'duplicates console output to a file, always plain text (ANSI stripped) regardless of stdout\'s own color state' },

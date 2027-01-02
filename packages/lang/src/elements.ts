@@ -11,7 +11,7 @@
 // `import`ed file's. A name declared twice across that namespace is `TF035` and is refused before a
 // run, so the lookup never has to choose.
 
-import type { Locator, Program } from './ast.js';
+import type { CallExpr, Locator, Program } from './ast.js';
 
 /** Every `element` reference under `node`, in tree order (callers that report sort by span). */
 export function elementRefs(node: unknown): Locator[] {
@@ -27,6 +27,23 @@ export function elementRefs(node: unknown): Locator[] {
       out.push(value as Locator);
       return;
     }
+    for (const child of Object.values(value)) visit(child);
+  };
+  visit(node);
+  return out;
+}
+
+/** Every call under `node`, a call inside another's arguments included, in tree order. The same
+ *  structural walk, so a place a call can be written later is covered without being listed. */
+export function callExprs(node: unknown): CallExpr[] {
+  const out: CallExpr[] = [];
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    if (value === null || typeof value !== 'object') return;
+    if ((value as { type?: unknown }).type === 'CallExpr') out.push(value as CallExpr);
     for (const child of Object.values(value)) visit(child);
   };
   visit(node);

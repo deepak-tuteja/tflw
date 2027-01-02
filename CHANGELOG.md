@@ -11,6 +11,54 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
+## [Unreleased]
+
+### Added
+
+- **`load:tick`**, a line in `--format ndjson` and `events.ndjson` once a second while a load test runs:
+  the time so far, the users, how often it ran and failed, `p95`, each limit, and the seconds that ended.
+- **`narrowedBy` in `results.json`**: what made a run smaller than the whole suite, such as the files named
+  on the command line. A run of everything does not have it.
+- **`tflw record` can write a check.** Type `check` and press Enter where it runs, then click what should
+  be there: the step is `expect … is visible`, and nothing is clicked. `act` takes the word back, and
+  `stop` ends the recording.
+- **`tflw check` offers to share steps that keep a value.** Steps with `capture` or `let` were never
+  offered. The action now gives the value back, and a test that reads it gets `let id = post orders(…)`.
+- **`tflw refactor rename "<name>" "<new name>"`** renames an action or an element where it is declared and
+  in every file that uses it.
+- **`tflw run --only` can be given more than once**, and runs each test named. A name that is no test is an
+  error, also beside names that are.
+
+### Changed
+
+- **`runs keep` counts runs of everything and smaller runs apart.** `runs keep 50` keeps the newest 50 of
+  each, so an afternoon of running one test no longer deletes the history of the suite.
+
+### Fixed
+
+- **Ctrl-C keeps the whole report of a run that had opened a browser.** The browser library ended the
+  process while the report was being written, so the kept run had half of it, or none. Stop in `tflw ui`
+  did the same.
+- **A load test that had not begun when a run was stopped is not called a failure.** It is not in the
+  report, like every other test that did not run.
+- **`tflw run --failed` finds a failing row of a table.** Its name in the report is not the one in the
+  file, so alone it ended with `none of the previously-failed tests were found`, and beside another
+  failure it was left out.
+- **`tflw run --failed` finds failing tests in a folder on Windows.** It found only those beside
+  `tflw.config`.
+- **Moving a file to another folder in `tflw ui` keeps the data it reads.** The paths in `with each from`,
+  `body from`, `upload`, `drop file` and `matches file` pointed beside the file's new place.
+- **Rename in the editor reaches tests that read their table from a file.** It left the calls in such a
+  test with the old name.
+- **`tflw record` does not write a typed password down.** It was in the step as plain text. The step now
+  reads a secret, such as `env(SHOP_PASSWORD)`, and the password never leaves the page. If you have steps
+  recorded before this, look for passwords in them.
+- **`tflw record` keeps the name of a field you type into.** It wrote `fill css "input[name=\"city\"]"`
+  for a field called Town, and a click on it before that. It is `fill field "Town"` now, alone.
+- **`tflw record` and `tflw pick` name a dropdown by its label**, where they put all its options into the
+  name too.
+- **`tflw record` keeps what was typed last** when it is stopped before the field is left.
+
 ## [0.6.3] — 2027-01-02
 
 One fix. Upgrade if you share steps with `tflw refactor apply` or from your editor.

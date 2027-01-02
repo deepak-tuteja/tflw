@@ -4,11 +4,11 @@
 // page cannot drift into a second account of either (`D985`, `D986`). Nothing here reaches the
 // bundle; type imports are erased.
 
-export type { ProjectView, UnconfiguredView, ProjectFile, ProjectTest, ProjectCrawl, RunRecord, RunRequest, RunStatus, ReportEntry as ReportDir, HistoryView } from '../../cli/src/ui-server.ts';
+export type { ProjectView, UnconfiguredView, ProjectFile, ProjectTest, ProjectCrawl, RunRecord, RunRequest, RunStatus, ReportEntry as ReportDir, HistoryView, KeptRun } from '../../cli/src/ui-server.ts';
 // `Lens` is the language's own (`D1043`): the page derives a lens with the same function the
 // server does, so the type has to be the same type too.
 export type { Lens } from '@tflw/lang';
-export type { RunReport, ReportEntry, TestResult, WorkloadTestResult, CrawlResult, StepResult, StepKind, AttemptResult, TraceAsset, RunEvent, LoadMetrics, LoadThresholdResult, LoadWorkloadReport, ScanFinding, ScanRuleCensus } from '@tflw/runtime';
+export type { RunReport, ReportEntry, TestResult, WorkloadTestResult, CrawlResult, StepResult, StepKind, AttemptResult, TraceAsset, RunEvent, LoadMetrics, LoadThresholdResult, LoadWorkloadReport, LoadTickEvent, LoadTickSecond, ScanFinding, ScanRuleCensus } from '@tflw/runtime';
 
 /** The server's own `event: end` on a run's stream — not a `RunEvent`, the run is over. */
 export interface EndEvent {

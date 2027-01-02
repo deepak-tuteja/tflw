@@ -574,6 +574,10 @@ async function runProgramInner(program: Program, config: ResolvedConfig, opts: R
           // pair is what `report.total` promises; the steps were never part of that promise.
           const acc = accumulatorByTest.get(test)!;
           return (async () => {
+            // `D1394`, which the tests below and the crawls already keep: after an interrupt no test
+            // starts, and the report lists only what ran. A load test that started here measured
+            // nothing, and a limit on nothing is not met, so a stopped run called it a failure.
+            if (opts.abortSignal?.aborted) return;
             // D114's buffering, for the same reason and by the same rule as a functional
             // row-case: inside a multi-member `parallel` batch this test's two events flush
             // together once its result is known, so a concurrent member's lines can't land
@@ -581,7 +585,14 @@ async function runProgramInner(program: Program, config: ResolvedConfig, opts: R
             const eventBuffer: RunEvent[] = [];
             const scenarioEmit: EventSink = isBatched ? (event) => eventBuffer.push(event) : emit;
             scenarioEmit({ type: 'test:start', name: test.name.value });
-            await runScenarioTask(acc, batchScenarioCtx);
+            // Straight to `emit`, past the buffer: a tick that waited for its test to end would not
+            // be live. It names its test, so it stands alone between another test's events.
+            const stopTicks = opts.shard ? undefined : startLoadTicks(acc, batchRunStart, emit);
+            try {
+              await runScenarioTask(acc, batchScenarioCtx);
+            } finally {
+              stopTicks?.();
+            }
             const result: WorkloadTestResult = { ...finalizeScenario(acc), kind: 'workload', line: test.span.start.line, concurrency: test.concurrency };
             workloadResults.set(test, result);
             scenarioEmit({ type: 'test:end', result });
@@ -2086,6 +2097,54 @@ function formatAbortedMessage(elapsedMs: number, plannedMs: number): string {
  * It used to have a third, `buildLoadReport`, which M91a deleted along with `runLoad` (review
  * finding `B3-06`): a single-process `LoadReport` had no production caller once M56 routed the
  * shipped path through `runProgramInner`. */
+/** Sends one workload-bearing test's `load:tick` about once a second until the returned stop is
+ * called. `runStart` is the test's own batch start, which its timeline is counted from. The timer
+ * is unreferenced: it never keeps the process alive on its own. */
+function startLoadTicks(acc: ScenarioAccumulator, runStart: number, emit: EventSink): () => void {
+  const workload = acc.scenario.workload;
+  const plannedMs = totalDurationMs(workload) ?? 0;
+  let sent = 0;
+  const timer = setInterval(() => {
+    const elapsed = performance.now() - runStart;
+    const elapsedMs = Math.round(elapsed);
+    // From the unrounded time: a timer may fire at 999.6 ms, and that second is not over yet.
+    const whole = Math.floor(elapsed / 1000);
+    emit({
+      type: 'load:tick',
+      test: acc.scenario.name.value,
+      elapsedMs,
+      plannedMs,
+      users: usersPlannedAt(workload, elapsedMs),
+      iterations: acc.histogram.count,
+      failures: acc.failures,
+      p95: acc.successHistogram.count > 0 ? roundDurationMs(acc.successHistogram.percentile(95)) : null,
+      seconds: acc.timeline.between(sent, whole),
+      thresholds: evaluateThresholds(acc.scenario.thresholds, acc, acc.endpoints),
+    });
+    sent = Math.max(sent, whole);
+  }, 1000);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
+/** How many users the schedule has started by now, by the rules `runScenarioTask` starts them. */
+function usersPlannedAt(workload: Workload, elapsedMs: number): number | null {
+  switch (workload.type) {
+    case 'RampUsersWorkload':
+      return Math.min(workload.users, Math.floor((elapsedMs / workload.overMs) * workload.users) + 1);
+    case 'HoldUsersWorkload':
+      return workload.users;
+    case 'StepUsersWorkload':
+    case 'SpikeUsersWorkload':
+      return Math.round(stageTargetAt(workload.stages, elapsedMs, undefined));
+    case 'SharedIterationsWorkload':
+    case 'PerVuIterationsWorkload':
+      return workload.vus;
+    default:
+      return null;
+  }
+}
+
 function finalizeScenario({ scenario, histogram, successHistogram, timeline, failures, requests, assertions, early, late, teardownSkipped, endpoints }: ScenarioAccumulator): LoadScenarioReport {
   const metrics = buildLoadMetrics(histogram, successHistogram, failures, timeline, assertions, requests);
   const thresholdResults = evaluateThresholds(scenario.thresholds, { histogram, successHistogram, failures, requests }, endpoints);

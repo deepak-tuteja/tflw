@@ -43,9 +43,10 @@ ready — use the page as a user would. Close the window or press Ctrl+C to stop
 ```
 
 Type a town, pick a grind, tick **Gift wrap this order**, then close the window. `tests/draft.tflw`
-holds a `fill`, a `select` and a `tick`: what you did, not what should be true afterwards. A
-recording never contains an `expect`, because the recorder cannot know which change on the page was
-the one that mattered. Adding those is your half. The draft is not a test yet (it has no `test`
+holds a `fill`, a `select` and a `tick`: what you did, not what should be true afterwards. The
+recorder cannot know which change on the page was the one that mattered, so the `expect` lines are
+your half. Without the `&` you can also add one as you go: type `check`, press Enter, and click what
+should be there. The draft is not a test yet (it has no `test`
 line), so it is set aside here:
 
 ```sh runbook

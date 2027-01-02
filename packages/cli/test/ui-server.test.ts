@@ -131,6 +131,7 @@ test('runArgv maps a request onto tflw run flags and nothing else', () => {
   assert.deepEqual(runArgv({ env: 'other', workers: 2, tags: ['a', 'b'], only: 'x', files: ['f.tflw', 'g/h.tflw'] }), [
     'run', '--format', 'ndjson', '--no-color', '--env', 'other', '--workers', '2', '--tag', 'a,b', '--only', 'x', 'f.tflw', 'g/h.tflw',
   ]);
+  assert.deepEqual(runArgv({ only: ['x', 'y z'], files: ['f.tflw'] }), ['run', '--format', 'ndjson', '--no-color', '--only', 'x', '--only', 'y z', 'f.tflw']);
   // `M254` (`D1403`) — the kind chip reaches the run as the CLI's own `--kind`, after `--tag`.
   assert.deepEqual(runArgv({ tags: ['a'], kinds: ['api', 'browser'] }), [
     'run', '--format', 'ndjson', '--no-color', '--tag', 'a', '--kind', 'api,browser',
@@ -224,9 +225,10 @@ test('safeJoin refuses a path that escapes its base, including the sibling-prefi
   assert.equal(safeJoin('/base/report', '/etc/passwd'), null);
 });
 
-test('parseUiArgs: defaults, --port, --no-open, a directory, and the two refusals', () => {
-  assert.deepEqual(parseUiArgs([], '/cwd'), { root: '/cwd', port: 4141, open: true });
-  assert.deepEqual(parseUiArgs(['--port', '0', '--no-open', 'proj'], '/cwd'), { root: resolve('/cwd', 'proj'), port: 0, open: false });
+test('parseUiArgs: defaults, --port, --no-open, --next, a directory, and the two refusals', () => {
+  assert.deepEqual(parseUiArgs([], '/cwd'), { root: '/cwd', port: 4141, open: true, next: false });
+  assert.deepEqual(parseUiArgs(['--port', '0', '--no-open', 'proj'], '/cwd'), { root: resolve('/cwd', 'proj'), port: 0, open: false, next: false });
+  assert.equal((parseUiArgs(['--next'], '/cwd') as { next: boolean }).next, true);
   assert.deepEqual(parseUiArgs(['--port', 'x'], '/cwd'), { usage: '--port takes a number 0-65535, got x' });
   assert.deepEqual(parseUiArgs(['--port'], '/cwd'), { usage: '--port takes a number 0-65535, got nothing' });
   assert.deepEqual(parseUiArgs(['--host', '0.0.0.0'], '/cwd'), { usage: 'unknown flag `--host` for `tflw ui`' });
@@ -481,7 +483,10 @@ test('the server writes through exactly one call site — the green condition, n
   // thing* — tests, then the config (`Q5`), now a declared baseline document. A baseline is the
   // narrowest of the three: it cannot name a `.tflw`, it cannot name a path at all, and it reaches
   // disk only through a path `tflw.config` itself declares.
-  assert.equal(callers, 3, `exactly three capabilities write: the .tflw route, the config route and the baseline route, found ${callers}`);
+  // The fourth is what moves, shares and deletes, and its undo: several `.tflw` files at once, each
+  // through the same `resolveWritablePath` as the first, and none of them when one was changed since.
+  assert.equal(callers, 4, `exactly four capabilities write: the .tflw route, the config route, the baseline route and the several-files route, found ${callers}`);
+  assert.match(body('async function putAll'), /resolveWritablePath\(root, path\)[^]*\bawait atomicWrite\(/);
   assert.match(body('export async function writeProjectFile'), /\bawait atomicWrite\(/);
   assert.match(body('export async function writeConfigFile'), /\bawait atomicWrite\(/);
   assert.match(body('export async function writeBaselineDoc'), /\bawait atomicWrite\(/);
@@ -492,7 +497,7 @@ test('the server writes through exactly one call site — the green condition, n
   assert.match(body('export async function resolveBaselineDoc'), /safeJoin\(/, 'and the project boundary still runs, because a person can type `baseline "../.."`');
   assert.doesNotMatch(source, /appendFile|createWriteStream|openSync|writeSync|truncate\(/, 'no other write verb (D985)');
   // `M249` `A` (`D1362`): the copy is gone. `tflw run` keeps its own run under `runs/<id>/` and the
-  // server only names the id (`TFLW_KEEP_ID`), so the page writes nothing but these three routes.
+  // server only names the id (`TFLW_KEEP_ID`), so the page writes nothing but these four routes.
   assert.doesNotMatch(source, /\bcp\(/, 'the server copies nothing — every run keeps itself');
   // The refusal the config route did NOT dissolve. Asserted here rather than only in
   // `writeProjectFile refuses …` below, because this is the clause about the *architecture*: the
@@ -577,6 +582,33 @@ test('PUT /api/file creates, updates on a matching etag, and refuses a stale one
 
       // A quoted etag is the same etag — HTTP quotes these by convention.
       assert.equal((await put({ path: 'made/by-the-page.tflw', text: created }, `"${secondEtag}"`)).status, 200);
+    } finally {
+      await ui.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test('PUT /api/file writes text as it is when it is told to, and still not over a file that changed', async () => {
+  await withFixtureServer(async (baseUrl) => {
+    const dir = await fixtureProject(baseUrl);
+    const ui = new UiServer({ token: TOKEN, root: dir, cliEntry, execArgv: ['--import', tsxLoader], staticDir: join(dir, 'no-static') });
+    try {
+      const port = await ui.listen(0);
+      const put = (text: string, etag: string, extra: object) =>
+        api(`http://127.0.0.1:${port}/api/file`, { method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': etag }, body: JSON.stringify({ path: 'health.tflw', text, ...extra }) });
+      const at = join(dir, 'health.tflw');
+      const etag = etagOf(await readFile(at, 'utf8'));
+      const half = 'test "half a thought"\n    api GET   /x\n    expect sta\n';
+      assert.equal((await put(half, etag, {})).status, 422);
+      assert.equal((await put(half, etag, { asWritten: 'yes' })).status, 422, 'only `true` is a yes');
+      const made = await put(half, etag, { asWritten: true });
+      assert.equal(made.status, 200);
+      assert.equal(await readFile(at, 'utf8'), half);
+      const theirs = 'test "theirs"\n  api GET /health\n';
+      await writeFile(at, theirs);
+      assert.equal((await put(`${half}# more\n`, etagOf(half), { asWritten: true })).status, 409);
+      assert.equal(await readFile(at, 'utf8'), theirs);
     } finally {
       await ui.close();
       await rm(dir, { recursive: true, force: true });
@@ -1289,6 +1321,67 @@ test('GET /api/pick streams the child’s lines, and the child dies with the con
   }
 });
 
+test('POST /api/session says one known word to the window it names, and to no other', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tflw-session-'));
+  const stub = join(dir, 'stub.mjs');
+  await writeFile(join(dir, 'tflw.config'), 'env local\n  web "http://localhost:3000"\n', 'utf8');
+  // Repeats what it hears, and ends on `stop` by itself as the real one does. Bounded, so a leak ends too.
+  await writeFile(stub, [
+    'import { createInterface } from "node:readline";',
+    'createInterface({ input: process.stdin }).on("line", (l) => { process.stdout.write(`heard ${l}\\n`, () => l === "stop" && process.exit(0)); });',
+    'setTimeout(() => process.exit(1), 10000).unref();',
+  ].join('\n'), 'utf8');
+  const ui = new UiServer({ token: TOKEN, root: dir, cliEntry: stub, execArgv: [], staticDir: join(dir, 'no-static') });
+  try {
+    const base = `http://127.0.0.1:${await ui.listen(0)}`;
+    const say = (body: unknown): Promise<Response> => api(`${base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await api(`${base}/api/record?path=/`);
+    const reader = res.body!.getReader();
+    let seen = '';
+    const until = async (want: RegExp): Promise<RegExpExecArray> => {
+      for (;;) {
+        const m = want.exec(seen);
+        if (m !== null) return m;
+        const { value, done } = await reader.read();
+        assert.ok(!done, `the stream ended before ${want}: ${seen}`);
+        seen += new TextDecoder().decode(value);
+      }
+    };
+    const id = JSON.parse((await until(/event: session\ndata: (.*)\n/))[1]!) as string;
+    assert.equal((await say({ id, say: 'rm -rf' })).status, 400, 'only the words it knows');
+    assert.equal((await say({ id, say: 'check\nstop' })).status, 400, 'and one at a time');
+    assert.equal((await say({ id: 'another', say: 'check' })).status, 404);
+    assert.equal((await say({ id, say: 'check' })).status, 200);
+    await until(/data: "heard check"/);
+    assert.equal((await say({ id, say: 'stop' })).status, 200);
+    await until(/data: "heard stop"/);
+    await until(/event: end\ndata: \{"exitCode":0\}/);
+    assert.doesNotMatch(seen, /rm -rf/);
+    assert.equal((await say({ id, say: 'check' })).status, 404, 'a window that is closed hears nothing');
+  } finally {
+    await ui.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('POST /api/install-browsers runs the command once, however often it is asked', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tflw-install-'));
+  const stub = join(dir, 'stub.mjs');
+  const calls = join(dir, 'calls');
+  await writeFile(join(dir, 'tflw.config'), 'env local\n  web "http://localhost:3000"\n', 'utf8');
+  await writeFile(stub, `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(" ") + "\\n"); setTimeout(() => { process.stderr.write("no network\\n"); process.exit(2); }, 400);`, 'utf8');
+  const ui = new UiServer({ token: TOKEN, root: dir, cliEntry: stub, execArgv: [], staticDir: join(dir, 'no-static') });
+  try {
+    const base = `http://127.0.0.1:${await ui.listen(0)}`;
+    const answers = await Promise.all([0, 1].map(async () => (await api(`${base}/api/install-browsers`, { method: 'POST' })).json()));
+    assert.deepEqual(answers, [{ ok: false, said: 'no network' }, { ok: false, said: 'no network' }]);
+    assert.equal(await readFile(calls, 'utf8'), 'install-browsers\n');
+  } finally {
+    await ui.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('DELETE /api/scratch drops the file, which the project view never counted', async () => {
   // `D1054`, amended by `M205` Q15. This test was written the other way up: it asserted that a
   // scratch file **is** a file to the project view (`before + 1`) — *"which is the whole
@@ -1435,6 +1528,42 @@ test('`M250` `G16` (`D1394`): the first Ctrl-C stops a functional run gracefully
       assert.deepEqual(results.tests.map((t) => [t.name, t.ok]), [['held', true]], 'the test in flight finished; the next never started');
       const kept = await readdir(join(dir, 'report', 'runs'));
       assert.equal(kept.length, 1, 'and the partial run was kept');
+    } finally {
+      child.kill('SIGKILL');
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+test('a Ctrl-C after a browser has opened still writes and keeps the whole report, and a load test that had not begun is not in it', { skip: SIGNALS_UNOBSERVABLE }, async () => {
+  await withFixtureServer(async (baseUrl, slow) => {
+    const dir = await fixtureProject(baseUrl);
+    await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n  web "${baseUrl}"\n`, 'utf8');
+    await writeFile(
+      join(dir, 'three.tflw'),
+      `test "opens a page"\n  open "/health"\n  expect css "body" is visible\n\ntest "held"\n  api GET /slow\n  expect status equals 200\n\ntest "load, never started"\n  hold 1 users for 2s\n  threshold p95 duration is less than 500ms\n  threshold error rate is less than 1%\n  api GET /health\n  expect status equals 200\n`,
+      'utf8',
+    );
+    const env: NodeJS.ProcessEnv = { ...process.env, FORCE_COLOR: '0' };
+    delete env.TFLW_KEEP_ID;
+    const child = spawn(process.execPath, ['--import', tsxLoader, cliEntry, 'run', '--no-color', 'three.tflw'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout!.on('data', (d) => (out += d));
+    child.stderr!.on('data', (d) => (out += d));
+    const exited = new Promise<number | null>((done) => child.on('exit', (code) => done(code)));
+    try {
+      for (let i = 0; i < 400 && slow.held() === 0; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(slow.held(), 1, `the run reached its held request; output:\n${out}`);
+      child.kill('SIGINT');
+      // Long enough for a browser to close: that is when the process used to end.
+      await new Promise((r) => setTimeout(r, 1500));
+      slow.release();
+      assert.equal(await exited, 130, `exit 130, the interrupted code; output:\n${out}`);
+      const [id] = await readdir(join(dir, 'report', 'runs'));
+      const results = JSON.parse(await readFile(join(dir, 'report', 'runs', id!, 'results.json'), 'utf8')) as { aborted?: boolean; failed: number; tests: { name: string; ok: boolean }[] };
+      assert.equal(results.aborted, true);
+      assert.deepEqual(results.tests.map((t) => [t.name, t.ok]), [['opens a page', true], ['held', true]]);
+      assert.equal(results.failed, 0, 'nothing failed: one test did not run');
     } finally {
       child.kill('SIGKILL');
       await rm(dir, { recursive: true, force: true });

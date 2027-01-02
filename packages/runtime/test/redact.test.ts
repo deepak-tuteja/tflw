@@ -162,7 +162,7 @@ test('the same late-secret run, replayed through the event stream: `redactEvent`
 
   const persisted = collected.map((e) => redactEvent(e, redactor));
   const kinds = new Set(persisted.map((e) => e.type));
-  assert.deepEqual([...kinds].sort(), ['run:end', 'run:start', 'step:end', 'test:end', 'test:start'], 'every event kind must be exercised, or this test stops covering the one that leaks');
+  assert.deepEqual([...kinds].sort(), ['run:end', 'run:start', 'step:end', 'test:end', 'test:start'], 'every event kind a functional run sends must be exercised, or this test stops covering the one that leaks');
   const text = persisted.map((e) => JSON.stringify(e)).join('\n');
   assert.doesNotMatch(text, /p@ssw0rd-xyz/, 'no event may carry the raw secret once the final pass has run');
   assert.match(text, /ADMIN_PW/, 'and the placeholder must be there — an empty stream would also satisfy the line above');
@@ -401,4 +401,13 @@ test('exhaustiveEntry throws and names the kind it did not know (D462)', () => {
   // An entry with no `kind` at all reaches the same guard — JSON is JSON.
   assert.throws(() => exhaustiveEntry({} as unknown as never), /unhandled report entry kind: undefined/);
   assert.throws(() => exhaustiveEntry(null as unknown as never), /unhandled report entry kind: undefined/);
+});
+
+test('a load tick is masked too: a test name can hold a value from a secret', () => {
+  const redactor = new Redactor();
+  redactor.register('API_KEY', 'sk-live-9f8e7d6c');
+  const tick: RunEvent = { type: 'load:tick', test: 'uses sk-live-9f8e7d6c', elapsedMs: 1000, plannedMs: 5000, users: 1, iterations: 3, failures: 0, p95: 2, seconds: [], thresholds: [] };
+  const masked = redactEvent(tick, redactor);
+  assert.doesNotMatch(JSON.stringify(masked), /sk-live/);
+  assert.equal(masked.type === 'load:tick' && masked.iterations, 3, 'the numbers are as they were');
 });

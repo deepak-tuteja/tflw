@@ -93,6 +93,16 @@ export class Timeline {
     }
   }
 
+  /** The seconds in `[from, to)` — what a live tick sends, without shaping the whole series again. */
+  between(from: number, to: number): { offsetSeconds: number; count: number; failures: number; p95: number }[] {
+    const out: { offsetSeconds: number; count: number; failures: number; p95: number }[] = [];
+    for (let s = from; s < to; s++) {
+      const b = this.buckets.get(s);
+      out.push({ offsetSeconds: s, count: b?.count ?? 0, failures: b?.failures ?? 0, p95: b ? roundDurationMs(b.histogram.percentile(95)) : 0 });
+    }
+    return out;
+  }
+
   /** Chart-ready points, sorted ascending by second. */
   toSeries(): TimelinePoint[] {
     return [...this.buckets.entries()]

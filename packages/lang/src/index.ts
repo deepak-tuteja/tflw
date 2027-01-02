@@ -16,8 +16,9 @@ export { RUNTIME_RULES, type RuntimeRule, type Decidability } from './conformanc
 export { lex, type LexResult, type LineInfo } from './lexer.js';
 export { format, roundTrip, compareTexts, joinTokens, INDENT, type FormatResult } from './format.js';
 export { print, printRowsCheck, PRINTABLE, CONTEXT_BOUND, REFUSES_BY_CONSTRUCTION, type PrintResult } from './print.js';
+export { isRunOf, writtenNameOf } from './testNames.js';
 export { lensesOfTest, lensesOfCrawl, stepLensCounts, pageOpening, LENSES, STEP_LENS, SUBJECT_LENS, MATCHER_LENS, type Lens, type StepLens } from './lenses.js';
-export { insertIntoSource, replaceInSource, declarationsIn, type Insertion, type InsertResult, type Replacement, type StepPath, type NoteOwner, type DeclSpace, type Declaration } from './insert.js';
+export { insertIntoSource, replaceInSource, declarationsIn, declarationText, type Insertion, type InsertResult, type Replacement, type StepPath, type NoteOwner, type DeclSpace, type Declaration } from './insert.js';
 export { buildWorkload, buildThreshold, buildTest, buildAction, buildCrawl, buildApiStep, buildExpect, buildWaitUntilApi, buildSelect, buildCheck, buildPress, buildLocator, buildElement, buildRowCount, buildOpen, buildClick, buildFill, buildWithin, buildHover, buildScroll, buildDismissDialog, buildCloseTab, buildTogether, buildAcceptDialog, buildSwitchToTab, buildScreenshot, buildDropFile, buildDrag, buildSwitchToNewTab, buildDownload, buildFillForm, buildStub, buildWaitUntilUi, buildCapture, buildLet, buildLog, buildCall, buildGive, buildPause, buildDataTable, LOCATOR_KINDS, stringLit, SYNTHETIC, type BuildResult, type WorkloadSpec, type ThresholdSpec, type TestSpec, type ActionSpec, type CrawlSpec, type CrawlSeedSpec, type StageSpec, type ApiStepSpec, type ApiBodySpec, type ExpectSpec, type SubjectSpec, type LocatorSpec, type ElementSpec, type ClickSpec, type FillSpec, type WithinSpec, type DropFileSpec, type DragSpec, type DownloadSpec, type FillFormSpec, type StubSpec, type WaitUntilUiSpec, type CaptureSpec, type SelectSpec, type PressSpec, type LetSpec, type LogSpec, type CallSpec, type PauseSpec, type DataTableSpec } from './build.js';
 export {
   parse as parseTokens,
@@ -181,6 +182,9 @@ export function parseConfigSource(source: string): ParsedConfig {
   const diagnostics = [...lexed.diagnostics, ...parsed.diagnostics, ...semantic].sort((a, b) => a.span.start.offset - b.span.start.offset);
   return { config: parsed.config, diagnostics };
 }
-export { elementRefs, elementsOf, inlineElements } from './elements.js';
+export { callExprs, elementRefs, elementsOf, inlineElements } from './elements.js';
 export { detectElementReuse, proposeElementName, ELEMENT_DECLARATION_FILE, type ElementReuseHint, type ElementReuseOccurrence } from './elementReuse.js';
+export { findTwins, planShare, withImports, type SharePlan, type ShareRequest, type ShareValue, type ShareOther, type Twins } from './share.js';
+export { planPutBack, planTakes, repointData, sharedThings, withoutUnusedImport, type SharedThing, type Takes, type UnsharePlan } from './shared.js';
+export { planRename, type RenamePlan, type RenameResult, type RenameSite } from './rename.js';
 export { allReuseHints, planReuseApply, type ReuseApplyPlan, type ReuseApplyResult } from './reuseApply.js';

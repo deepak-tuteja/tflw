@@ -41,12 +41,13 @@ import { open as openFile, type FileHandle } from 'node:fs/promises';
 import { pageRunFlags } from './run-flags.js';
 import { join, resolve, relative, dirname, extname, sep, basename } from 'node:path';
 import { createRequire } from 'node:module';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DEFAULT_RUNS_KEPT, parseSource, parseConfigSource, format, lensesOfTest, lensesOfCrawl, stepLensCounts, pageOpening, LENSES, type ConfigFile, type EnvBlock, type Lens, type StepLens } from '@tflw/lang';
-import { readHistory, RUNNING_EVENTS, RUNNING_MARKER } from '@tflw/reporter';
+import { newestRun, readHistory, RUNNING_EVENTS, RUNNING_MARKER, type KeptRunSummary } from '@tflw/reporter';
 import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@tflw/runtime';
 import { discoverTests } from './project.js';
 import { buildStamp, type BuildStamp } from './buildStamp.js';
+import { arrange, sharedIn, stepsWith, type Arrange } from './ui-arrange.js';
 import { importersOf, planDelete, planMove, resolveSpecifier, type RefactorPlan } from './ui-refactor.js';
 
 export const UI_DEFAULT_PORT = 4141;
@@ -60,6 +61,9 @@ export interface UiServerOptions {
    * nothing for the bundle. Never the parent's whole `process.execArgv`: under `node --test` that
    * carries `--test` itself, and the child would run as a test runner instead of as tflw. */
   readonly execArgv?: readonly string[];
+  /** Which of the bundle's two pages `/` is: today's, or the one being built beside it
+   *  (`tflw ui --next`, in no help text until it does everything today's does). */
+  readonly page?: 'index.html' | 'next.html';
   /** Where the page's static bundle is; defaults to `ui/` beside `cliEntry`. */
   readonly staticDir?: string;
   /** The session token (`D1316`). Minted at construction when absent; a test passes one so the
@@ -103,10 +107,17 @@ export const BODY_CAP = 1 << 20;
 /** Runs the server remembers (`D1317`); the report directories on disk are the durable record. */
 export const RUNS_KEPT = DEFAULT_RUNS_KEPT;
 
+/** One kept run as the history names it. */
+export type KeptRun = KeptRunSummary;
+
 /** `GET /api/history` (`M249` `B`, `D1362`) — every kept run's verdict per test, newest first. */
 export interface HistoryView {
   /** Kept run ids read, newest first. */
   readonly runs: readonly string[];
+  /** The same runs, each with what the page's row of runs says about it. */
+  readonly kept: readonly KeptRunSummary[];
+  /** Each weakness seen in them: the runs, as places in `runs`, and those where it was accepted. */
+  readonly findings: readonly { readonly fingerprint: string; readonly at: readonly number[]; readonly accepted: readonly number[] }[];
   readonly tests: readonly {
     readonly file: string;
     readonly name: string;
@@ -115,6 +126,10 @@ export interface HistoryView {
     /** The kept run `verdicts[0]` came from (`M255` `A`, `D1404`) — how the page tells *the last
      *  run's verdict* from *the verdict of the last run this test was in*. */
     readonly last: string;
+    /** Which runs those were, as places in `runs`: an id in each would be megabytes in a large suite. */
+    readonly at: readonly number[];
+    /** A load test's `p95` in each, in ms. */
+    readonly p95?: readonly (number | null)[];
     readonly failures: number;
     /** The verdict changed between two runs of the same source (`history.ts`). */
     readonly flaky: boolean;
@@ -587,6 +602,9 @@ export const SCRATCH_PATH = '.scratch.tflw';
  */
 export const PLAY_SCRATCH = '.play.tflw';
 
+/** What the page may say to a window it opened: the words `tflw record` listens for. */
+export const SESSION_WORDS: readonly string[] = ['check', 'act', 'stop'];
+
 /**
  * Every file `tflw init` can write, under any flag — what `runInit` reports as `created`.
  *
@@ -616,7 +634,7 @@ export interface RunRequest {
   /** `--kind` (`M254`, `D1403`) — the explorer's kind chip. ▶ runs exactly the rows shown, and
    *  the chip is one of the things that decides which rows those are. */
   readonly kinds?: readonly string[];
-  readonly only?: string;
+  readonly only?: string | readonly string[];
   /** `--failed` (`M255`, `D1404`) — the explorer's `failed` chip. ▶ runs the rows shown, and the
    *  chip is one of the things that decides which. */
   readonly failed?: boolean;
@@ -751,7 +769,7 @@ export function runArgv(req: RunRequest): string[] {
   // One `--tag a,b`, the CLI's own spelling (comma-joined, AND across the list).
   if (req.tags && req.tags.length > 0) argv.push('--tag', req.tags.join(','));
   if (req.kinds && req.kinds.length > 0) argv.push('--kind', req.kinds.join(','));
-  if (req.only) argv.push('--only', req.only);
+  for (const name of typeof req.only === 'string' ? [req.only] : (req.only ?? [])) if (name !== '') argv.push('--only', name);
   if (req.failed) argv.push('--failed');
   if (req.evidence) argv.push('--evidence', req.evidence);
   // A boolean flag, so it is pushed on `true` alone — `false` and absent are the same request,
@@ -1126,19 +1144,25 @@ export function resolveWritablePath(root: string, requested: string): string | F
  * The write itself goes to a sibling temp file and is renamed over the target. `rename` within a
  * directory is atomic on every filesystem tflw runs on, so a reader — `tflw run` in another
  * terminal, most likely — sees either the old file or the new one and never a half-written one.
+ *
+ * `asWritten` leaves out the two checks on the text, and nothing else. It is for a person typing in
+ * the file itself: they can save half a thought, as in any editor, and a file nobody has formatted
+ * is not rewritten from top to bottom because one line of it changed. The page sends it only for
+ * those two, so a mistake in what the page writes by itself is still refused here.
  */
 export async function writeProjectFile(
   root: string,
   requested: string,
   text: string,
   ifMatch: string | null,
+  asWritten = false,
 ): Promise<{ readonly path: string; readonly etag: string } | FileWriteRefusal> {
   const resolved = resolveWritablePath(root, requested);
   if (typeof resolved !== 'string') return resolved;
 
   // Parse before anything else: the page is the author, and this is the claim the page cannot be
   // trusted to make about itself.
-  const { diagnostics } = parseSource(text);
+  const { diagnostics } = asWritten ? { diagnostics: [] } : parseSource(text);
   const error = diagnostics.find((d) => d.severity === 'error');
   if (error) {
     return { status: 422, error: error.message, code: error.code, line: error.span.start.line };
@@ -1147,7 +1171,7 @@ export async function writeProjectFile(
   // holds and the bytes on disk are the same bytes, so the next `If-Match` the page sends is
   // computed over something that exists. A server that silently reformatted would hand back an
   // etag for a file the page has never seen.
-  const formatted = format(text);
+  const formatted = asWritten ? { ok: true as const, formatted: text } : format(text);
   if (!formatted.ok) return { status: 422, error: formatted.reason ?? 'the text cannot be formatted' };
   if (formatted.formatted !== text) return { status: 422, error: 'the text is not formatted — run format() before sending it' };
 
@@ -1456,26 +1480,41 @@ async function projectTexts(root: string, exclude: readonly string[] | undefined
  * file created five minutes ago and never committed is exactly as gone inside a repository as
  * outside one, so a `.git`-based answer would reassure precisely the reader about to lose work.
  *
- * Three outcomes, and `'unknown'` is a real one rather than a failure — no git on `PATH`, or not a
+ * Four outcomes, and `'unknown'` is a real one rather than a failure — no git on `PATH`, or not a
  * repository at all. The dialog then says the flat *this cannot be undone*, which is never false.
  */
-async function recoverability(root: string, path: string): Promise<'tracked' | 'untracked' | 'unknown'> {
+async function recoverability(root: string, path: string): Promise<'tracked' | 'changed' | 'untracked' | 'unknown'> {
+  const listed = await gitSays(root, ['ls-files', '--error-unmatch', '--', path]);
+  // 0 listed, 1 not listed; 128 is "not a git repository", which is `unknown` and not a no.
+  if (listed.code !== 0) return listed.code === 1 ? 'untracked' : 'unknown';
+  // Listed is *added*, and a file added and never committed is not in any commit to come back from.
+  const committed = await gitSays(root, ['ls-tree', '--name-only', 'HEAD', '--', path]);
+  if (committed.code === null) return 'unknown';
+  if (committed.out.trim() === '') return 'untracked';
+  // `M282`: git has it, and what git has may be older than what is about to be deleted.
+  const differs = await gitSays(root, ['diff', '--quiet', 'HEAD', '--', path]);
+  return differs.code === 0 ? 'tracked' : differs.code === 1 ? 'changed' : 'unknown';
+}
+
+/** One question to git: its exit code, `null` when it could not be asked or did not answer. */
+async function gitSays(root: string, args: readonly string[]): Promise<{ readonly code: number | null; readonly out: string }> {
   return await new Promise((done) => {
     let child: ChildProcess;
+    let out = '';
     try {
-      child = spawn('git', ['ls-files', '--error-unmatch', '--', path], { cwd: root, stdio: 'ignore' });
+      child = spawn('git', [...args], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] });
     } catch {
-      done('unknown');
+      done({ code: null, out });
       return;
     }
+    child.stdout?.on('data', (b: Buffer) => { out += b.toString('utf8'); });
     // A timeout, because this sits in front of a dialog: a git that hangs on a network-backed
     // worktree must not hang the confirm with it.
-    const timer = setTimeout(() => { child.kill(); done('unknown'); }, 2000);
-    child.on('error', () => { clearTimeout(timer); done('unknown'); });
+    const timer = setTimeout(() => { child.kill(); done({ code: null, out }); }, 2000);
+    child.on('error', () => { clearTimeout(timer); done({ code: null, out }); });
     child.on('close', (code) => {
       clearTimeout(timer);
-      // 0 tracked, 1 not tracked; 128 is "not a git repository", which is `unknown` and not a no.
-      done(code === 0 ? 'tracked' : code === 1 ? 'untracked' : 'unknown');
+      done({ code, out });
     });
   });
 }
@@ -1509,6 +1548,41 @@ async function applyPlan(root: string, plan: RefactorPlan, before: ReadonlyMap<s
     await unlink(resolved).catch(() => {});
   }
   return { ok: true };
+}
+
+/** What a change made of each file, and what the file was: `null` is a file that is not there. */
+interface Undoable {
+  readonly id: string;
+  readonly files: ReadonlyMap<string, { readonly was: string | null; readonly is: string | null }>;
+}
+
+const textAt = async (path: string): Promise<string | null> => await readFile(path, 'utf8').catch(() => null);
+
+/** Puts every file to `to`, if each of them is still `from`. All are looked at before the first is
+ *  written, and a write that fails takes back the ones before it. */
+async function putAll(root: string, files: ReadonlyMap<string, { readonly from: string | null; readonly to: string | null }>): Promise<{ readonly status: number; readonly error: string } | null> {
+  const at = new Map<string, string>();
+  for (const [path, { from }] of files) {
+    const full = resolveWritablePath(root, path);
+    if (typeof full !== 'string') return full;
+    if ((await textAt(full)) !== from) return { status: 409, error: `${path} was changed somewhere else, so nothing was written` };
+    at.set(path, full);
+  }
+  const put = async (path: string, text: string | null): Promise<void> => {
+    if (text === null) await unlink(at.get(path)!);
+    else await atomicWrite(at.get(path)!, text);
+  };
+  const done: string[] = [];
+  try {
+    for (const [path, { to }] of files) {
+      await put(path, to);
+      done.push(path);
+    }
+  } catch (e) {
+    for (const path of done.reverse()) await put(path, files.get(path)!.from).catch(() => undefined);
+    return { status: 500, error: `the files could not be written: ${e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.message) : String(e)}` };
+  }
+  return null;
 }
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -1579,6 +1653,11 @@ export class UiServer {
   /** This session's token (`D1316`) — in the URL `tflw ui` prints, and nowhere else. */
   readonly token: string;
   private readonly runs = new Map<string, LiveRun>();
+  /** The browser windows open right now, by the id the page was told. */
+  private readonly windows = new Map<string, ChildProcess>();
+  /** The last thing the page did to files at once, for as long as nothing came after it. */
+  private undoable: Undoable | null = null;
+  private installing: Promise<{ ok: boolean; said: string }> | null = null;
   private readonly staticDir: string;
 
   constructor(private readonly opts: UiServerOptions) {
@@ -1609,6 +1688,7 @@ export class UiServer {
 
   async close(): Promise<void> {
     for (const run of this.runs.values()) if (run.record.status === 'running') run.child?.kill('SIGINT');
+    for (const child of this.windows.values()) child.kill('SIGINT');
     this.closing = true;
     this.server.closeAllConnections();
     await new Promise<void>((resolveClose, reject) => this.server.close((e) => (e ? reject(e) : resolveClose())));
@@ -1761,7 +1841,7 @@ export class UiServer {
       res.end(NEEDS_TOKEN_PAGE);
       return;
     }
-    const file = join(this.staticDir, 'index.html');
+    const file = join(this.staticDir, this.opts.page ?? 'index.html');
     let html: string;
     try {
       html = await readFile(file, 'utf8');
@@ -2057,7 +2137,8 @@ export class UiServer {
         return json(res, 200, view);
       }
       if (path === '/api/reports' && method === 'GET') return json(res, 200, []);
-      if (path === '/api/history' && method === 'GET') return json(res, 200, { runs: [], tests: [], thresholds: [] } satisfies HistoryView);
+      if (path === '/api/history' && method === 'GET') return json(res, 200, { runs: [], kept: [], findings: [], tests: [], thresholds: [] } satisfies HistoryView);
+      if (path === '/api/history/newest' && method === 'GET') return json(res, 200, { id: null });
       const allowed = path === '/api/init' || path === '/api/runs' || path.startsWith('/api/runs/') || path === '/api/config';
       if (!allowed) return json(res, 409, { error: 'this directory has no tflw.config yet — init first' });
     }
@@ -2088,9 +2169,9 @@ export class UiServer {
     }
 
     if (path === '/api/file' && method === 'PUT') {
-      let request: { path?: unknown; text?: unknown };
+      let request: { path?: unknown; text?: unknown; asWritten?: unknown };
       try {
-        request = JSON.parse(await readBody(req)) as { path?: unknown; text?: unknown };
+        request = JSON.parse(await readBody(req)) as { path?: unknown; text?: unknown; asWritten?: unknown };
       } catch {
         return json(res, 400, { error: 'the write request is not JSON' });
       }
@@ -2103,7 +2184,7 @@ export class UiServer {
       const header = req.headers['if-match'];
       const ifMatch = typeof header === 'string' && header !== '*' ? header.replaceAll('"', '') : null;
       if (header === '*') return json(res, 400, { error: 'If-Match must name a version, not `*`' });
-      const result = await writeProjectFile(this.opts.root, request.path, request.text, ifMatch);
+      const result = await writeProjectFile(this.opts.root, request.path, request.text, ifMatch, request.asWritten === true);
       if ('status' in result) {
         const { status, ...rest } = result;
         return json(res, status, rest);
@@ -2249,9 +2330,14 @@ export class UiServer {
       const child = spawn(process.execPath, [...(this.opts.execArgv ?? []), this.opts.cliEntry, ...argv], {
         cwd: this.opts.root,
         env: { ...process.env, FORCE_COLOR: '0' },
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
       });
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      // What the page names this window by when it has a word for it. It lives as long as the child.
+      const id = randomUUID();
+      this.windows.set(id, child);
+      child.stdin!.on('error', () => undefined);
+      res.write(`event: session\ndata: ${JSON.stringify(id)}\n\n`);
 
       let buffered = '';
       child.stdout!.setEncoding('utf8');
@@ -2270,6 +2356,7 @@ export class UiServer {
       child.stderr!.setEncoding('utf8');
       child.stderr!.on('data', (chunk: string) => res.write(`event: problem\ndata: ${JSON.stringify(chunk)}\n\n`));
       child.on('close', (code) => {
+        this.windows.delete(id);
         res.write(`event: end\ndata: ${JSON.stringify({ exitCode: code })}\n\n`);
         res.end();
       });
@@ -2281,6 +2368,39 @@ export class UiServer {
         if (child.exitCode === null) child.kill('SIGINT');
       });
       return;
+    }
+
+    // `POST /api/session` — one word to a window this server opened, and only a word it knows. `stop`
+    // ends it by itself, so what was typed last is still written before the stream ends.
+    if (path === '/api/session' && method === 'POST') {
+      let request: { id?: unknown; say?: unknown };
+      try {
+        request = JSON.parse(await readBody(req)) as { id?: unknown; say?: unknown };
+      } catch {
+        return json(res, 400, { error: 'the request is not JSON' });
+      }
+      if (typeof request.say !== 'string' || !SESSION_WORDS.includes(request.say)) return json(res, 400, { error: `a session hears ${SESSION_WORDS.join(', ')}` });
+      const child = typeof request.id === 'string' ? this.windows.get(request.id) : undefined;
+      if (child === undefined) return json(res, 404, { error: 'that window is closed' });
+      child.stdin!.write(`${request.say}\n`);
+      return json(res, 200, { ok: true });
+    }
+
+    // `POST /api/install-browsers` — what the terminal command does, and answers once it is done.
+    if (path === '/api/install-browsers' && method === 'POST') {
+      this.installing ??= new Promise<{ ok: boolean; said: string }>((done) => {
+        const child = spawn(process.execPath, [...(this.opts.execArgv ?? []), this.opts.cliEntry, 'install-browsers'], { cwd: this.opts.root, env: { ...process.env, FORCE_COLOR: '0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+        this.windows.set('install', child);
+        let said = '';
+        child.stderr!.setEncoding('utf8');
+        child.stderr!.on('data', (chunk: string) => (said = (said + chunk).slice(-4000)));
+        child.on('error', (e) => done({ ok: false, said: e.message }));
+        child.on('close', (code) => done({ ok: code === 0, said: said.trim() }));
+      }).finally(() => {
+        this.windows.delete('install');
+        this.installing = null;
+      });
+      return json(res, 200, await this.installing);
     }
 
     // `DELETE /api/scratch` — drop `D1047`'s scratch buffer (`M200` `A2-6`, `D1054`).
@@ -2376,11 +2496,16 @@ export class UiServer {
 
     // `M249` `B` (`D1362`) — the kept runs, read on demand, joined by test. What the Run tab draws
     // its dots, sparklines and *flaky* pill from; the same reader the CLI's summary uses.
+    // What a page asks every second, to notice a run that began and ended in a terminal in between.
+    if (path === '/api/history/newest' && method === 'GET') return json(res, 200, { id: await newestRun(await this.reportDirFor()) });
     if (path === '/api/history' && method === 'GET') {
       const history = await readHistory(await this.reportDirFor(), { limit: await this.runsKept() });
+      const place = new Map(history.runs.map((id, i) => [id, i] as const));
       const view: HistoryView = {
         runs: [...history.runs],
-        tests: [...history.tests.values()].map((t) => ({ file: t.file, name: t.name, verdicts: t.runs.map((r) => r.verdict), last: t.runs[0]?.run ?? '', failures: t.failures, flaky: t.flaky })),
+        kept: history.kept,
+        findings: history.findings.map((f) => ({ fingerprint: f.fingerprint, at: f.runs.map((r) => place.get(r.run)!), accepted: f.runs.filter((r) => r.accepted).map((r) => place.get(r.run)!) })),
+        tests: [...history.tests.values()].map((t) => ({ file: t.file, name: t.name, verdicts: t.runs.map((r) => r.verdict), last: t.runs[0]?.run ?? '', at: t.runs.map((r) => place.get(r.run)!), ...(t.runs.some((r) => r.p95 !== undefined) ? { p95: t.runs.map((r) => r.p95 ?? null) } : {}), failures: t.failures, flaky: t.flaky })),
         thresholds: history.thresholds.map((t) => ({ file: t.file, test: t.test, threshold: t.threshold, values: [...t.values] })),
       };
       return json(res, 200, view);
@@ -2427,6 +2552,39 @@ export class UiServer {
       } catch (e) {
         return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       }
+    }
+
+    // ── `M282` — what the new page does at once, and taking the last of it back ───────────────
+    if (path === '/api/arrange' && method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req)) as { ask: Arrange; write?: boolean };
+        const texts = await this.texts();
+        const plan = arrange(texts, body.ask);
+        if (body.write !== true) return json(res, 200, body.ask.op === 'deleteFile' ? { ...(plan.shown as object), recovery: await recoverability(this.opts.root, body.ask.path) } : plan.shown);
+        if (plan.refusals.length > 0) return json(res, 409, { error: plan.refusals.join(' ') });
+        const files = new Map<string, { from: string | null; to: string | null }>([...plan.files].map(([p, to]) => [p, { from: texts.get(p) ?? null, to }]));
+        for (const p of plan.removes) files.set(p, { from: texts.get(p) ?? null, to: null });
+        const no = await putAll(this.opts.root, files);
+        if (no !== null) return json(res, no.status, { error: no.error });
+        this.undoable = { id: randomBytes(9).toString('base64url'), files: new Map([...files].map(([p, f]) => [p, { was: f.from, is: f.to }])) };
+        return json(res, 200, { undo: this.undoable.id });
+      } catch (e) {
+        return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+
+    if (path === '/api/find' && method === 'GET') return json(res, 200, { found: stepsWith(await this.texts(), url.searchParams.get('q') ?? '') });
+
+    if (path === '/api/shared' && method === 'GET') return json(res, 200, sharedIn(await this.texts()));
+
+    if (path === '/api/undo' && method === 'POST') {
+      const body = JSON.parse(await readBody(req)) as { id?: string };
+      const last = this.undoable;
+      if (last === null || last.id !== body.id) return json(res, 409, { error: 'there is nothing to take back any more' });
+      const no = await putAll(this.opts.root, new Map([...last.files].map(([p, f]) => [p, { from: f.is, to: f.was }])));
+      if (no !== null) return json(res, no.status, { error: no.error });
+      this.undoable = null;
+      return json(res, 200, { ok: true });
     }
 
     if (path === '/api/move' && method === 'POST') {
@@ -2495,7 +2653,7 @@ export class UiServer {
     // index.html; everything else is a file under the bundle or a 404.
     if (method !== 'GET' && method !== 'HEAD') return json(res, 405, { error: `${method} ${path}` });
     const wanted = path === '/' || extname(path) === '' ? 'index.html' : path.slice(1);
-    if (wanted === 'index.html') return this.sendPage(req, res, url);
+    if (wanted === 'index.html' || wanted === 'next.html') return this.sendPage(req, res, url);
     const file = safeJoin(this.staticDir, wanted);
     if (file !== null && (await sendFile(res, file))) return;
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
@@ -2505,10 +2663,11 @@ export class UiServer {
 
 /** `tflw ui [dir] [--port N] [--no-open]` — parsed here so the mapping is testable without a
  * socket; returns the exit code for a usage error, or the options. */
-export function parseUiArgs(argv: readonly string[], cwd: string): { root: string; port: number; open: boolean } | { usage: string } {
+export function parseUiArgs(argv: readonly string[], cwd: string): { root: string; port: number; open: boolean; next: boolean } | { usage: string } {
   let root = cwd;
   let port = UI_DEFAULT_PORT;
   let open = true;
+  let next = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--port') {
@@ -2517,13 +2676,15 @@ export function parseUiArgs(argv: readonly string[], cwd: string): { root: strin
       port = Number(v);
     } else if (a === '--no-open') {
       open = false;
+    } else if (a === '--next') {
+      next = true;
     } else if (a.startsWith('--')) {
       return { usage: `unknown flag \`${a}\` for \`tflw ui\`` };
     } else {
       root = resolve(cwd, a);
     }
   }
-  return { root, port, open };
+  return { root, port, open, next };
 }
 
 /** Open the URL in the machine's browser — best effort, never awaited, never fatal. */

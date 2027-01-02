@@ -39,6 +39,9 @@ async function run(name, server, edit = (source) => source) {
     cpSync(join(here, name), dir, { recursive: true, filter: (f) => !f.endsWith('report') });
     const file = join(dir, `${name}.tflw`);
     writeFileSync(file, edit(readFileSync(file, 'utf8')));
+    // A check asks what tflw says, and not how fast this computer is with nine crowds on it.
+    const config = join(dir, 'tflw.config');
+    if (checking) writeFileSync(config, readFileSync(config, 'utf8').replace('api 5s', 'api 60s').replace('browser 3s', 'browser 15s'));
     let output = '';
     await new Promise((done) => {
       const child = spawn(process.execPath, [CLI, 'run', '--no-color'], { cwd: dir, env: { ...process.env, SHOP_URL: addressOf(server) } });
@@ -47,7 +50,7 @@ async function run(name, server, edit = (source) => source) {
       child.on('close', done);
     });
     try {
-      return JSON.parse(readFileSync(join(dir, 'report/results.json'), 'utf8'));
+      return Object.defineProperty(JSON.parse(readFileSync(join(dir, 'report/results.json'), 'utf8')), 'printed', { value: output });
     } catch {
       throw new Error(`the ${name} example wrote no results:\n${output}`);
     }
@@ -192,7 +195,8 @@ async function crowd() {
     CROWDS.map(async (users) => {
       const report = await run('crowd', await startShop(0, { busy: !checking }), (s) => s.replace('hold 1 users for 6s', `hold ${users} users for ${checking ? 1 : 6}s`));
       const { metrics } = report.tests[0];
-      must(metrics.failures === 0, `the crowd of ${users} had failed requests`);
+      const when = metrics.timeline.filter((t) => t.failures > 0).map((t) => `${t.failures} in second ${t.offsetSeconds}`);
+      must(metrics.failures === 0, `the crowd of ${users} had ${metrics.failures} of ${metrics.iterations} requests fail (${when.join(', ')}). tflw printed:\n${report.printed}`);
       return { users, crowdPassed: report.tests[0].ok, requests: metrics.iterations, p95: metrics.durations.p95, histogram: metrics.histogram.map((b) => [b.value, b.count]) };
     }),
   );

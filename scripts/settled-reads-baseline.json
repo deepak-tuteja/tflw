@@ -1,13 +1,13 @@
 {
   "note": "Recorded by `npm run verify:settled-reads:update`. See scripts/verify-settled-reads.mjs. An equality, not a ceiling (`M201`): a repair updates this file, and the diff is the record.",
   "totals": {
-    "reads": 956,
-    "atRisk": 862,
-    "high": 310,
+    "reads": 1015,
+    "atRisk": 919,
+    "high": 350,
     "medium": 63,
-    "low": 489,
+    "low": 506,
     "declared": 87,
-    "inPage": 106,
+    "inPage": 112,
     "inRetry": 49
   },
   "tests": {
@@ -1073,6 +1073,157 @@
         "high": 0,
         "medium": 0,
         "low": 3
+      }
+    },
+    "packages/cli/test/ui-next-change.test.ts": {
+      "a step is a sentence with boxes, opening it changes nothing, and what it writes is one line": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a wrong check takes what the service answered, and the test runs again": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "steps are added from a list, by name or as a line, and go away again when cancelled": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "a value of the answer is checked or kept with two presses": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "steps move by menu, by key and by hand, and carry their checks": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "a table: cells, rows and names are changed in place, and each row says what it did": {
+        "high": 3,
+        "medium": 0,
+        "low": 1
+      },
+      "a plain test becomes one that runs with several values": {
+        "high": 2,
+        "medium": 0,
+        "low": 0
+      },
+      "as text: a mistake stands under its line, a new line stays a line, and a fix is one press": {
+        "high": 1,
+        "medium": 0,
+        "low": 5
+      },
+      "a name that is half typed leaves the text open, and the rest of it is not lost": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "a new test of each kind is written, read and run": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "the single keys can be turned off, and no key acts while something is typed": {
+        "high": 3,
+        "medium": 0,
+        "low": 0
+      }
+    },
+    "packages/cli/test/ui-next-see.test.ts": {
+      "before any run: every test is there, and opening one shows what it will do": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "Run all shows each test as it is reached, and ends on exactly what the report holds": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a failed test: the line, both values, the answer, and the steps it did not reach": {
+        "high": 1,
+        "medium": 0,
+        "low": 1
+      },
+      "the flow ties a kept value to the request that uses it": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "each way to run some of the tests runs as many as it says": {
+        "high": 1,
+        "medium": 0,
+        "low": 1
+      },
+      "one test runs from its own page, and a fixed one turns green there": {
+        "high": 2,
+        "medium": 0,
+        "low": 0
+      },
+      "Stop: what ran is new, what did not says so and keeps its last result": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a run started in a terminal is followed here": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a mistake in a file is said, and a run that cannot start says why": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "the keyboard reaches everything: skip, search, arrows, open, and back": {
+        "high": 2,
+        "medium": 0,
+        "low": 1
+      },
+      "light or dark follows the computer until the button is pressed, and then is kept": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "every screen can be read: contrast, sizes, width, words and no motion, light and dark": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
+      },
+      "a thousand tests: squares for the ones that passed, the failures by name, and folders beside a test": {
+        "high": 4,
+        "medium": 0,
+        "low": 0
+      }
+    },
+    "packages/cli/test/ui-next-understand.test.ts": {
+      "one full run is not a row, and two are, with what changed between them": {
+        "high": 3,
+        "medium": 0,
+        "low": 0
+      },
+      "an old run is what it held then, and says so": {
+        "high": 3,
+        "medium": 0,
+        "low": 1
+      },
+      "a test says since when it fails, and each square opens it in that run": {
+        "high": 5,
+        "medium": 0,
+        "low": 0
+      },
+      "a load test shows its speed run by run": {
+        "high": 1,
+        "medium": 0,
+        "low": 0
+      },
+      "a weakness: in plain words, accepted into a new list, and taken out again": {
+        "high": 0,
+        "medium": 0,
+        "low": 1
       }
     }
   }

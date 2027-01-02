@@ -175,10 +175,24 @@ that **nothing is prevented**: a click navigates and a form submits, because a r
 sequence and a sequence needs the page to advance.
 
 A field's keystrokes are coalesced into one `fill` rather than written per character; a checkbox
-prints `tick` or `untick`; a key press carries the control it was typed into. **Actions only** —
-a recorder can see that a page changed but not what about the change mattered, so expectations are
-yours to add afterwards. Runs until the window is closed or Ctrl+C. `<url>` is an absolute URL, or a
+prints `tick` or `untick`; a key press carries the control it was typed into. Runs until the window is closed or Ctrl+C. `<url>` is an absolute URL, or a
 path opened against `tflw.config`'s `web`, as `pick`'s is.
+
+### Adding a check
+
+A recorder can see that a page changed but not what about the change mattered, so it never writes an
+`expect` by itself. You say what matters: type `check` and press Enter in the terminal, then click
+what should be there. It is not clicked. It becomes a step such as `expect text "Thank you" is visible`,
+and recording goes on. `act` takes the word back, and `stop` ends the recording. A `record` started
+with `&` does not listen: type in the terminal it is running in.
+
+### Passwords
+
+A typed password is never written down, and never leaves the page. The step reads a
+secret instead: `fill field "Password" with env(SHOP_PASSWORD)`.
+
+The name is the one secret of your project that reads like a password, or `PASSWORD` when there is
+none or there are several. Declare it with `require env` in `tflw.config` and put its value in `.env`.
 
 ### Tabs
 
@@ -582,6 +596,21 @@ writing a new file and rewriting every matched call site. Takes exactly one posi
 no flags — and always scans the whole default suite (no `[files]`/`--env` selection, since the
 hint ids it consumes come from that same whole-suite scan). Re-run `tflw check`/`tflw run`
 afterward to confirm the rewritten suite is still clean and green.
+
+When a test reads a value the steps keep, the action gives that value back and the call keeps it:
+`let orderId = post orders("Widget")`.
+
+## `tflw refactor rename "<name>" "<new name>" [file]`
+
+Renames an `action` or an `element` where it is declared and in every file that uses it:
+
+```sh
+npx tflw refactor rename "post orders" "place an order"
+```
+
+Comments, test names and strings keep their words. Nothing is written when the new name cannot be a
+name, when a file that uses it already has something by that name, or when the result would not pass
+`tflw check`. Add the file when several files declare the same name.
 
 ## Global
 

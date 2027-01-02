@@ -40,6 +40,9 @@ export function reduceLive(state: LiveState, event: RunEvent): LiveState {
       return { ...state, files: event.file && !state.files.includes(event.file) ? [...state.files, event.file] : state.files, announced: state.announced + event.total };
     case 'test:start':
       return { ...state, tests: [...state.tests, { file: event.file, name: event.name, hook: event.hook, steps: [], result: null }] };
+    // The page that shows a load test while it runs is the new one (`next/`), which folds these.
+    case 'load:tick':
+      return state;
     case 'step:end':
       return { ...state, tests: patch(state.tests, event.file, event.test, (t) => ({ ...t, steps: [...t.steps, event.step] })) };
     case 'test:end':

@@ -365,6 +365,43 @@ test('B3-11: a workload-bearing test emits a `test:start`/`test:end` pair, carry
   await server.close();
 });
 
+test('a load test sends `load:tick` while it runs, and the seconds it sent are the report\'s own', async () => {
+  const server = await startFixtureServer({ '/health': (_req, res) => json(res, 200, { ok: true }) });
+  const source = ['test "burst"', '  ramp to 4 users over 2500ms', '  threshold error rate is less than 1%', '  threshold p95 duration for "never asked" is less than 1ms', '  api GET /health', '  expect status equals 200'].join('\n');
+  const { program, diagnostics } = parseSource(source);
+  assert.deepEqual(diagnostics, []);
+  const events: RunEvent[] = [];
+  const { report } = await runProgram(program, testConfig(server.baseUrl), { source, emit: (ev) => events.push(ev) });
+  const ticks = events.flatMap((e) => (e.type === 'load:tick' ? [e] : []));
+  assert.equal(ticks.length, 2, `one a second for 2.5 s; got ${ticks.length}`);
+  assert.deepEqual(events.map((e) => e.type), ['run:start', 'test:start', 'load:tick', 'load:tick', 'test:end', 'run:end'], 'between the start and the end, and none after');
+  assert.ok(ticks.every((t) => t.test === 'burst' && t.plannedMs === 2500));
+  assert.ok(ticks[0]!.iterations > 0 && ticks[1]!.iterations > ticks[0]!.iterations, 'the count grows');
+  assert.deepEqual(ticks.map((t) => t.users), [2, 4], 'four users over 2.5 s: two after one second, four after two');
+  const result = report.tests[0]!;
+  assert.ok(result.kind === 'workload');
+  const seconds = ticks.flatMap((t) => t.seconds);
+  // A timer can fire a hair before a second is over; that second then travels with the next tick.
+  assert.ok(seconds.length >= 1 && seconds.length <= 2, `got ${seconds.length}`);
+  assert.deepEqual(seconds, result.metrics.timeline.slice(0, seconds.length).map(({ offsetSeconds, count, failures, p95 }) => ({ offsetSeconds, count, failures, p95 })), 'no second missing, none sent twice, none sent before it was over');
+  assert.deepEqual(ticks[1]!.thresholds.map((t) => [t.label, t.ok]), result.thresholds.map((t) => [t.label, t.ok]), 'the limits are judged by the code that judges the report');
+  await server.close();
+});
+
+test('a parallel batch does not hold a load test\'s ticks back until it ends', async () => {
+  const server = await startFixtureServer({ '/health': (_req, res) => json(res, 200, { ok: true }) });
+  const source = ['test "one" parallel', '  hold 1 users for 1500ms', '  api GET /health', '', 'test "two" parallel', '  hold 1 users for 1500ms', '  api GET /health'].join('\n');
+  const { program, diagnostics } = parseSource(source);
+  assert.deepEqual(diagnostics, []);
+  const at: [string, number][] = [];
+  const t0 = performance.now();
+  await runProgram(program, testConfig(server.baseUrl), { source, emit: (ev) => at.push([ev.type, performance.now() - t0]) });
+  const ticks = at.filter(([t]) => t === 'load:tick');
+  assert.equal(ticks.length, 2, 'one for each test');
+  assert.ok(ticks.every(([, ms]) => ms < 1450), `sent while the tests ran, at ${ticks.map(([, ms]) => Math.round(ms)).join(', ')} ms`);
+  await server.close();
+});
+
 test('B3-11: a `before file` hook failure streams no workload pair — nothing ran, and nothing is counted', async () => {
   const server = await startFixtureServer({ '/health': (_req, res) => json(res, 200, { ok: true }) });
   const source = [

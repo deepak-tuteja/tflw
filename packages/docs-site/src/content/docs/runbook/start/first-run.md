@@ -55,8 +55,8 @@ runs
 - **`findings.sarif`** appears when a scan ran. GitHub's code scanning reads it.
 - **`runs/`** keeps every run, newest last. The page and `--failed` read it, and so does the
   history beside each test in the report: a test that changed verdict between two runs of the same
-  file is marked **[flaky](/runbook/glossary#flaky)**. `runs keep N` in `tflw.config` says how many to keep (50 when it says
-  nothing), and `--no-keep` skips keeping one.
+  file is marked **[flaky](/runbook/glossary#flaky)**. `runs keep N` in `tflw.config` says how many full runs to keep, and how
+  many runs of a part (50 of each when it says nothing), and `--no-keep` skips keeping one.
 
 `results.json` is ordinary JSON, so any tool can read it. This prints the verdict and the counts:
 

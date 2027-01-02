@@ -20,6 +20,7 @@ import {
   buildSwitchToTab,
   buildSwitchToNewTab,
   buildCloseTab,
+  buildExpect,
   type Step,
   type LocatorSpec,
 } from '@tflw/lang';
@@ -41,7 +42,7 @@ import type { RecordedAction } from '@tflw/runtime';
  * that is not a value. A refused action is **skipped with a word on stderr** rather than dropped
  * silently: a recording that quietly loses a step is worse than one that says it did.
  */
-export function recordedLine(action: RecordedAction): { ok: true; text: string } | { ok: false; reason: string } {
+export function recordedLine(action: RecordedAction, secret = 'PASSWORD'): { ok: true; text: string } | { ok: false; reason: string } {
   /** The locator syntax the recorder resolved, read back through the grammar — see below. */
   const readLocator = (syntax: string): LocatorSpec | null => {
     const { program, diagnostics } = parseSource(`test "r"\n  click ${syntax}\n`);
@@ -65,7 +66,7 @@ export function recordedLine(action: RecordedAction): { ok: true; text: string }
     switch (action.kind) {
       case 'open': return buildOpen(action.value ?? '/');
       case 'click': return buildClick({ locator: locator!, kind: 'single' });
-      case 'fill': return buildFill({ locator: locator!, value: JSON.stringify(action.value ?? '') });
+      case 'fill': return buildFill({ locator: locator!, value: action.secret ? `env(${secret})` : JSON.stringify(action.value ?? '') });
       case 'select': return buildSelect({ locator: locator!, value: JSON.stringify(action.value ?? '') });
       case 'tick': return buildCheck({ locator: locator!, ticked: true });
       case 'untick': return buildCheck({ locator: locator!, ticked: false });
@@ -78,6 +79,7 @@ export function recordedLine(action: RecordedAction): { ok: true; text: string }
          tab N` counts in open order and `close tab` takes nothing at all (`M219-04`). */
       case 'switch': return buildSwitchToTab(action.value ?? '1');
       case 'close': return buildCloseTab();
+      case 'see': return buildExpect({ soft: false, quantifier: null, subject: { kind: 'locator', locator: locator! }, matcher: 'visible', operand: null });
     }
   })();
   if (!built.ok) return built;
@@ -106,3 +108,27 @@ export function recordedLine(action: RecordedAction): { ok: true; text: string }
   return printed.ok ? { ok: true, text: printed.text.replace(/\s+$/, '') } : { ok: false, reason: printed.reason ?? 'the printer refused this action' };
 }
 
+/**
+ * The secret a recorded password is written as.
+ *
+ * The password itself is never written and never reaches this process, so a name has to stand for
+ * it. When the project declares exactly one secret that reads like a password, that is the one
+ * meant. With several there is no telling whose was typed, and writing the wrong person's would be
+ * a test that signs in as somebody else — so it is the plain word, for the author to change.
+ */
+export function passwordSecret(declared: readonly string[]): string {
+  const like = [...new Set(declared)].filter((name) => /PASS|PWD|(^|_)PW(_|$)/i.test(name));
+  return like.length === 1 ? like[0]! : 'PASSWORD';
+}
+
+/**
+ * Whether this process is the one its terminal is talking to, from `ps -o pgid=,tpgid=`.
+ *
+ * A program in the background that reads the keyboard is stopped by the terminal, and a recorder
+ * started with `&` would freeze at the next key pressed in the shell. When there is no telling, the
+ * answer is no: not hearing a word costs a check, and being stopped costs the recording.
+ */
+export function inForeground(ps: string): boolean {
+  const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(ps);
+  return m !== null && m[1] === m[2];
+}

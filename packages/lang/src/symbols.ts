@@ -20,6 +20,7 @@
 import type {
   ApiBody,
   ApiRequestSpec,
+  CallExpr,
   ConfigFile,
   ExpectStmt,
   NetworkRequestRef,
@@ -35,7 +36,7 @@ import type {
 import type { Position, Span, Token } from './token.js';
 import { lex } from './lexer.js';
 import { parseStringParts } from './parser.js';
-import { elementRefs } from './elements.js';
+import { callExprs, elementRefs } from './elements.js';
 
 export type SymbolKind = 'variable' | 'session' | 'signer' | 'action' | 'param' | 'importedAction' | 'element';
 
@@ -105,6 +106,11 @@ function findTokenSpan(source: string, span: Span, type: Token['type']): Span | 
   const { tokens } = lex(source.slice(span.start.offset, span.end.offset));
   const tok = tokens.find((t) => t.type === type);
   return tok ? offsetSpan(tok.span, span.start) : null;
+}
+
+/** The words of a call's name, up to its `(`. */
+export function callNameSpan(call: CallExpr, source: string): Span {
+  return { start: call.span.start, end: findTokenSpan(source, call.span, 'lparen')?.start ?? call.span.end };
 }
 
 function offsetSpan(span: Span, base: Position): Span {
@@ -186,8 +192,15 @@ export function collectSymbols(program: Program, source: string): SymbolTable {
   }
 
   for (const test of program.tests) {
-    // Same skip as checkUnknownVariables: a file-backed table's columns aren't known statically.
-    if (test.table && test.table.type === 'FileDataTable') continue;
+    // Same skip as checkUnknownVariables: a file-backed table's columns aren't known statically. The
+    // names of actions are, and a rename that missed the calls in such a test would break it (`M282`).
+    if (test.table && test.table.type === 'FileDataTable') {
+      for (const call of callExprs(test)) {
+        const def = actionDefs.get(call.name);
+        refs.push({ name: call.name, kind: 'action', span: callNameSpan(call, source), scopeId: `test:${test.span.start.offset}`, ...(def ? { defSpan: def.span } : {}) });
+      }
+      continue;
+    }
 
     const scopeId = `test:${test.span.start.offset}`;
     const bound = new Map<string, Span>(fileBound);
@@ -590,10 +603,8 @@ function walkValue(value: Value, bound: Map<string, Span>, scopeId: string, sour
       walkValue(value.separator, bound, scopeId, source, actionDefs, refs);
       break;
     case 'CallExpr': {
-      const nameEndTok = findTokenSpan(source, value.span, 'lparen');
-      const nameSpan = { start: value.span.start, end: nameEndTok ? nameEndTok.start : value.span.end };
       const def = actionDefs.get(value.name);
-      refs.push({ name: value.name, kind: 'action', span: nameSpan, scopeId, ...(def ? { defSpan: def.span } : {}) });
+      refs.push({ name: value.name, kind: 'action', span: callNameSpan(value, source), scopeId, ...(def ? { defSpan: def.span } : {}) });
       for (const arg of value.args) walkValue(arg, bound, scopeId, source, actionDefs, refs);
       break;
     }
