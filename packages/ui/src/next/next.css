@@ -331,6 +331,7 @@ nav .in { display: block; padding: 0 10px 6px 30px; margin-top: -5px; overflow: 
 .inside li.bad { background: var(--bad-row); color: var(--ink); }
 .inside li p { color: var(--bad-ink); }
 .inside > ul { padding-bottom: 8px; }
+.inside > .lk { margin: 0 12px 10px; }
 .why { border: 1px solid var(--bad-edge); background: var(--bad-soft); border-radius: 14px; padding: 16px 20px; margin: 0 0 24px; animation: up 0.35s both; }
 .st .why { margin: 12px 0 0; }
 .why h2 { color: var(--bad-ink); font-size: 15px; font-weight: 650; margin-bottom: 10px; }

@@ -202,7 +202,7 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
           {kinds.map((k) => <button key={k} type="button" aria-pressed={lens === k} onClick={() => setLens(k)}>{KIND_NAME[k]}</button>)}
         </div>
       )}
-      <input ref={box} className="fq" type="search" value={find} placeholder="Find a test, a step or a @tag" aria-label="Find a test, a step or a @tag" onChange={(e) => setFind(e.target.value)} />
+      <input ref={box} className="fq" type="search" value={find} placeholder="Find a test, a step or a @tag" aria-label="Find a test, a step or a @tag" onChange={(e) => { setFind(e.target.value); list.current!.scrollTop = 0; }} />
       {q !== '' ? (
         <Search typed={find} tests={shown} all={tests} things={things} current={current} busy={busy} open={open} openAt={openAt} openThing={openThing} start={start} />
       ) : (

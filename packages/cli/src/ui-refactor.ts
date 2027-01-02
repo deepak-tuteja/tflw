@@ -509,7 +509,7 @@ export function planMoveShared(files: ReadonlyMap<string, string>, from: string,
   const empty = rest.tests.length + rest.hooks.length + (rest.crawls ?? []).length + declared(rest).length === 0;
   if (empty) out.delete(from);
   const edits = [...out].map(([path, text]) => ({ path, text, why: path === to ? `gets \`${name}\`` : path === from ? `\`${name}\` leaves it` : `its import of \`${name}\` now names ${to}` }));
-  refusals.push(...validate(edits));
+  for (const why of validate(edits)) refusals.push(why);
   return done(edits, empty ? [from] : [], users.sort());
 }
 
