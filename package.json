@@ -93,7 +93,7 @@
     },
     "test-exclude": {
       "glob": "^15.0.14",
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.33"
     }
   }
 }
