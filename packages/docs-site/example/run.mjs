@@ -39,6 +39,9 @@ async function run(name, server, edit = (source) => source) {
     cpSync(join(here, name), dir, { recursive: true, filter: (f) => !f.endsWith('report') });
     const file = join(dir, `${name}.tflw`);
     writeFileSync(file, edit(readFileSync(file, 'utf8')));
+    // A check asks what tflw says, and not how fast this computer is with nine crowds on it.
+    const config = join(dir, 'tflw.config');
+    if (checking) writeFileSync(config, readFileSync(config, 'utf8').replace('api 5s', 'api 60s').replace('browser 3s', 'browser 15s'));
     let output = '';
     await new Promise((done) => {
       const child = spawn(process.execPath, [CLI, 'run', '--no-color'], { cwd: dir, env: { ...process.env, SHOP_URL: addressOf(server) } });
