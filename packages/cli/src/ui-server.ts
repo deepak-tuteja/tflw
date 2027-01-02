@@ -48,7 +48,7 @@ import { parseBaseline, resolveConfig, selectEnv, type ResolvedConfig } from '@t
 import { discoverTests } from './project.js';
 import { buildStamp, type BuildStamp } from './buildStamp.js';
 import { arrange, type Arrange } from './ui-arrange.js';
-import { importersOf, planDelete, planMove, planMoveTest, resolveSpecifier, type RefactorPlan } from './ui-refactor.js';
+import { importersOf, planDelete, planMove, resolveSpecifier, type RefactorPlan } from './ui-refactor.js';
 
 export const UI_DEFAULT_PORT = 4141;
 
@@ -2548,11 +2548,7 @@ export class UiServer {
           const to = url.searchParams.get('to') ?? '';
           return json(res, 200, planMove(files, from, to));
         }
-        if (op === 'moveTest') {
-          const q = (k: string): string => url.searchParams.get(k) ?? '';
-          return json(res, 200, planMoveTest(files, q('from'), Number(q('decl') || NaN), q('name'), q('to')));
-        }
-        return json(res, 400, { error: `unknown op ${op ?? '(none)'} — \`move\`, \`moveTest\` or \`delete\`` });
+        return json(res, 400, { error: `unknown op ${op ?? '(none)'} — \`move\` or \`delete\`` });
       } catch (e) {
         return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       }
@@ -2564,7 +2560,7 @@ export class UiServer {
         const body = JSON.parse(await readBody(req)) as { ask: Arrange; write?: boolean };
         const texts = await this.texts();
         const plan = arrange(texts, body.ask);
-        if (body.write !== true) return json(res, 200, plan.shown);
+        if (body.write !== true) return json(res, 200, body.ask.op === 'deleteFile' ? { ...(plan.shown as object), recovery: await recoverability(this.opts.root, body.ask.path) } : plan.shown);
         if (plan.refusals.length > 0) return json(res, 409, { error: plan.refusals.join(' ') });
         const files = new Map<string, { from: string | null; to: string | null }>([...plan.files].map(([p, to]) => [p, { from: texts.get(p) ?? null, to }]));
         for (const p of plan.removes) files.set(p, { from: texts.get(p) ?? null, to: null });
@@ -2595,19 +2591,6 @@ export class UiServer {
         const done = await applyPlan(this.opts.root, plan, files);
         if (!('ok' in done)) return json(res, done.status, { error: done.error, refusals: plan.refusals });
         return json(res, 200, { moved: plan.subject, to: plan.to, rewrote: plan.edits.length - 1 });
-      } catch (e) {
-        return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
-      }
-    }
-
-    if (path === '/api/move-test' && method === 'POST') {
-      try {
-        const body = JSON.parse(await readBody(req)) as { from?: string; decl?: number; name?: string; to?: string };
-        const files = await this.texts();
-        const plan = planMoveTest(files, body.from ?? '', body.decl ?? NaN, body.name ?? '', body.to ?? '');
-        const done = await applyPlan(this.opts.root, plan, files);
-        if (!('ok' in done)) return json(res, done.status, { error: done.error, refusals: plan.refusals });
-        return json(res, 200, { moved: plan.subject, to: plan.to, removed: plan.removes, notes: plan.notes ?? [] });
       } catch (e) {
         return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       }

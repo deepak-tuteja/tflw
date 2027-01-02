@@ -2,7 +2,7 @@
 // on and the runs kept.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { arrange, getResults, undo } from '../api';
+import { arrange, getResults, plan, undo } from '../api';
 import type { RunReport } from '../contract';
 import { Side } from './Side';
 import { TestPage } from './TestPage';
@@ -15,6 +15,7 @@ import { countsOf, keyOf, type Choice, type Test } from './model';
 import { Drafts, useDrafts } from './drafts';
 import { append, declNamed, declsOf, namesOf } from './edit';
 import { KeysDialog, NewTestDialog, SaveFirstDialog, type NewTest } from './Dialog';
+import { baseOf, DeleteFileDialog, MoveFileDialog, MoveTestDialog, sentence, type FileAsk, type Seen } from './Files';
 import { mistakesIn } from './mistakes';
 import { pressed } from './keys';
 import { withNew } from './written';
@@ -27,6 +28,7 @@ import { useProject } from './useProject';
 import { useWhere, type View, type Where } from './where';
 
 const baseName = (path: string): string => path.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? path;
+type Asking = 'keys' | 'new' | { readonly then: () => void } | { readonly newIn: string } | { readonly moveFile: string } | { readonly deleteFile: string } | { readonly moveTest: string; readonly path: string };
 const NO_REPORTS: ReadonlyMap<string, RunReport> = new Map();
 const NONE: readonly Weakness[] = [];
 
@@ -55,7 +57,7 @@ export function App(): ReactNode {
   // From the moment a file is written until the project is read again, a new test is in neither.
   const now = useMemo(() => (saving ? held.current : withNew(saved, drafts)), [saving, saved, drafts]);
   held.current = now;
-  const [asking, setAsking] = useState<'keys' | 'new' | { readonly then: () => void } | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
   const [find, setFind] = useState(0);
   const [toast, setToast] = useState<{ readonly text: string; readonly bad: boolean; readonly undo?: string } | null>(null);
   const say = useCallback((text: string, bad = false) => setToast({ text, bad }), []);
@@ -161,14 +163,20 @@ export function App(): ReactNode {
     await store.again();
     await refresh();
   }, [store, refresh]);
-  const doArrange = useCallback(async (ask: { readonly op: string }, text: string) => {
+  /** `next` is what the open test is called once it is done. */
+  const back = useRef<readonly string[]>([]);
+  const doArrange = useCallback(async (ask: { readonly op: string }, text: string, next: readonly string[] = []) => {
+    follow.current = next;
+    back.current = where.at === 'test' ? [keyOf(where.file, where.name)] : [];
     setSaving(true);
     const r = await arrange(ask).catch((e: unknown) => ({ error: String(e) }));
     if (!('error' in r)) await reread();
+    else follow.current = [];
     setSaving(false);
     setToast('error' in r ? { text: r.error, bad: true } : { text, bad: false, undo: r.undo });
-  }, [reread]);
+  }, [reread, where]);
   const takeBack = useCallback(async (id: string) => {
+    follow.current = back.current;
     setSaving(true);
     const no = await undo(id).catch((e: unknown) => ({ error: String(e) }));
     if (no === null) await reread();
@@ -176,6 +184,21 @@ export function App(): ReactNode {
     say(no === null ? 'Back as it was.' : `It could not be taken back: ${no.error}.`, no !== null);
     document.getElementById('main')?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }, [reread, say]);
+  const arrangeFile = useCallback((ask: FileAsk, text: string) => {
+    const open = where.at === 'test' ? where : null;
+    const gone = open !== null && open.file === ask.path && (ask.op === 'deleteFile' || (ask.op === 'deleteTest' && tests.some((t) => t.key === keyOf(open.file, open.name) && t.written.name === ask.test)));
+    void doArrange(ask, text, open !== null && 'to' in ask && open.file === ask.path ? [keyOf(ask.to, open.name)] : []);
+    if (gone) go({ at: 'wall' });
+  }, [where, tests, doArrange, go]);
+  const movedText = (to: string, seen: Seen): string => [`Moved to ${to}.`, ...seen.notes.map(sentence), ...(seen.removes.length > 0 ? [`${seen.removes[0]!} was empty, so it is gone.`] : [])].join(' ').replace(/`/g, '');
+  const dropTest = useCallback((key: string, to: string) => settle(() => void (async () => {
+    const t = tests.find((x) => x.key === key);
+    if (t === undefined) return;
+    const ask = { op: 'moveTest', path: t.file, test: t.written.name, to } as const;
+    const seen = await plan<Seen>(ask).catch((e: unknown) => ({ refusals: [String(e)] }) as unknown as Seen);
+    if (seen.refusals.length > 0) say(`This test has to stay where it is. ${seen.refusals.map(sentence).join(' ').replace(/`/g, '')}`, true);
+    else arrangeFile(ask, movedText(to, seen));
+  })()), [settle, tests, say, arrangeFile]);
   // The way back is there until something else is changed.
   useEffect(() => {
     if (drafts.size > 0) setToast((t) => (t?.undo === undefined ? t : null));
@@ -212,7 +235,7 @@ export function App(): ReactNode {
     const key = follow.current.find((k) => tests.some((t) => t.key === k));
     if (key === undefined) return;
     follow.current = [];
-    go({ ...where, name: key.slice(key.indexOf('\u0000') + 1) }, true);
+    go({ ...where, file: key.slice(0, key.indexOf('\u0000')), name: key.slice(key.indexOf('\u0000') + 1) }, true);
   }, [where, tests, old, run, go]);
   useEffect(() => {
     if (toast === null || toast.undo !== undefined) return;
@@ -388,7 +411,12 @@ export function App(): ReactNode {
           />
         ) : (
           <>
-            <Side tests={tests} current={test?.key ?? null} busy={run !== null || old !== null} open={openKey} toWall={toWall} start={begin} unsaved={unsaved} find={find} />
+            <Side tests={tests} current={test?.key ?? null} busy={run !== null || old !== null} open={openKey} toWall={toWall} start={begin} unsaved={unsaved} find={find}
+              newIn={(file) => setAsking({ newIn: file })}
+              moveFile={(file) => settle(() => setAsking({ moveFile: file }))}
+              deleteFile={(file) => settle(() => setAsking({ deleteFile: file }))}
+              moveTest={dropTest}
+            />
             {test === null ? (
               <main id="main" className="test">
                 {banner}
@@ -417,7 +445,8 @@ export function App(): ReactNode {
                   open={openKey}
                   say={say}
                   settle={settle}
-                  arrange={(ask, text) => void doArrange(ask, text)}
+                  arrange={(ask, text) => (ask.op === 'share' ? void doArrange(ask, text) : arrangeFile(ask, text))}
+                  moveTest={(name) => settle(() => setAsking({ moveTest: name, path: test.file }))}
                   shared={shared}
                   web={read.project.webBaseUrl}
                   env={env?.name ?? ''}
@@ -442,12 +471,15 @@ export function App(): ReactNode {
           {toast.undo !== undefined && <><button type="button" onClick={() => void takeBack(toast.undo!)}>Undo</button><button type="button" aria-label="Close this message" onClick={() => setToast(null)}>✕</button></>}
         </div>}
         <p className="sr" role="alert">{toast?.text}</p>
-        {asking !== null && typeof asking === 'object' && <SaveFirstDialog files={[...drafts.keys()]} close={() => setAsking(null)} done={() => void save([...store.state().drafts.keys()]).then((ok) => ok && asking.then())} />}
+        {typeof asking === 'object' && asking !== null && 'moveFile' in asking && <MoveFileDialog path={asking.moveFile} folders={[...new Set(read.project.files.map((f) => f.path.split('/').slice(0, -1).join('/')))]} close={() => setAsking(null)} done={(to, n) => arrangeFile({ op: 'moveFile', path: asking.moveFile, to }, `Moved to ${to}${n === 0 ? '' : `, and ${plural(n, 'line')} changed with it`}.`)} />}
+        {typeof asking === 'object' && asking !== null && 'deleteFile' in asking && <DeleteFileDialog path={asking.deleteFile} tests={new Set(now.filter((t) => t.file === asking.deleteFile).map((t) => t.written.name)).size} close={() => setAsking(null)} done={() => arrangeFile({ op: 'deleteFile', path: asking.deleteFile }, `Deleted ${baseOf(asking.deleteFile)}.`)} />}
+        {typeof asking === 'object' && asking !== null && 'moveTest' in asking && <MoveTestDialog path={asking.path} test={asking.moveTest} files={files} close={() => setAsking(null)} done={(to, seen) => arrangeFile({ op: 'moveTest', path: asking.path, test: asking.moveTest, to }, movedText(to, seen))} />}
+        {typeof asking === 'object' && asking !== null && 'then' in asking && <SaveFirstDialog files={[...drafts.keys()]} close={() => setAsking(null)} done={() => void save([...store.state().drafts.keys()]).then((ok) => ok && asking.then())} />}
         {asking === 'keys' && <KeysDialog close={() => setAsking(null)} />}
-        {asking === 'new' && (
+        {(asking === 'new' || (typeof asking === 'object' && asking !== null && 'newIn' in asking)) && (
           <NewTestDialog
             files={files}
-            file={where.at === 'test' ? where.file : (files[0] ?? 'tests/first.tflw')}
+            file={typeof asking === 'object' ? asking.newIn : where.at === 'test' ? where.file : (files[0] ?? 'tests/first.tflw')}
             web={read.project.webBaseUrl !== null}
             refuse={(name, file) => (tests.some((t) => t.file === file && (t.name === name || t.written.name === name)) ? 'This file has a test with that name already.' : /^\/|(^|\/)\.\.(\/|$)/.test(file) ? 'Keep the file inside this project.' : null)}
             close={() => setAsking(null)}

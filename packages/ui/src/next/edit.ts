@@ -424,3 +424,13 @@ export function declNamed(now: readonly Decl[], then: readonly Decl[], name: str
   const fresh = now.filter((d) => d.kind !== 'other' && !then.some((t) => t.kind !== 'other' && t.name === d.name));
   return fresh[lost.findIndex((d) => d.name === name)] ?? null;
 }
+
+/** The same test again below itself, under a name no other test of the file has. */
+export function copyOf(text: string, d: Decl): { readonly text: string; readonly name: string } {
+  const taken = new Set(declsOf(text).map((x) => x.name));
+  let name = `${d.name}, copy`;
+  for (let n = 2; taken.has(name); n += 1) name = `${d.name}, copy ${n}`;
+  const mine = text.split('\n').slice(d.from - 1, d.to);
+  mine[d.head - d.from] = mine[d.head - d.from]!.replace(NAMED, (_all, kind: string) => `${kind} ${quote(name)}`);
+  return { text: splice(text, d.to + 1, 0, '', ...mine), name };
+}

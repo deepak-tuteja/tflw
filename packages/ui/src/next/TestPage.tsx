@@ -21,6 +21,7 @@ import { mistakesIn, repaired, tidied, type Mistake } from './mistakes';
 import { offersFor, RECORD } from './offers';
 import { byPlace, carry, Lines, missingIn, needing, pageAt, placeIn, placeOf, placeOfStep, recordedIn, secretIn, secretsOf, swapPlace, without, withSecret, type Cannot, type Marks, type Place } from './recorded';
 import { CannotOpen, PlaceNote, Recorded, Recording, SecretNote } from './RecordCard';
+import type { FileAsk } from './Files';
 import { askOf, PickBar, pressedAt, ShareDialog, type Ask, type Picked, type Shown } from './Share';
 import { useWindow } from './useWindow';
 import type { Attempt } from './useProject';
@@ -86,7 +87,9 @@ export interface TestPageProps {
   /** Once nothing is waiting to be saved; the reader is asked when something is. */
   readonly settle: (then: () => void) => void;
   /** Does it to the files at once, and says so with a way back. */
-  readonly arrange: (ask: Ask, said: string) => void;
+  readonly arrange: (ask: Ask | FileAsk, said: string) => void;
+  /** Asks where this test should go. */
+  readonly moveTest: (name: string) => void;
   /** The files that hold shared steps. */
   readonly shared: readonly string[];
   /** Where the project's pages are, or null. */
@@ -111,7 +114,7 @@ interface Rec extends Marks {
   readonly missed: readonly string[];
 }
 
-export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save: saveFiles, open, say, web, env, recordNext, attempt, scratch, ignored, settle, arrange, shared }: TestPageProps): ReactNode {
+export function TestPage({ old, same, strip, trend, test, tests, run, stamp, view, toView, start, drafts: store, check, sessions, save: saveFiles, open, say, web, env, recordNext, attempt, scratch, ignored, settle, arrange, moveTest, shared }: TestPageProps): ReactNode {
   const { file } = test;
   const [picked, setPicked] = useState<number | null>(null);
   const [chose, setChose] = useState<number | null>(null);
@@ -423,6 +426,17 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   // What was picked is counted in the text it was picked in.
   useEffect(() => setSharing(null), [text, run === null, view]);
 
+  const copy = (): void => {
+    commit();
+    const t = store.text(file)!;
+    const d = declIn(t);
+    if (d === null) return;
+    const to = edit.copyOf(t, d);
+    change(to.text);
+    const made = edit.declsOf(to.text).find((x) => x.name === to.name)!;
+    open(`${file}\u0000${edit.namesOf(to.text, made)[0]!}`);
+    say('A copy, not saved yet. Press its name to change it.');
+  };
   const askAdd = (after: number): void => {
     commit();
     setAsks({ kind: 'add', after });
@@ -636,7 +650,9 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
             {can && decl.kind === 'test' && <Menu label="More for this test" className="mo" sign="⋯" groups={[{ items: [
               { label: 'Name, tags and sign-in…', pick: () => { commit(); setAsks({ kind: 'settings' }); } },
               ...(table === null && !load ? [{ label: 'Run it with several values…', pick: () => { commit(); setAsks({ kind: 'table' }); } }] : []),
-            ] }]} />}
+              { label: 'Make a copy', pick: copy },
+              { label: 'Move to another file…', pick: () => { commit(); moveTest(decl.name); } },
+            ] }, { items: [{ label: 'Delete this test', bad: true, pick: () => { commit(); settle(() => arrange({ op: 'deleteTest', path: file, test: declIn(store.text(file)!)?.name ?? decl.name }, 'Deleted the test.')); } }] }]} />}
           </p>
           {naming !== null && can ? (
             <h1><input className="name" autoFocus aria-label="The test’s name" value={naming} onChange={(e) => setNaming(e.target.value)}

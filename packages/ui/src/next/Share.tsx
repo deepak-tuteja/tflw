@@ -6,6 +6,7 @@ import { plan } from '../api';
 import { Coloured, num, plural } from './bits';
 import { Dialog, Field, Foot } from './Dialog';
 import { Ticked } from './EditSteps';
+import { pathOf } from './Files';
 
 export type Shown = Omit<SharePlan, 'files'>;
 export type Ask = { readonly op: 'share' } & ShareRequest;
@@ -32,10 +33,7 @@ export function PickBar({ shown, cancel, next }: { readonly shown: Shown; readon
 }
 
 const Code = ({ lines }: { readonly lines: readonly string[] }): ReactNode => <pre className="writ">{lines.map((l, i) => <span key={i}><Coloured text={l} />{'\n'}</span>)}</pre>;
-const fileOf = (said: string): string => {
-  const f = said.trim().replace(/^(\.?\/)+/, '') || 'shared/steps';
-  return f.endsWith('.tflw') ? f : `${f}.tflw`;
-};
+const fileOf = (said: string): string => pathOf(said) || 'shared/steps.tflw';
 
 /** `files` are the ones that hold shared steps already, the first of them the one to begin with. */
 export function ShareDialog({ picked, first, files, close, done }: { readonly picked: Picked; readonly first: Shown; readonly files: readonly string[]; readonly close: () => void; readonly done: (ask: Ask, tests: number) => void }): ReactNode {

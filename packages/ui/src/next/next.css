@@ -740,3 +740,14 @@ dialog::backdrop { background: var(--shade); opacity: 0.75; }
 .pk { font-size: 14px; }
 .why p b { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .ro { animation: none !important; } }
+.pair2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.chg { margin-top: 8px; }
+.chg small { color: var(--mut); }
+.writ :is(del, ins) { text-decoration: none; }
+.writ del { opacity: 1; box-shadow: inset 2px 0 0 var(--bad); padding-left: 8px; }
+.writ ins { box-shadow: inset 2px 0 0 var(--ok); padding-left: 8px; }
+.nt ul { margin: 10px 0; padding-left: 20px; }
+.nt :is(p, ul) + p { margin-top: 10px; }
+.nt .pair2 ~ p { margin-top: 14px; }
+nav .file.over > .h { box-shadow: inset 0 0 0 2px var(--amb); border-radius: 8px; }
+nav .h .mo { flex: none; width: 28px; height: 28px; }

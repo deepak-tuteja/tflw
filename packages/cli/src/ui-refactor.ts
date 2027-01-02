@@ -47,7 +47,7 @@ export interface FileEdit {
 }
 
 export interface RefactorPlan {
-  readonly op: 'move' | 'delete' | 'moveTest';
+  readonly op: 'move' | 'delete' | 'moveTest' | 'deleteTest';
   readonly subject: string;
   /** Where it goes — `move` only. */
   readonly to: string | null;
@@ -316,6 +316,34 @@ function addRef(text: string, what: 'import' | 'use', spec: string): { ok: true;
   return out.ok ? { ok: true, text: out.text } : { ok: false, why: out.reason };
 }
 
+/** A file without one of its declarations, and whether anything is left in it that somebody needs. */
+function without(files: ReadonlyMap<string, string>, path: string, decl: number): { readonly ok: true; readonly text: string; readonly empty: boolean } | { readonly ok: false; readonly why: string } {
+  const left = replaceInSource(files.get(path)!, { kind: 'removeDecl', decl });
+  if (!left.ok) return { ok: false, why: left.reason };
+  const rest = parseSource(left.text).program;
+  return { ok: true, text: left.text, empty: rest.tests.length + rest.hooks.length + (rest.crawls ?? []).length + declared(rest).length === 0 && importersOf(files, path).length === 0 };
+}
+
+/** Where the test called `name` is among the file's declarations. */
+export function declOfTest(text: string, name: string): number | null {
+  const at = declarationsIn(parseSource(text).program).flatMap((d, i) => (d.type === 'TestDecl' && d.name.value === name ? [i] : []));
+  return at.length === 1 ? at[0]! : null;
+}
+
+/** **One test less** (`M282`). A file left with nothing in it goes too. */
+export function planDeleteTest(files: ReadonlyMap<string, string>, path: string, name: string): RefactorPlan {
+  const plan = { op: 'deleteTest' as const, subject: path, to: null, importers: [] };
+  const source = files.get(path);
+  const decl = source === undefined ? null : declOfTest(source, name);
+  if (decl === null) return { ...plan, edits: [], removes: [], refusals: [`${path} has changed: \`${name}\` is not where it was`] };
+  const left = without(files, path, decl);
+  if (!left.ok) return { ...plan, edits: [], removes: [], refusals: [`${path}: ${left.why}`] };
+  if (left.empty) return { ...plan, edits: [], removes: [path], refusals: [] };
+  const edits = [{ path, text: left.text, why: `\`${name}\` leaves it` }];
+  const refusals = validate(edits);
+  return { ...plan, edits: refusals.length > 0 ? [] : edits, removes: [], refusals };
+}
+
 /**
  * **One test to another file** (`M282`), its comments with it. `decl` is its place among the file's
  * declarations and `name` what the page believes stands there, so a page that is behind the file is
@@ -396,10 +424,9 @@ export function planMoveTest(files: ReadonlyMap<string, string>, from: string, d
     text = out.text;
   }
 
-  const left = replaceInSource(source, { kind: 'removeDecl', decl });
-  if (!left.ok) { refusals.push(`${from}: ${left.reason}`); return done(); }
-  const rest = parseSource(left.text).program;
-  const empty = rest.tests.length + rest.hooks.length + (rest.crawls ?? []).length + declared(rest).length === 0 && importersOf(files, from).length === 0;
+  const left = without(files, from, decl);
+  if (!left.ok) { refusals.push(`${from}: ${left.why}`); return done(); }
+  const { empty } = left;
 
   const around = (p: Program): boolean => p.hooks.length > 0;
   if (around(program)) notes.push(`the steps around the tests in ${from} do not run for it any more`);

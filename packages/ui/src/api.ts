@@ -311,7 +311,7 @@ export interface PlanEdit {
  * undone*, which is never false.
  */
 export interface RefactorPlan {
-  readonly op: 'move' | 'delete' | 'moveTest';
+  readonly op: 'move' | 'delete';
   readonly subject: string;
   readonly to: string | null;
   readonly importers: readonly string[];

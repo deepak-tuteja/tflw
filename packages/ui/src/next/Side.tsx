@@ -1,16 +1,16 @@
 // The list beside a test: the wall in small, a search, what needs a look, and every file.
 
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Lens } from '../contract';
 import { countsOf, KIND_NAME, KINDS, type Choice, type Test, type TestState } from './model';
-import { num, plural } from './bits';
+import { Menu, num, plural } from './bits';
 import { MANY } from './Wall';
 
 const SHOWN = 200;
 
-const Row = memo(function Row({ id, name, state, here, open }: { readonly id: string; readonly name: string; readonly state: TestState; readonly here: boolean; readonly open: (key: string) => void }): ReactNode {
+const Row = memo(function Row({ id, name, state, here, open, drag }: { readonly drag: ((key: string | null) => void) | null; readonly id: string; readonly name: string; readonly state: TestState; readonly here: boolean; readonly open: (key: string) => void }): ReactNode {
   return (
-    <button type="button" className={`r ${state}`} data-row={name} data-state={state} aria-current={here || undefined} title={name} onClick={() => open(id)}>
+    <button type="button" className={`r ${state}`} data-row={name} data-state={state} aria-current={here || undefined} title={name} onClick={() => open(id)} draggable={drag !== null} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', name); drag?.(id); }} onDragEnd={() => drag?.(null)}>
       <i className={`dot ${state}`} />
       <span>{name}</span>
       {state === 'bad' && <small className="sr">failed</small>}
@@ -38,6 +38,11 @@ export interface SideProps {
   readonly start: (c: Choice) => void;
   /** The files with changes that are not saved. */
   readonly unsaved: ReadonlySet<string>;
+  readonly newIn: (file: string) => void;
+  readonly moveFile: (file: string) => void;
+  readonly deleteFile: (file: string) => void;
+  /** A test of the list was let go on another file. */
+  readonly moveTest: (key: string, to: string) => void;
   /** Counts up each time the search is asked for from the keyboard. */
   readonly find: number;
 }
@@ -54,12 +59,15 @@ const fold = (tests: readonly Test[], by: (t: Test) => string): readonly (readon
 };
 const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
 
-export function Side({ tests, current, busy, open, toWall, start, unsaved, find: asked }: SideProps): ReactNode {
+export function Side({ tests, current, busy, open, toWall, start, unsaved, find: asked, newIn, moveFile, deleteFile, moveTest }: SideProps): ReactNode {
   const [lens, setLens] = useState<Lens | null>(null);
   const [find, setFind] = useState('');
   const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
   const box = useRef<HTMLInputElement>(null);
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const drag = useCallback((key: string | null) => { setDragged(key); setOver(null); }, []);
   const list = useRef<HTMLElement>(null);
   const many = tests.length > MANY;
   const c = countsOf(tests);
@@ -98,12 +106,28 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
     box.scrollTop += at.top + at.height / 2 - (frame.top + frame.height / 2);
   }, [current, folded]);
 
-  const row = (t: Test): ReactNode => <Row key={t.key} id={t.key} name={t.name} state={t.state} here={t.key === current} open={open} />;
+  const row = (t: Test): ReactNode => <Row key={t.key} id={t.key} name={t.name} state={t.state} here={t.key === current} open={open} drag={busy ? null : drag} />;
   const fileRows = (some: readonly (readonly [string, readonly Test[]])[]): ReactNode =>
     some.map(([file, mine]) => {
       const isOpen = q !== '' || !shut.has(file);
       return (
-        <div key={file} className={`file${file === here ? ' here' : ''}`} data-file={file}>
+        <div
+          key={file}
+          className={`file${file === here ? ' here' : ''}${over === file ? ' over' : ''}`}
+          data-file={file}
+          onDragOver={(e) => {
+            if (dragged === null || dragged.startsWith(`${file}\u0000`)) return;
+            e.preventDefault();
+            setOver(file);
+          }}
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver((f) => (f === file ? null : f))}
+          onDrop={(e) => {
+            if (dragged === null || over !== file) return;
+            e.preventDefault();
+            moveTest(dragged, file);
+            drag(null);
+          }}
+        >
           <div className="h">
             <h3>
               <button type="button" className="name" aria-expanded={isOpen} title={file} onClick={() => setShut((s) => { const next = new Set(s); if (!next.delete(file)) next.add(file); return next; })}>
@@ -113,6 +137,10 @@ export function Side({ tests, current, busy, open, toWall, start, unsaved, find:
               </button>
             </h3>
             {!busy && <button type="button" className="lk" onClick={() => start({ kind: 'file', file })} aria-label={`Run ${file}`}>Run</button>}
+            {!busy && <Menu label={`More for ${file}`} className="mo" sign="⋯" groups={[
+              { items: [{ label: 'New test here', pick: () => newIn(file) }, { label: 'Rename or move…', pick: () => moveFile(file) }] },
+              { items: [{ label: 'Delete…', bad: true, pick: () => deleteFile(file) }] },
+            ]} />}
           </div>
           {isOpen && <div className="inner">{mine.map(row)}</div>}
         </div>
