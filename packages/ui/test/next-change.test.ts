@@ -9,6 +9,7 @@ import { parseSource } from '@tflw/lang';
 import type { StepResult } from '../src/contract.js';
 import { tflwFiles } from '../../../scripts/tflw-corpus.mjs';
 import * as edit from '../src/next/edit.js';
+import { Drafts } from '../src/next/drafts.ts';
 import { changed, formOf, partsOf, pathsIn, sourceOf } from '../src/next/forms.js';
 import { mistakesIn, repaired } from '../src/next/mistakes.js';
 import { EVERY, offersFor, STARTS } from '../src/next/offers.js';
@@ -261,4 +262,26 @@ test('a shared step of the same file is shown inside its call, which is found al
   const steps = [ran('api POST /login', 2), ran('expect status equals 200', 3), ran('let ok = signIn("•••(SHOP_EMAIL)")', 6), ran('expect status equals 200', 7)];
   const cards = writtenCards(text, edit.declsOf(text).find((d) => d.name === 'a')!, steps, 'a.tflw');
   assert.deepEqual(cards.map((c) => [c.acts.map((l) => [l.at, l.fresh]), c.checks.map((l) => l.at), c.inside.length]), [[[[2, false]], [3], 2]]);
+});
+
+test('changes dropped while they are being written stay dropped, when the file turns out to have changed', async () => {
+  const real = globalThis.fetch;
+  const view = (text: string): Response => new Response(JSON.stringify({ path: 'a.tflw', text, etag: text }));
+  let answer: (r: Response) => void = () => undefined;
+  let now = 'one';
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => (init?.method === 'PUT' ? new Promise<Response>((done) => (answer = done)) : view(now))) as typeof fetch;
+  try {
+    const d = new Drafts();
+    await d.read('a.tflw');
+    d.change('a.tflw', 'mine');
+    const saving = d.save(['a.tflw']);
+    now = 'theirs';
+    d.drop('a.tflw');
+    answer(new Response(JSON.stringify({ error: 'the file changed on disk since it was read' }), { status: 409 }));
+    assert.equal((await saving).ok, false);
+    assert.equal(d.state().drafts.size, 0);
+    assert.equal(d.text('a.tflw'), 'theirs');
+  } finally {
+    globalThis.fetch = real;
+  }
 });

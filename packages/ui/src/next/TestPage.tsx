@@ -148,6 +148,8 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
   const setUp = /\u0000(before|after) file$/.test(test.key);
   const mineIn = useCallback((all: readonly edit.Decl[]): edit.Decl | null => (thing !== null ? declShared(all, then, thing.id) : edit.declNamed(all, then, test.written.name)), [then, thing, test]);
   const decl = useMemo(() => (setUp ? null : mineIn(now)), [now, mineIn, setUp]);
+  const typedIn = useRef<edit.Decl | null>(null);
+  if (decl !== null) typedIn.current = decl;
   const before = thing !== null ? (edit.othersOf(then).get(thing.id) ?? null) : (then.find((d) => d.name === test.written.name) ?? null);
 
   const going = run?.going.get(test.key) ?? null;
@@ -658,17 +660,19 @@ export function TestPage({ old, same, strip, trend, test, tests, run, stamp, vie
     setGoTo({ line: m.line });
     requestAnimationFrame(() => document.querySelector(`[data-mistake="${m.line}"]`)?.scrollIntoView({ block: 'center' }));
   };
-  const source = !can ? reading : (
+  // A name line that is half typed is no test for a moment. The text stays open, or the rest of what is typed is lost.
+  const shownAs = decl ?? typedIn.current;
+  const source = old !== null || (run !== null && !trying) || text === null || shownAs === null ? reading : (
     <TextPart
       key={`${draft?.etag ?? disk.get(file)?.etag ?? ''}${whole}`}
       text={text}
-      decl={decl}
+      decl={shownAs}
       whole={whole}
       setWhole={setWhole}
       part={thing === null ? 'This test' : 'These steps'}
       change={change}
       mistakes={mistakes}
-      badLine={failing === -1 ? null : decl.body[failing]!.line}
+      badLine={failing === -1 ? null : (decl?.body[failing]?.line ?? null)}
       fix={fix}
       sessions={sessions}
       goTo={goTo}

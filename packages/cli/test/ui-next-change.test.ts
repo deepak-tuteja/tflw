@@ -327,11 +327,25 @@ test('a mistake can be saved, and the test is still there to be repaired', async
   assert.match(await disk('shop.tflw'), /message" oops\n/);
   await openTest('an order is packed');
   await page.locator('[data-mistake]').waitFor();
-  await page.locator('.cm-line', { hasText: 'oops' }).click();
+  // On its words: the message under them is part of the line, and a press on that puts the caret nowhere new.
+  await page.locator('.cm-line', { hasText: 'oops' }).click({ position: { x: 30, y: 8 } });
   await page.keyboard.press('End');
   for (let i = 0; i < 5; i++) await page.keyboard.press('Backspace');
   await bar('Save');
   await clean('repaired');
+  assert.equal(await disk('shop.tflw'), good);
+});
+
+test('a name that is half typed leaves the text open, and the rest of it is not lost', async () => {
+  const good = await disk('shop.tflw');
+  await page.locator('.cm-line', { hasText: 'test "an order is packed"' }).click({ position: { x: 30, y: 8 } });
+  await page.keyboard.press('End');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+  await says('[data-save-bar]', /has a mistake/);
+  await page.keyboard.type('ed now"');
+  await settles('typed on', () => page.locator('.cm-line', { hasText: 'test "' }).first().evaluate((e) => e.textContent), 'test "an order is packed now"');
+  await bar('Discard');
+  await clean('as it was');
   assert.equal(await disk('shop.tflw'), good);
 });
 
@@ -359,7 +373,9 @@ test('a file changed somewhere else is never written over without a word', async
   await page.keyboard.press('Enter');
   await page.locator('[data-save-bar]').waitFor();
   await writeFile(join(root, 'tests', 'own.tflw'), theirs);
-  await bar('Save');
+  // The page may see it by itself first, and then there is no Save to press.
+  await page.locator('[data-save-bar]').getByRole('button', { name: /^(Save|Keep mine)$/ }).waitFor();
+  await page.locator('[data-save-bar]').getByRole('button', { name: 'Save', exact: true }).click({ timeout: 3000 }).catch(() => undefined);
   await says('[data-save-bar]', /This file was changed somewhere else/);
   assert.equal(await disk('own.tflw'), theirs);
   await bar('Take that version');

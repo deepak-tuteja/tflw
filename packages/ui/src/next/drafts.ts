@@ -108,7 +108,9 @@ export class Drafts {
         const moved = r.status === 409 || r.status === 404;
         if (moved) {
           await this.read(file);
-          this.#set(file, { ...this.#drafts.get(file)!, moved: true });
+          // The changes may have been dropped while it was being written, and then nothing is left to mark.
+          const left = this.#drafts.get(file);
+          if (left !== undefined) this.#set(file, { ...left, moved: true });
         }
         return { ok: false, file, moved, error: r.error };
       }
