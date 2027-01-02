@@ -3543,8 +3543,10 @@ test('`--failed` finds a failing table row, whose name in the report is not the 
     const dir = await mkdtemp(join(tmpdir(), 'tflw-e2e-failed-row-'));
     try {
       await writeFile(join(dir, 'tflw.config'), `env local default\n  api "${baseUrl}"\n`, 'utf8');
+      // In a folder, because the report and the file system spell that differently on Windows.
+      await mkdir(join(dir, 'tests'));
       await writeFile(
-        join(dir, 'a.tflw'),
+        join(dir, 'tests', 'a.tflw'),
         `with each\n  | want |\n  | 200  |\n  | 999  |\ntest "answers {want}"\n  api GET /health\n  expect status equals {want}\n\ntest "answers 200 too"\n  api GET /health\n  expect status equals 200\n\ntest "never answers"\n  api GET /health\n  expect status equals 998\n`,
         'utf8',
       );

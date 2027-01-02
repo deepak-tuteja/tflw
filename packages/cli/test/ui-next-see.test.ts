@@ -274,7 +274,7 @@ test('a mistake in a file is said, and a run that cannot start says why', async 
   await page.locator('[data-run-all]').click();
   await page.locator('.problem').waitFor();
   await settles('h1', () => text('h1'), 'The run could not start.');
-  await says('.problem', /tests\/pages\.tflw:4/);
+  await says('.problem', /tests[\\/]pages\.tflw:4/);
   await writeFile(join(root, 'tests', 'pages.tflw'), PAGES);
   await page.reload();
   await page.locator('.wall').waitFor();

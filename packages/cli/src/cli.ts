@@ -1634,7 +1634,8 @@ async function runCommandCore(argv: string[], watchOpts?: RunCommandWatchOptions
   }
   const runnable = sharded
     .map(({ file, source, program: fileProgram }) => {
-      const relFile = relative(cwd, file);
+      // With `/`, as the report has it: on Windows no test in a folder was found again.
+      const relFile = relative(cwd, file).split(sep).join('/');
       // A table's row is reported under its own name (`invite a admin`), and only the written one
       // (`invite a {role}`) is in the file. Compared as they stood, a failing row was never found
       // again: alone it was `none of the previously-failed tests were found`, and beside another
