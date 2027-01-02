@@ -247,9 +247,12 @@ test('the cards of a written test: its own lines can be changed, and what ran ar
   const steps = [ran('api POST /login', 9, { file: 'tflw.config' }), ran('api POST /reset', 2), ran('api POST /users', 3, { file: 'shared.tflw' }), ran('signUp("x")', 6), ran('expect status equals 200', 7), ran('wait until api GET /x', 8), ran('click button "b"', 11), ran('within css "#a"', 10)];
   const cards = writtenCards(text, d, steps, 'a.tflw');
   assert.deepEqual(cards.map((c) => [c.acts.map((l) => `${l.source.split(' ')[0]} ${l.st} ${l.at}`).join(), c.checks.length, c.subs.length, c.inside.length, c.under]), [
-    ['', 0, 0, 1, false], ['api -1 1', 0, 0, 0, false], ['signUp("x") 0 3', 1, 0, 1, false], ['wait 2 5', 0, 1, 0, false], ['within 4 7', 0, 0, 0, false], ['click 5 6', 0, 0, 0, true], ['log 6 -1', 0, 0, 0, false],
+    ['', 0, 0, 1, false], ['signUp("x") 0 3', 1, 0, 1, false], ['wait 2 5', 0, 1, 0, false], ['within 4 7', 0, 0, 0, false], ['click 5 6', 0, 0, 0, true], ['log 6 -1', 0, 0, 0, false],
   ]);
-  assert.equal(cards[2]!.acts[0]!.note, 'why');
+  assert.equal(cards[1]!.acts[0]!.note, 'why');
+  // What runs before every test has a page of its own; here it is drawn when it failed.
+  const broken = writtenCards(text, d, [steps[0]!, { ...steps[1]!, ok: false }], 'a.tflw');
+  assert.ok(broken.some((c) => c.acts.some((l) => l.source === 'api POST /reset')));
   assert.equal(cards.at(-1)!.acts[0]!.fresh, true);
 });
 

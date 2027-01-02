@@ -79,11 +79,11 @@ export function writtenCards(text: string, decl: Decl, steps: readonly StepResul
   const around = (part: readonly StepResult[], from: number): readonly WrittenCard[] => {
     // The steps the file runs around its tests have a page of their own, and are drawn here when one failed.
     const failed = part.some((s) => mine(s) && !s.ok);
-    const kept = part.map((step, i) => ({ step, at: from + i })).filter(({ step, at }) => !taken.has(at) && (mine(step) ? failed && hooks.has(firstLine(step.source)) : true));
+    const kept = part.map((step, i) => ({ step, at: from + i })).filter(({ step, at }) => !taken.has(at) && (mine(step) ? hooks.has(firstLine(step.source)) : true));
     return cardsOf(kept.map((k) => k.step), own).map((c) => {
       const put = (l: Line): WrittenLine => plain({ ...l, at: l.at === -1 ? -1 : kept[l.at]!.at });
       return { ...c, acts: c.acts.map(put), checks: c.checks.map(put), subs: [] };
-    });
+    }).filter((c) => failed || ![...c.acts, ...c.checks].some((l) => l.step !== null && mine(l.step)));
   };
   // The steps of a shared step end before the line that called it does.
   const insideOf = new Map<number, StepResult[]>();

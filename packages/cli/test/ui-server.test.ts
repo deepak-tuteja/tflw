@@ -483,7 +483,10 @@ test('the server writes through exactly one call site — the green condition, n
   // thing* — tests, then the config (`Q5`), now a declared baseline document. A baseline is the
   // narrowest of the three: it cannot name a `.tflw`, it cannot name a path at all, and it reaches
   // disk only through a path `tflw.config` itself declares.
-  assert.equal(callers, 3, `exactly three capabilities write: the .tflw route, the config route and the baseline route, found ${callers}`);
+  // The fourth is what moves, shares and deletes, and its undo: several `.tflw` files at once, each
+  // through the same `resolveWritablePath` as the first, and none of them when one was changed since.
+  assert.equal(callers, 4, `exactly four capabilities write: the .tflw route, the config route, the baseline route and the several-files route, found ${callers}`);
+  assert.match(body('async function putAll'), /resolveWritablePath\(root, path\)[^]*\bawait atomicWrite\(/);
   assert.match(body('export async function writeProjectFile'), /\bawait atomicWrite\(/);
   assert.match(body('export async function writeConfigFile'), /\bawait atomicWrite\(/);
   assert.match(body('export async function writeBaselineDoc'), /\bawait atomicWrite\(/);
@@ -494,7 +497,7 @@ test('the server writes through exactly one call site — the green condition, n
   assert.match(body('export async function resolveBaselineDoc'), /safeJoin\(/, 'and the project boundary still runs, because a person can type `baseline "../.."`');
   assert.doesNotMatch(source, /appendFile|createWriteStream|openSync|writeSync|truncate\(/, 'no other write verb (D985)');
   // `M249` `A` (`D1362`): the copy is gone. `tflw run` keeps its own run under `runs/<id>/` and the
-  // server only names the id (`TFLW_KEEP_ID`), so the page writes nothing but these three routes.
+  // server only names the id (`TFLW_KEEP_ID`), so the page writes nothing but these four routes.
   assert.doesNotMatch(source, /\bcp\(/, 'the server copies nothing — every run keeps itself');
   // The refusal the config route did NOT dissolve. Asserted here rather than only in
   // `writeProjectFile refuses …` below, because this is the clause about the *architecture*: the
