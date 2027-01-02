@@ -43,7 +43,7 @@ npx tflw doctor --env staging tests/catalogue.tflw || echo "tflw exited $?"
 ```
 
 ```text runbook-output
-tflw 0.6.2 · Node v22.11.0
+tflw 0.6.3 · Node v22.11.0
 config    tflw.config · env staging (of local, staging)
 services  api https://staging.coffee-shelf.example
 web       https://staging.coffee-shelf.example

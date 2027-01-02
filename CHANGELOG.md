@@ -11,6 +11,21 @@ publish; each one resolves in [DECISIONS.md](https://github.com/deepak-tuteja/tf
 which lifts the block verbatim. `0.1` (API), `0.2` (browser), `0.3` (performance) and `0.4`
 (pen-test) were internal milestone labels, and none of them was released.
 
+## [0.6.3] — 2027-01-02
+
+One fix. Upgrade if you share steps with `tflw refactor apply` or from your editor.
+
+- **Sharing steps could delete a step from your tests.** It no longer does.
+- **To upgrade:** `npx tflw upgrade`. The VS Code extension and the GitHub Action name their own version,
+  so move those too.
+
+### Fixed
+
+- **`tflw refactor apply` keeps the line after the steps it moves.** When the last of them was a request
+  with `header` lines under it, the step after it was deleted from every test that was changed, or the
+  comment when one came next. **Extract into action** in an editor did the same. If you have used either
+  on such steps, compare those tests with the version before.
+
 ## [0.6.2] — 2027-01-01
 
 Fixes only. The first is worth the upgrade if you run load tests with `--workers`.
