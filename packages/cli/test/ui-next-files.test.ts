@@ -552,7 +552,8 @@ test('shared steps have a page: what they take, who uses them, and everything th
 
       // One fails inside them: the test says where, and leads there.
       total = 500;
-      await p.locator('[data-row="a gift"]').click();
+      // A failed test is in the list twice, once more at the top. Its own place is the last one.
+      await p.locator('[data-row="a gift"]').last().click();
       await p.getByRole('button', { name: 'Run this test' }).click();
       await settlesOn(p, 'where it failed', () => p.locator('.why h2').innerText().catch(() => ''), '“order total” failed inside');
       await looks('failed inside');
