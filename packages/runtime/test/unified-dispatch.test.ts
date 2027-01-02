@@ -367,8 +367,9 @@ test('B3-11: a workload-bearing test emits a `test:start`/`test:end` pair, carry
 
 test('a load test sends `load:tick` while it runs, and the seconds it sent are the report\'s own', async () => {
   const server = await startFixtureServer({ '/health': (_req, res) => json(res, 200, { ok: true }) });
-  const source = ['test "burst"', '  ramp to 4 users over 2500ms', '  threshold error rate is less than 1%', '  threshold p95 duration is less than 1ms for "never asked"', '  api GET /health', '  expect status equals 200'].join('\n');
-  const { program } = parseSource(source);
+  const source = ['test "burst"', '  ramp to 4 users over 2500ms', '  threshold error rate is less than 1%', '  threshold p95 duration for "never asked" is less than 1ms', '  api GET /health', '  expect status equals 200'].join('\n');
+  const { program, diagnostics } = parseSource(source);
+  assert.deepEqual(diagnostics, []);
   const events: RunEvent[] = [];
   const { report } = await runProgram(program, testConfig(server.baseUrl), { source, emit: (ev) => events.push(ev) });
   const ticks = events.flatMap((e) => (e.type === 'load:tick' ? [e] : []));
